@@ -216,6 +216,7 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch
    ```
    核對 `masterAudioResult.json` 的 `after`：Integrated ≈ -14±1 LUFS、True Peak ≤ -1 dBTP、LRA 11（短視頻 LRA 偏低如實記錄）。**`T-009\final_master.mp4` 是最終母版**。
 6. **短視頻爆款封面（先讀劇本 T-002／T-003；預設 faceoff 對立痛點大字報）**：
+   - 先讀 `references\coverBriefAndPrompt.md`：分流意圖（新建／改版／局改／適配）、按平台版位定比例（抖音 9:16、小紅書 3:4、微信公眾號 2.35:1、YouTube 16:9、IG 4:5 等）；`prepareBgmCover.py` 帶 `--platform`／`--surface`／`--purpose`／`--visualAnchor`／`--textMode controlled-typeset`；Prompt 按 9 維寫全存 `T-009\covers\prompts\`，文字一律 PIL controlled-typeset。
    - 文字：`--eyebrow "<品類小字，如 充電器>" --title "<上行痛點，如 別再蓋住>" --line2 "<下行痛點，如 枕頭蓋一晚會出事>" --brand "酷飛鯊 KUFEISHA"`；**不要**「必看」徽章、**不要** PC/ABS／3C 等專業名詞賣點。
    - 背景：依劇本把男女主放左右兩側對峙（像吵架；如男主抱枕在左、外星女主右手指充電器），用角色參考圖＋對峙幀生成 9:16 無字主視覺存 `T-009\covers\ai\faceoff_bg.png`，核對角色／充電器與成片一致。
    ```powershell
@@ -282,4 +283,5 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<bran
 - `..\t9-tela-sound-cover\references\bgmSources.md`：BGM 素材網實查、授權決策樹、`bgmAcquire.py` provenance。
 - `..\t9-tela-sound-cover\references\voiceAndSoundPost.md`：聲音四層、四維配音提示詞、音效清單、混音／字幕／口型規格。
 - `..\t9-tela-sound-cover\references\coverDesign.md`：封面三方案＋短視頻爆款（預設 faceoff 對立痛點大字報：先讀劇本、左右人物對峙、中央兩行痛點、頂部小字品類、底部品牌、無徽章無賣點、繁簡雙版）、安全區、`makeCover.py` 參數。
+- `..\t9-tela-sound-cover\references\coverBriefAndPrompt.md`：封面通用方法層（蒸餾自 `doubao-social-cover-design`＋`social-cover-layout`）：意圖四分流、平台版位預設比例與安全區、素材分工與實物保真、先主圖再標題、六種年輕化風格＋擴展風格、adaptive-composite 路線、多語言 controlled-typeset、Prompt 9 維推演、Brief schema、QA Gate。
 - 社媒發布已獨立成技能 `S-socialPublish`（`..\s-socialpublish\SKILL.md`）。
