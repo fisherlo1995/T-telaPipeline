@@ -1,8 +1,8 @@
 ---
 name: T-telaPipeline
 display_name: "影片生成・審計・後期（T7→T8→T9 一鍵流水線）"
-version: 1.1.0
-description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）；超分 Gate 通過後自動接續 T-009（電影級配樂總綱 bgmCompose → text_to_music／synthBgm 原創合成 BGM → ffmpeg 混音 → loudnorm 母帶 → 短視頻爆款封面 viral/punch/suspense → 配音與聲音後期規格 → bgmCoverReport.md）。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計或影片後期時使用。"
+version: 1.2.0
+description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）；超分 Gate 通過後自動接續 T-009（電影級配樂總綱 bgmCompose → text_to_music／synthBgm 原創合成 BGM → ffmpeg 混音 → loudnorm 母帶 → faceoff 對立痛點大字報封面〔已通過黃金範例〕→ 發布文案與 Hashtag〔上限 5＝3 蹭熱度＋2 品牌／店鋪／產品〕→ 配音與聲音後期規格 → bgmCoverReport.md）。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。"
 allowed-tools:
   - Read
   - Write
@@ -23,6 +23,9 @@ triggers:
   - T-007
   - T-008
   - T-009
+  - 發布文案
+  - Hashtag
+  - 標籤
 metadata:
   license: MIT
   series: T-series
@@ -35,7 +38,7 @@ metadata:
 
 ## 不變原則（鐵則）
 
-1. **原有技能與程式完全不變**：`t7-tela-generate`、`t8-tela-audit` 兩個原技能**原封不動**（SKILL.md、agents、scripts、references 全部未改名、未改內容、未搬移）；本技能是合併入口，直接呼叫它們既有的腳本，不修改、不搬移。`t9-tela-sound-cover` 與本技能共用同一份（v2.0.0 升級版：配樂總綱／BGM 合成／素材網獲取／配音與聲音後期／爆款封面），T-009 階段直接依其 SKILL.md 步驟 1–4.5、7–8 執行：
+1. **原有技能與程式完全不變**：`t7-tela-generate`、`t8-tela-audit` 兩個原技能**原封不動**（SKILL.md、agents、scripts、references 全部未改名、未改內容、未搬移）；本技能是合併入口，直接呼叫它們既有的腳本，不修改、不搬移。`t9-tela-sound-cover` 與本技能共用同一份（v2.1.0 升級版：配樂總綱／BGM 合成／素材網獲取／配音與聲音後期／爆款封面），T-009 階段直接依其 SKILL.md 步驟 1–4.7、7–8 執行：
    - `skills\videoSkills\t7-tela-generate\scripts\`（shotQueue.mjs、shotConcat.mjs、telaGenerate.mjs、shotPlanLib.mjs）
    - `skills\videoSkills\t8-tela-audit\scripts\`（prepareAudit.py、renderAuditReport.mjs、temporalRepair.mjs、subShotPlan.mjs、…）
    - `skills\videoSkills\t9-tela-sound-cover\scripts\`（prepareBgmCover.py、bgmCompose.py、synthBgm.py、bgmAcquire.py、prepareBgmMix.py、mixBgm.py、masterAudio.py、makeCover.py，以及發布用的 preparePublish.py／uploadSocial.py／hkProxy.py／uploadGithub.py）
@@ -184,7 +187,7 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch
 
 ### Step 7 — T-009 後期（超分 Gate 通過後自動接續）
 
-依 `t9-tela-sound-cover\SKILL.md`（v2.0.0，步驟 1–4.5、7–8），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→9 跑完。**
+依 `t9-tela-sound-cover\SKILL.md`（v2.1.0，步驟 1–4.5、7–8），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→10 跑完。**
 
 1. **準備 BGM 分段、封面候選與封面文案**：
    ```powershell
@@ -218,14 +221,29 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch
 6. **短視頻爆款封面（先讀劇本 T-002／T-003；預設 faceoff 對立痛點大字報）**：
    - 先讀 `references\coverBriefAndPrompt.md`：分流意圖（新建／改版／局改／適配）、按平台版位定比例（抖音 9:16、小紅書 3:4、微信公眾號 2.35:1、YouTube 16:9、IG 4:5 等）；`prepareBgmCover.py` 帶 `--platform`／`--surface`／`--purpose`／`--visualAnchor`／`--textMode controlled-typeset`；Prompt 按 9 維寫全存 `T-009\covers\prompts\`，文字一律 PIL controlled-typeset。
    - 文字：`--eyebrow "<品類小字，如 充電器>" --title "<上行痛點，如 別再蓋住>" --line2 "<下行痛點，如 枕頭蓋一晚會出事>" --brand "酷飛鯊 KUFEISHA"`；**不要**「必看」徽章、**不要** PC/ABS／3C 等專業名詞賣點。
+   - 已通過黃金範例：`t9-tela-sound-cover\references\faceoffApprovedExample.md`（2026-12-24 用戶確認；成品圖在 `references\examples\faceoffApproved\`）——新片按該範例的左右對峙構圖、四段文字、字級比例與 QA 標準交付。
    - 背景：依劇本把男女主放左右兩側對峙（像吵架；如男主抱枕在左、外星女主右手指充電器），用角色參考圖＋對峙幀生成 9:16 無字主視覺存 `T-009\covers\ai\faceoff_bg.png`，核對角色／充電器與成片一致。
    ```powershell
    py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --background "<branch>\T-009\covers\ai\faceoff_bg.png" --eyebrow "充電器" --title "別再蓋住" --line2 "枕頭蓋一晚會出事" --brand "酷飛鯊 KUFEISHA" --styles faceoff --ratios 9:16,3:4,16:9 --variants zh-Hant,zh-Hans
    ```
    → `cover_faceoff_9x16_trad.jpg`／`cover_faceoff_9x16_simp.jpg`（另 3:4、16:9 共 6 張）＋`thumbs\`＋`coverSheet.jpg`＋`coverManifest.json`。**逐張打開檢查**（兩張臉完整、繁簡文字正確、`thumbReadable` 全 true、無徽章／無賣點）；品牌名繁簡兩版都不轉。規則見 `references\coverDesign.md`。
-7. **配音與聲音後期（有旁白／改配音／音效需求時）**：依 `t9-tela-sound-cover\references\voiceAndSoundPost.md` 寫角色聲線卡、對白配音表、固定四維配音提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、`subtitles\*.srt`，合成配音放 `T-009\voice\` 並以 ffmpeg 疊入後重跑 `masterAudio.py`；無需求時在報告寫「沿用 T-008 音軌／Tela 對白」。
-8. **寫 `T-009\bgmCoverReport.md`**：配樂總綱摘要、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after、封面成品與縮圖檢查、配音／音效／字幕（若有）、限制。
-9. **Projects 同步＋交付**：
+7. **發布文案與 Hashtag（上限 5 個＝3 蹭熱度＋2 品牌／店鋪／產品）**：
+   - 先讀 `t9-tela-sound-cover\references\copyAndHashtags.md`；產生上下文與草稿：
+     ```powershell
+     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage prepare --folder "<branch>" --platform douyin --brand "<品牌>" --product "<品類>" --variants zh-Hant,zh-Hans
+     ```
+     → `T-009\copy\copyContext.md`、`copyDraft.json`（先讀 context 再寫）。
+   - 寫標題／正文／CTA：只寫劇本與已確認事實（不虛構功效、價格、優惠、證書、數據），不用廣告法絕對化用語；標題符合平台上限（抖音 30／小紅書 20／視頻號 16）。
+   - **3 個蹭熱度 Hashtag（`trending`）**：用 WebSearch／平台搜尋查當期熱門話題與痛點場景詞，**必須符合本片**；逐個記 `why`／`evidence`／`sourceUrl`／`checkedAt`／`heatVerified`（查不到即時熱度標 `false`，不得捏造）。
+   - **2 個自建 Hashtag（`owned`）**：`brand`＋`shop`／`product`（例 `#酷飛鯊`＋`#酷飛鯊充電器` 或 `#酷飛鯊旗艦店`）；品牌名不轉繁簡。
+   - 填好 `T-009\copy\copyDraft.json` 後執行：
+     ```powershell
+     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage finalize --folder "<branch>"
+     ```
+     → `copyBrief.json`、`hashtags.json`、`caption.txt`、`caption_<lang>.txt`、`caption.md`；必須 exit 0 且 `qa.allOk=true`（剛好 5 個＝3 trending＋2 owned；不合格 exit 2）。此文案包供 `S-socialPublish` 以 `preparePublish.py --copyBrief` 直接接入。
+8. **配音與聲音後期（有旁白／改配音／音效需求時）**：依 `t9-tela-sound-cover\references\voiceAndSoundPost.md` 寫角色聲線卡、對白配音表、固定四維配音提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、`subtitles\*.srt`，合成配音放 `T-009\voice\` 並以 ffmpeg 疊入後重跑 `masterAudio.py`；無需求時在報告寫「沿用 T-008 音軌／Tela 對白」。
+9. **寫 `T-009\bgmCoverReport.md`**：配樂總綱摘要、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after、封面成品與縮圖檢查、**發布文案與 5 個 Hashtag（3 蹭熱度＋2 自建；列理由與熱度證據／`heatVerified`）**、配音／音效／字幕（若有）、限制。
+10. **Projects 同步＋交付**：
    ```powershell
    node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
    ```
@@ -270,6 +288,8 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmMix.py --recommen
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\T-009\bgmMixPlan.json" --output "<branch>\T-009\final_bgm.mp4"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --background "<branch>\T-009\covers\ai\faceoff_bg.png" --eyebrow "充電器" --title "別再蓋住" --line2 "枕頭蓋一晚會出事" --brand "酷飛鯊 KUFEISHA" --styles faceoff --ratios 9:16,3:4,16:9 --variants zh-Hant,zh-Hans
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage prepare --folder "<branch>" --platform douyin --brand "<品牌>" --product "<品類>" --variants zh-Hant,zh-Hans
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage finalize --folder "<branch>"
 ```
 
 ## 參考
@@ -278,10 +298,12 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<bran
 - [references/scene-anchor-and-spatial-continuity.md](references/scene-anchor-and-spatial-continuity.md)：場景錨點鐵律（一場景一 anchor set）、Space Map 世界坐標、人物站位（Blocking）、真實世界物理規則、提示詞編譯規則、T-008 跨鏡 8 項勾核、重抽決策。
 - `..\t7-tela-generate\SKILL.md`：T-007 生成（shotQueue／shotConcat／重抽決策／時域去拖影）。
 - `..\t8-tela-audit\SKILL.md`：T-008 逐幀審計（步驟 1–8、報告、回饋修正）。
-- `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（v2.0.0：配樂總綱／BGM 合成／素材網獲取／混音／母帶／配音與聲音後期／爆款封面／報告）。
+- `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（v2.1.0：配樂總綱／BGM 合成／素材網獲取／混音／母帶／配音與聲音後期／爆款封面／報告）。
 - `..\t9-tela-sound-cover\references\bgmScore.md`：電影級配樂總綱、D0/D1/D2 對白避讓、格式 A/B/C 提示詞、8 項自檢。
 - `..\t9-tela-sound-cover\references\bgmSources.md`：BGM 素材網實查、授權決策樹、`bgmAcquire.py` provenance。
 - `..\t9-tela-sound-cover\references\voiceAndSoundPost.md`：聲音四層、四維配音提示詞、音效清單、混音／字幕／口型規格。
 - `..\t9-tela-sound-cover\references\coverDesign.md`：封面三方案＋短視頻爆款（預設 faceoff 對立痛點大字報：先讀劇本、左右人物對峙、中央兩行痛點、頂部小字品類、底部品牌、無徽章無賣點、繁簡雙版）、安全區、`makeCover.py` 參數。
 - `..\t9-tela-sound-cover\references\coverBriefAndPrompt.md`：封面通用方法層（蒸餾自 `doubao-social-cover-design`＋`social-cover-layout`）：意圖四分流、平台版位預設比例與安全區、素材分工與實物保真、先主圖再標題、六種年輕化風格＋擴展風格、adaptive-composite 路線、多語言 controlled-typeset、Prompt 9 維推演、Brief schema、QA Gate。
+- `..\t9-tela-sound-cover\references\faceoffApprovedExample.md`：2026-12-24 用戶確認通過的 faceoff 封面黃金範例（成品圖、無字背景、可復現指令、字級表、QA、新片套用規則；素材在 `references\examples\faceoffApproved\`）。
+- `..\t9-tela-sound-cover\references\copyAndHashtags.md`：發布文案（標題／正文／CTA、平台語氣、繁簡、合規）與 Hashtag 規則（上限 5 個＝3 蹭熱度＋2 自建品牌／店鋪／產品）、熱度查證、`makeCopyHashtags.py` 與 `preparePublish.py --copyBrief` 接入、QA Gate。
 - 社媒發布已獨立成技能 `S-socialPublish`（`..\s-socialpublish\SKILL.md`）。
