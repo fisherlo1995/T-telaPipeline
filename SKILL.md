@@ -182,21 +182,14 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch
 ```
 `verify` 必須 `OK`（否則確認無效，回上一步）。**然後不用再問，直接進入 Step 7（T-009）**。
 
-### Step 7 — T-009 後期（超分 Gate 通過後自動接續）（超分 Gate 通過後自動接續）
+### Step 7 — T-009 後期（超分 Gate 通過後自動接續）
 
 依 `t9-tela-sound-cover\SKILL.md`（v2.0.0，步驟 1–4.5、7–8），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→9 跑完。**
 
 1. **準備 BGM 分段、封面候選與封面文案**：
    ```powershell
-   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\T-008" --title "…" --highlight "…" --badge "…" --hook "…"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmCompose.py --folder "<branch>" --theme "…"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\synthBgm.py --folder "<branch>" --all --writeRecommendations --mergeRecommendations "<branch>\T-009\bgmRecommendations.json"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmAcquire.py --url "<音訊直鏈>" --outDir "<branch>\T-009\bgm" --title "…" --site "…" --license "…"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\T-009\bgmRecommendations.synth.json" --video "<branch>\T-007\master_upscale.mp4"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\T-009\bgmMixPlan.json" --output "<branch>\T-009\final_bgm.mp4"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --title "…" --highlight "…" --badge "…" --hook "…" --styles viral,punch,suspense --ratios 9:16,3:4,16:9
-```
+   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\T-008" --title "<主標題>" --subtitle "<副標題>" --brand "<品牌名>" --highlight "<主標題關鍵詞2-4字>" --badge "<徽章2-4字，如 必看>" --hook "<鉤子≤12字>"
+   ```
    → 讀 `T-009\bgmCoverContext.md`、`bgmBrief.json`（逐鏡分段＋moodKey＋dialogueHint D0–D2）、`covers\coverBrief.json`（含 highlight／badge／hook／recommendedStyles／viralFormulas）。
 2. **配樂總綱與 Cue 提示詞（電影級配樂）**：
    ```powershell
@@ -266,11 +259,14 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
 node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
 node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate all
 node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：…"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\T-009\bgmRecommendations.json" --video "<branch>\T-007\master_upscale.mp4"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\T-008" --title "…" --highlight "…" --badge "…" --hook "…"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmCompose.py --folder "<branch>" --theme "…"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\synthBgm.py --folder "<branch>" --all --writeRecommendations --mergeRecommendations "<branch>\T-009\bgmRecommendations.json"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmAcquire.py --url "<音訊直鏈>" --outDir "<branch>\T-009\bgm" --title "…" --site "…" --license "…"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\T-009\bgmRecommendations.synth.json" --video "<branch>\T-007\master_upscale.mp4"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\T-009\bgmMixPlan.json" --output "<branch>\T-009\final_bgm.mp4"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --title "…" --subtitle "…" --brand "…"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --title "…" --highlight "…" --badge "…" --hook "…" --styles viral,punch,suspense --ratios 9:16,3:4,16:9
 ```
 
 ## 參考
