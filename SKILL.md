@@ -1,0 +1,247 @@
+---
+name: T-telaPipeline
+display_name: "影片生成・審計・後期（T7→T8→T9 一鍵流水線）"
+version: 1.0.0
+description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）；超分 Gate 通過後自動接續 T-009（熱門 BGM 推薦／ffmpeg 混音／loudnorm 母帶／封面／bgmCoverReport.md）。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計或影片後期時使用。"
+allowed-tools:
+  - Read
+  - Write
+  - Bash
+  - Glob
+  - WebSearch
+  - WebFetch
+triggers:
+  - T7T8T9
+  - 合併流程
+  - 全流程
+  - 一鍵生成
+  - 一采
+  - 二采
+  - 超分
+  - Tela 生成
+  - 逐幀審計
+  - T-007
+  - T-008
+  - T-009
+metadata:
+  license: MIT
+  series: T-series
+  steps: "7-9"
+---
+
+# T-telaPipeline — T-007 → T-008 → T-009 一鍵流水線
+
+**唯一入口**：使用者只需叫用本技能一次，就按順序跑 **T-007 生成 → T-008 逐鏡審計 → 全部 PASS → 人工 Gate → T-009 後期**。
+
+## 不變原則（鐵則）
+
+1. **原有技能與程式完全不變**：`t7-tela-generate`、`t8-tela-audit`、`t9-tela-sound-cover` 三個原技能**原封不動**（SKILL.md、agents、scripts、references 全部未改名、未改內容、未搬移）；本技能是新增的合併入口，直接呼叫它們既有的腳本，不修改、不搬移：
+   - `skills\videoSkills\t7-tela-generate\scripts\`（shotQueue.mjs、shotConcat.mjs、telaGenerate.mjs、shotPlanLib.mjs）
+   - `skills\videoSkills\t8-tela-audit\scripts\`（prepareAudit.py、renderAuditReport.mjs、temporalRepair.mjs、subShotPlan.mjs、…）
+   - `skills\videoSkills\t9-tela-sound-cover\scripts\`（prepareBgmCover.py、prepareBgmMix.py、mixBgm.py、masterAudio.py、makeCover.py）
+   - 本技能只新增編排用的 `T-telaPipeline\scripts\gate.mjs`（Gate 記錄／驗證，寫 `<分支>\T-007\gateApprovals.json`，不碰原腳本與輸出目錄）。
+   - 細節規則以三個原技能的 SKILL.md 為準：`..\t7-tela-generate\SKILL.md`、`..\t8-tela-audit\SKILL.md`、`..\t9-tela-sound-cover\SKILL.md`。T-009 原技能仍保留其社媒發布段落，但本流水線的 T-009 階段**只做後期**；發布／分發用獨立技能 `s`。
+2. **產物分開保存**（照舊）：
+   - `<分支目錄>\T-007\`：逐鏡成片 `A1.mp4`／`A1_second.mp4`／`A1_upscale.mp4`、`shotQueue.json`、`master_first.mp4`／`master_second.mp4`／`master_upscale.mp4`、`gateApprovals.json`、`T-007-report-*.html`
+   - `<分支目錄>\T-008\`：`shots\<code>[_second|_upscale]\`（逐鏡審計）、`shots\boundaries\<stage>\`、`gate\<stage>\gateReport.md`（本流水線 Gate 報告）
+   - `<分支目錄>\T-009\`：BGM 推薦、混音計畫、最終母帶 `*_master.mp4`、封面 `covers\`、`bgmCoverReport.md`
+3. **命令工作目錄**：cwd = `D:\Los-TELA-WebUI-Windows`，腳本用 `skills\videoSkills\...` 前綴（與原 SKILL.md 內省略前綴的相對路徑等價，已驗證可行）。
+4. **三個人工 Gate 是硬 Gate**：一采全過、二采全過、超分全過，三次都要**當次**發 MP4＋報告給用戶，**等用戶在對話中明確回覆「通過」**才可進入下一步。不得用先前概括授權、不得自行通過。詳見 `references/gate-protocol.md`。
+5. **全程監控**：生成／審計命令以背景方式執行並**持續輪詢到完成**（job 狀態、日誌、`--list`），不可只提交就回報。T-008 自動準備證據後，必須接著做逐鏡審計，不可只停在生成完成。
+6. **每步 Projects 同步**：開始前 `pull`，每輪生成／審計／Gate／T-009 後立即 `sync`（`<productSlug>/<videoSlug>/T-00X`），`ok:true` 且 `pushed:true` 才算成功。
+7. **審計標準**：逐幀、不抽樣、產品道具必放大核對（漏檢＝審計失效）；每階段重做全套；Step 5 預設不做（`multiAngleOptimizations: []`）。
+8. **場景錨點與空間連續性（2026-12-24 新增鐵則）**：同一 scene 所有鏡必須共用同一組場景錨點圖（禁止「有櫃版／去櫃版」混用）；Space Map 世界坐標先寫死，機位用世界方位寫、畫面左右由機位推導；人物站位用世界座標、跨鏡不得瞬移；物理遵守真實世界。T-008 必做跨鏡並排核對（8 項勾核＋`T-008\shots\_scene\<scene>\compare.jpg`＋`auditFindings.json.sceneAnchorCheck`）。詳見 `references/scene-anchor-and-spatial-continuity.md`。
+9. **媒體交付**：MP4 一律用 `<RichMediaCard>{"refs":["<絕對路徑>"]}</RichMediaCard>`（只放媒體）；報告用 `present_files`。**用戶在移動端或在對話內看時**：先用 `FileBatchUpload` 上傳本機 MP4 取得 URL，再放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（移動端看不到本機絕對路徑）。
+
+## 三個人工 Gate 一覽
+
+| Gate | 觸發條件 | 要發給用戶 | 用戶明確回覆「通過」後（依序執行） | 然後進入 |
+| --- | --- | --- | --- | --- |
+| **Gate 1 一采** | 一采全鏡 PASS → `shotConcat --stage first --segment all` → `master_first.mp4` | MP4＋`T-008\gate\first\gateReport.md`（＋各鏡 `auditReport.html`） | `shotQueue.mjs --approve first --note "<原文>"` → `gate.mjs record --gate first --note "<原文>"` | 二采 |
+| **Gate 2 二采** | 二采全鏡 PASS → `shotConcat --stage second --segment all` → `master_second.mp4` | MP4＋`T-008\gate\second\gateReport.md` | `shotQueue.mjs --approve second --note "<原文>"` → `gate.mjs record --gate second --note "<原文>"` | 超分 |
+| **Gate 3 超分** | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → `master_upscale.mp4` | MP4＋`T-008\gate\upscale\gateReport.md` | `gate.mjs record --gate upscale --note "<原文>"` → `gate.mjs verify --gate upscale` 必須 OK | T-009 後期（自動接續） |
+
+- 確認失效：任何一采改動 → `shotQueue` 自動清空全片二采／超分並撤銷一采／二采確認；任何二采改動 → 清空超分並撤銷二采確認；母版重合成內容一變（SHA-256 不同）→ 舊確認自動作廢。`gate.mjs status` 會直接顯示「驗證：OK／失效」。
+- 用戶在 Gate 說「要改／再抽」→ 按 T-008 問題鏡重抽流程處理，重新全 PASS、重新合成母版、重新發同一 Gate。
+
+## 流程（Step 0 → Step 8）
+
+### Step 0 — 前置（必做）
+
+1. 取得輸入：`branch`（分支目錄，例 `E:\projects\kuFeiShaCharger\alienScience60sV2`）、`productSlug`、`videoSlug`（對應 Projects 倉庫路徑 `kuFeiShaCharger/alienScience60sV2`）。
+2. Pull Projects：
+   ```powershell
+   # cwd = D:\Los-TELA-WebUI-Windows
+   node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs pull
+   ```
+   `ok:true` 才開始。
+3. 看現時進度（**續跑／收到新訊息時先跑這一步**）：
+   ```powershell
+   node skills\videoSkills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
+   ```
+   按「下一步建議」決定由哪一步接續，不重做已完成階段。
+
+### Step 1 — 一采（T-007 first，整段 1 個 storyboard job）
+
+```powershell
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
+```
+
+- 背景執行，**一直輪詢到完成**；每段一個 TELA storyboard job（A1→分鏡1、A2→分鏡2…），完成後按 frames 切回逐鏡 `A1.mp4…`，自動準備 T-008 單鏡證據（`T-008\shots\<code>\`）。
+- 首次無 `shotQueue.json` 時同一命令會建立分段計畫。
+- 完成後立即 `t0-sync sync --path "<productSlug>/<videoSlug>/T-007"`，然後進 Step 2。
+
+### Step 1.5 — 場景錨點檢查（生成前／任何重抽前，必做）
+
+依 `references/scene-anchor-and-spatial-continuity.md` 逐項核對，全部 OK 才可提交生成（任何一項 NG → 先修分鏡／提示詞／錨點，不要靠重抽碰運氣）：
+
+1. `<branch>\T-003` 分鏡的 `sceneLock.spaceMap`：每 scene 一份世界坐標平面圖（家具只有一份座標、機位用世界方位＋角度寫）。
+2. `<branch>\T-006\telaAssets\refs\anchorSet.json`：每個 scene 只有一組 anchor（同一檔名）；同一 scene 所有鏡的場景 `<Picture N>` 必須是同一張錨點圖；**禁止**去背／去櫃清理版或不同裁切。
+3. 提示詞：同 scene 的 `Room layout` 段逐字相同；無「no nightstand／empty floor」等與錨點矛盾的句子；機位→畫面左右推導一致；人物站位用世界座標。
+4. 物理：重力、家具/人體尺度、遮擋、光源方向、180° 軸線（同 scene 全部機位同側）。
+
+### Step 2 — 逐鏡審計（T-008，每個未 PASS 的鏡）
+
+依 `t8-tela-audit\SKILL.md` 步驟 1–6 對 `T-008\shots\<code>` 每鏡完整做：
+
+1. 讀 `auditContext.md`、`complianceHits.json`、`machineFlags.json`、`faceScanAnalysis.json`、`dialogueReviewAnalysis.json`、`references\referenceSheet.jpg`。
+2. 用 Read **逐張看 `sheets\shotXX\sheet_XXX.jpg`**（每格都要看），需要時打開 `frames\shotXX\f_XXXXXX.jpg`。
+3. **產品／道具放大核對**（ffmpeg crop＋放大 3–4 倍存 `evidence\`）——出現產品、道具、插／接／拿／放／托／指特寫的鏡必做。
+4. 逐項檢查（人臉崩潰、身份服裝、動作解剖、場景、道具、物理、跨鏡、風格、技術瑕疵、文字 Logo、廣告法、提示詞一致性、音訊、敘事、真人感、表演、台詞合理性、17b–17v 專項、音效環境音對白）。
+   - **跨鏡場景錨點核對（必做）**：同 scene 全部鏡抽首／中／末幀與 anchor 拼成 `T-008\shots\_scene\<scene>\compare.jpg` 並用 Read 看；逐項勾核 8 項（床／床頭櫃／壁燈／窗／插座／人物站位／道具／無鏡像）→ 寫入 `auditFindings.json.sceneAnchorCheck`；任一 FAIL → 該鏡 FAIL 且 `issues` 標 `sceneDrift`。只抄「場景鎖 ✓」＝審計無效（見 `references/scene-anchor-and-spatial-continuity.md` §6）。
+   - **物理／空間合理性**：重力、家具與人體尺度、遮擋、光源方向、180° 軸線（世界坐標）都要對。
+5. 寫 `T-008\shots\<code>\auditFindings.json`（`verdict: "PASS"` 或 `"FAIL"`、`issues`、`coverage`…），再出報告：
+   ```powershell
+   node skills\videoSkills\t8-tela-audit\scripts\renderAuditReport.mjs --auditDir "<branch>\T-008\shots\<code>"
+   ```
+6. **殘影／拖影／鬼影或動作過快變形**（Step 4 第 9 項）：直接自動單鏡時域去拖影修復（只支援一采）→ 會自動封存舊審計、重跑證據，之後必須複審：
+   ```powershell
+   node skills\videoSkills\t8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes <code> --reason "殘影/拖影/動作過快變形"
+   ```
+
+### Step 3 — 問題鏡重抽（一采，只重抽問題鏡）
+
+1. 判問題類型：台詞重複／缺字（隨機）可再抽 1–2 次；**場景漂移** → 禁止盲目再抽，先回 Step 1.5 修 anchor set／Space Map／提示詞（同 scene 統一錨點後才重抽）；結構性問題 → 先改 prompt（`<branch>\T-006\telaAssets\prompts\<code>.txt` 或 `T-008\localRegen\prompts\<code>.txt`，取較新）。同類問題連續 2 次重抽仍出現 → 停抽改 prompt／改 anchor；同段累計 ≥5 次 → 停下來回報用戶。
+2. 重抽（單鏡雙錨）：
+   ```powershell
+   node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5[,A9] --force
+   ```
+   成功後自動撤銷一采／二采確認、清空下游二采／超分，並自動重做該鏡審計證據 → 回 Step 2 複審。
+3. 循環直到**全片每一鏡 `verdict` PASS**。之後 `gate.mjs status --folder "<branch>"` 應顯示一采 `done N/N｜審計 PASS N/N`。
+
+### Step 4 — 合成一采母版 + Gate 1
+
+```powershell
+node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all
+```
+→ `<branch>\T-007\master_first.mp4`（frame-exact；看 `T-008\shots\boundaries\first\` 邊界圖）。
+
+1. 寫 `T-008\gate\first\gateReport.md`（格式見 `references/gate-protocol.md`）。
+2. 同步：`t0-sync sync --path "<productSlug>/<videoSlug>/T-007"`、`…/T-008`。
+3. **發送並等待**（Gate 1）：回覆中放 MP4（`RichMediaCard`）＋報告（`present_files`：`gateReport.md`、主審計 `auditReport.html`），寫明「回覆『通過』才會執行 `--approve first` 並進二采」。
+4. 用戶明確回覆「通過」後：
+   ```powershell
+   node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
+   node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
+   ```
+   → 進 Step 5。用戶要求修改 → 回 Step 3。
+
+### Step 5 — 二采（整段 1 個 canvas storyboard job）
+
+```powershell
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
+```
+（Gate 會驗 `approvals.first` 有效；**禁止** `--skipAuditGate`。）完成後切回 `A1_second.mp4…` 並自動準備 `T-008\shots\<code>_second\`。
+
+- 逐鏡審計同 Step 2（全套重做，先核對回歸清單）。
+- 問題鏡才 `shotQueue.mjs --folder "<branch>" --stage second --code <code> --force`（以該鏡已通過一采分鏡檔為來源，不重做一采、不改 prompt）→ 重審。
+- 全 PASS → 合成並走 Gate 2：
+  ```powershell
+  node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage second --segment all
+  ```
+  → `master_second.mp4` → 寫 `T-008\gate\second\gateReport.md` → sync T-007／T-008 → 發 MP4＋報告 → 用戶「通過」→
+  ```powershell
+  node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve second --note "<用戶原文>"
+  node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate second --note "<用戶原文>"
+  ```
+  → 進 Step 6。
+
+### Step 6 — 超分（整段 1 個超分 job）+ Gate 3
+
+```powershell
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
+```
+（Gate 會驗 `approvals.second` 有效。）完成後切回 `A1_upscale.mp4…`、自動準備 `T-008\shots\<code>_upscale\` → 逐鏡審計同 Step 2 → 問題鏡 `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 重審至全 PASS →
+```powershell
+node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage upscale --segment all
+```
+→ `master_upscale.mp4` → 寫 `T-008\gate\upscale\gateReport.md` → sync → **發 MP4＋報告** → 用戶明確回覆「通過」後：
+```powershell
+node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate upscale --note "<用戶原文>"
+node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate upscale
+```
+`verify` 必須 `OK`（否則確認無效，回上一步）。**然後不用再問，直接進入 Step 7（T-009）**。
+
+### Step 7 — T-009 後期（超分 Gate 通過後自動接續）
+
+依 `t9-tela-sound-cover\SKILL.md`（步驟 1–4、7–8 的 BGM／混音／母帶／封面／報告部分），全部產物放 `<branch>\T-009\`：
+
+1. **準備 BGM 分段與封面候選**：
+   ```powershell
+   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\T-008" --title "<主標題>" --subtitle "<副標題>" --brand "<品牌名>"
+   ```
+   → 讀 `T-009\bgmCoverContext.md`、`bgmBrief.json`、`covers\coverBrief.json`。
+2. **熱門 BGM 線上查證與推薦**：依 `t9-tela-sound-cover\references\bgmResearch.md`，WebSearch／WebFetch 逐段查證（平台、榜單／熱度、日期、URL、授權），填 `T-009\bgmRecommendations.json`；查不到熱度標 `heatVerified:false`，不捏造。
+3. **混入 BGM（ffmpeg）**：`prepareBgmMix.py --recommendations "<branch>\T-009\bgmRecommendations.json" --video "<branch>\T-007\master_upscale.mp4" --bgm "SEG-01=…;SEG-02=…"` → 檢查 `missingFiles` 為空 → `mixBgm.py --plan "<branch>\T-009\bgmMixPlan.json" --output "<branch>\T-009\final_bgm.mp4"`；沒有可用授權 BGM 時可跳過混音，但在報告如實寫原因。
+4. **音訊母帶（loudnorm）**：`masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"`（或直接以 `master_upscale.mp4` 為輸入）；核對 `masterAudioResult.json` 的 `after`：Integrated ≈ -14±1 LUFS、True Peak ≤ -1 dBTP、LRA 11。**`T-009\final_master.mp4` 是最終母版**。
+5. **封面**：`makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --title "…" --subtitle "…" --brand "…" --styles classic,impact,concept --ratios 16:9,9:16,3:4` → 打開檢查每張（錯字／溢出／縮圖清晰／產品一致）。
+6. **寫 `T-009\bgmCoverReport.md`**（BGM 推薦表、混音、母帶 before/after、封面、限制）。
+7. **同步**：`node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：…"`。
+8. **最終交付**：`RichMediaCard` 發 `final_master.mp4`（或 `master_upscale.mp4`，有混音母帶則用 `final_master.mp4`）＋ `present_files` 發 `bgmCoverReport.md`、主封面；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `s`**（`s\scripts\preparePublish.py` 等）。
+
+### Step 8 — 完成回報
+
+列出：各階段結果（一采／二采／超分 PASS 數、Gate 記錄時間）、母版路徑、T-008 審計報告連結、T-009 產物（`bgmCoverReport.md`、最終母版、封面）、Projects 同步 commit。若有未完成或限制（未混 BGM、無 ASR 等）如實寫明。
+
+## Gate 發送／等待協議（摘要，完整見 `references/gate-protocol.md`）
+
+- **MP4**（在最終回覆文字中）：
+  `<RichMediaCard>{"refs":["E:\\projects\\<productSlug>\\<videoSlug>\\T-007\\master_first.mp4"]}</RichMediaCard>`
+  （JSON 內 Windows 反斜線要寫成 `\\`；只放這一個媒體；不可與 present_files 重複交付同一檔。）
+- **報告**：用 `present_files` 工具，放 `gateReport.md` 與（可選）逐鏡 `auditReport.html`。
+- **Gate 話術**：講明 Gate 名稱、哪個階段、N/N 鏡 PASS、母版檔名／幀數／時長／大小、報告摘要（S0/S1 數、已修復問題）、以及「**回覆『通過』才會 `--approve`／`record` 並進入下一階段**」。
+- 發完即結束該回覆等待；**未收到明確「通過」前不得執行 approve／record，不得開始下一階段**。
+
+## 命令速查
+
+```powershell
+# cwd = D:\Los-TELA-WebUI-Windows
+node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs pull
+node skills\videoSkills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --list
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5 --force
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
+node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all
+node skills\videoSkills\t8-tela-audit\scripts\renderAuditReport.mjs --auditDir "<branch>\T-008\shots\A1"
+node skills\videoSkills\t8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes A5 --reason "殘影/拖影"
+node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
+node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
+node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate all
+node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：…"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\T-009\bgmRecommendations.json" --video "<branch>\T-007\master_upscale.mp4"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\T-009\bgmMixPlan.json" --output "<branch>\T-009\final_bgm.mp4"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --title "…" --subtitle "…" --brand "…"
+```
+
+## 參考
+
+- [references/gate-protocol.md](references/gate-protocol.md)：三個 Gate 的記錄 schema（`shotQueue.json approvals`、`gateApprovals.json`）、發送模板、驗證與失效規則、Gate 報告 `gateReport.md` 模板、gate.mjs 指令。
+- [references/scene-anchor-and-spatial-continuity.md](references/scene-anchor-and-spatial-continuity.md)：場景錨點鐵律（一場景一 anchor set）、Space Map 世界坐標、人物站位（Blocking）、真實世界物理規則、提示詞編譯規則、T-008 跨鏡 8 項勾核、重抽決策。
+- `..\t7-tela-generate\SKILL.md`：T-007 生成（shotQueue／shotConcat／重抽決策／時域去拖影）。
+- `..\t8-tela-audit\SKILL.md`：T-008 逐幀審計（步驟 1–8、報告、回饋修正）。
+- `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（BGM 推薦／混音／母帶／封面／報告）。
+- 社媒發布已獨立成技能 `s`（`..\s\SKILL.md`）。

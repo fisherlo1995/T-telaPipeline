@@ -1,0 +1,252 @@
+#!/usr/bin/env node
+// gate.mjs — T-telaPipeline 三個人工 Gate（一采／二采／超分）的記錄與驗證。
+// 只讀 shotQueue.json 與 master_*.mp4，額外把 Gate 證據寫到 <分支目錄>/T-007/gateApprovals.json；
+// 不改動 T-007／T-008／T-009 任何原始腳本與輸出目錄。
+//
+// 用法（cwd 不限）：
+//   node skills/videoSkills/T-telaPipeline/scripts/gate.mjs status --folder "<分支目錄>"
+//   node skills/videoSkills/T-telaPipeline/scripts/gate.mjs record --folder "<分支目錄>" --gate first|second|upscale --note "<用戶確認原文>"
+//   node skills/videoSkills/T-telaPipeline/scripts/gate.mjs verify --folder "<分支目錄>" --gate first|second|upscale|all
+//   node skills/videoSkills/T-telaPipeline/scripts/gate.mjs revoke --folder "<分支目錄>" --gate upscale
+//
+// 規則：
+//   - first／second 的權威記錄是 shotQueue.json 的 approvals.first／approvals.second（由 shotQueue.mjs --approve 寫入）；record 只是把其鏡像到 gateApprovals.json。
+//   - upscale 沒有 shotQueue --approve（只支援 first|second），所以 Gate 3 由本檔 gateApprovals.json 的 gates.upscale 記錄（含 master_upscale.mp4 的 SHA-256、shotDigest、當時的 approvals.second.masterSha256）。
+//   - verify 會比對現時檔案：任何一采／二采／超分改動或母版重新合成 → 舊確認自動作廢。
+
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import {
+  STAGES, STAGE_LABEL, STAGE_SUFFIX, fullMasterFile, fileSha256, shotAuditPassed,
+  auditDirFor, stageStateDigest, probeFrameCount,
+} from '../../t7-tela-generate/scripts/shotPlanLib.mjs';
+
+void STAGE_SUFFIX; void auditDirFor;
+
+function parseArgs(argv) {
+  const out = {};
+  const list = [...argv];
+  while (list.length) {
+    const item = list.shift();
+    if (!item.startsWith('--')) { if (!out._cmd) out._cmd = item; continue; }
+    let key = item.slice(2);
+    let value;
+    const eq = key.indexOf('=');
+    if (eq >= 0) { value = key.slice(eq + 1); key = key.slice(0, eq); }
+    else if (list.length && !list[0].startsWith('--')) value = list.shift();
+    else value = true;
+    out[key] = value;
+  }
+  return out;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const cmd = args._cmd || (args.stage ? 'status' : '');
+const folder = args.folder || args.branch;
+const GATES = ['first', 'second', 'upscale'];
+
+function fail(msg) { console.error(`[gate] ✗ ${msg}`); process.exit(1); }
+function nowIso() { return new Date().toISOString(); }
+
+function readJson(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+if (!folder) fail('缺少 --folder "<分支目錄>"');
+const branch = resolve(String(folder));
+const t7 = join(branch, 'T-007');
+const queueFile = join(t7, 'shotQueue.json');
+const gateFile = join(t7, 'gateApprovals.json');
+
+if (!existsSync(t7)) fail(`找不到 T-007 目錄：${t7}`);
+
+function loadState() {
+  if (!existsSync(queueFile)) return null;
+  return readJson(queueFile);
+}
+
+function loadGates() {
+  const g = readJson(gateFile) || {};
+  g.version = g.version || 1;
+  g.branchDir = g.branchDir || branch;
+  g.gates = g.gates || {};
+  return g;
+}
+
+function stageCounts(state, stage) {
+  const items = state.items || [];
+  let done = 0, pass = 0, failedAudit = 0, notGenerated = 0;
+  const failCodes = [];
+  for (const it of items) {
+    const info = it.stages?.[stage] || {};
+    const okFile = info.status === 'done' && info.file && existsSync(info.file);
+    if (okFile) done += 1; else { notGenerated += 1; continue; }
+    if (shotAuditPassed(branch, it.code, stage)) pass += 1; else { failedAudit += 1; failCodes.push(it.code); }
+  }
+  return { total: items.length, done, pass, failedAudit, notGenerated, failCodes };
+}
+
+function checkoutApproval(state, gate) {
+  // 對應 shotQueue.mjs 的 approvalGate()：approvals 存在 + 母版存在 + shotDigest 未變 + masterSha256 未變
+  if (!state) return { ok: false, reason: 'shotQueue.json 不存在' };
+  const a = state.approvals?.[gate];
+  if (!a) return { ok: false, reason: `尚未記錄 ${STAGE_LABEL[gate]} 確認（shotQueue --approve ${gate}）` };
+  const master = fullMasterFile(t7, gate);
+  if (!existsSync(master)) return { ok: false, reason: `找不到母版 ${master}` };
+  if (a.shotDigest !== stageStateDigest(state, gate)) return { ok: false, reason: `${STAGE_LABEL[gate]}確認已失效：分鏡檔案／job 已改動` };
+  const sha = fileSha256(master);
+  if (a.masterSha256 !== sha) return { ok: false, reason: `${STAGE_LABEL[gate]}母版內容與用戶確認時不一致（master_${gate}.mp4 已變）` };
+  return { ok: true, approvedAt: a.approvedAt, note: a.note, masterFrames: a.masterFrames, masterSha256: sha };
+}
+
+function checkUpscaleApproval(state, gates) {
+  const g = gates.gates?.upscale;
+  if (!g) return { ok: false, reason: '尚未記錄 Gate 3（超分）確認：gateApprovals.json gates.upscale 不存在' };
+  const master = fullMasterFile(t7, 'upscale');
+  if (!existsSync(master)) return { ok: false, reason: `找不到母版 ${master}` };
+  const sha = fileSha256(master);
+  if (g.masterSha256 !== sha) return { ok: false, reason: '超分確認已失效：master_upscale.mp4 內容已變（sha256 不同）' };
+  if (state) {
+    if (state.approvals?.second?.masterSha256 && g.secondMasterSha256 !== state.approvals.second.masterSha256) {
+      return { ok: false, reason: '超分確認已失效：二采確認已變更（approvals.second.masterSha256 不同）' };
+    }
+    if (g.shotDigest !== stageStateDigest(state, 'upscale')) {
+      return { ok: false, reason: '超分確認已失效：超分分鏡檔案／job 已改動' };
+    }
+    const c = stageCounts(state, 'upscale');
+    if (c.pass !== c.total || c.total === 0) return { ok: false, reason: `超分分鏡未全部 PASS（${c.pass}/${c.total}）` };
+  }
+  return { ok: true, approvedAt: g.approvedAt, note: g.note, masterFrames: g.masterFrames, masterSha256: sha };
+}
+
+function verifyGate(state, gates, gate) {
+  if (gate === 'first' || gate === 'second') return checkoutApproval(state, gate);
+  if (gate === 'upscale') return checkUpscaleApproval(state, gates);
+  return { ok: false, reason: `未知 gate：${gate}` };
+}
+
+function line(s = '') { console.log(s); }
+
+function printStatus() {
+  const state = loadState();
+  const gates = loadGates();
+  line(`分支目錄：${branch}`);
+  if (!state) {
+    line('shotQueue.json：不存在 → 尚未開始（執行 shotQueue.mjs --stage first --auto 建立分段計畫並一采）');
+    return;
+  }
+  line(`shotQueue：version ${state.version}｜mode ${state.mode}｜${(state.items || []).length} 鏡`);
+  for (const stage of STAGES) {
+    const c = stageCounts(state, stage);
+    line(`\n[${STAGE_LABEL[stage]} ${stage}] done ${c.done}/${c.total}｜審計 PASS ${c.pass}/${c.total}｜待重做 ${c.failedAudit}${c.failCodes.length ? `（${c.failCodes.join(',')}）` : ''}`);
+    const master = fullMasterFile(t7, stage);
+    if (existsSync(master)) {
+      line(`  master_${stage}.mp4：存在（${(fileSize(master) / 1048576).toFixed(1)} MB）`);
+    } else {
+      line(`  master_${stage}.mp4：不存在`);
+    }
+    if (stage === 'first' || stage === 'second') {
+      const a = state.approvals?.[stage];
+      const v = verifyGate(state, gates, stage);
+      line(`  Gate 確認：${a ? `已記錄 ${a.approvedAt}｜note="${String(a.note || '').slice(0, 60)}"` : '未記錄'}｜驗證：${v.ok ? 'OK' : `失效（${v.reason}）`}`);
+    } else {
+      const g = gates.gates?.upscale;
+      const v = verifyGate(state, gates, 'upscale');
+      line(`  Gate 3 確認（gateApprovals.json）：${g ? `已記錄 ${g.approvedAt}｜note="${String(g.note || '').slice(0, 60)}"` : '未記錄'}｜驗證：${v.ok ? 'OK' : `未通過（${v.reason}）`}`);
+    }
+  }
+  line('\n下一步建議：');
+  for (const stage of STAGES) {
+    const c = stageCounts(state, stage);
+    if (c.pass < c.total || c.done < c.total) {
+      if (c.done < c.total) line(`  → ${STAGE_LABEL[stage]}：node skills/videoSkills/t7-tela-generate/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --auto（然後逐鏡 T-008 審計）`);
+      else line(`  → ${STAGE_LABEL[stage]}：重抽/複審 ${c.failCodes.join(',')}（shotQueue --stage ${stage} --code <鏡> --force → prepareAudit.py → 審計）`);
+      return;
+    }
+    const v = verifyGate(state, gates, stage);
+    if (!v.ok) {
+      if (stage === 'first' || stage === 'second') {
+        line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage ${stage} --segment all → 發 master_${stage}.mp4＋報告給用戶 → 用戶明確回覆「通過」後執行 shotQueue.mjs --folder "${branch}" --approve ${stage} --note "<用戶原文>"，再 node .../gate.mjs record --folder "${branch}" --gate ${stage} --note "<用戶原文>"`);
+      } else {
+        line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage upscale --segment all → 發 master_upscale.mp4＋報告給用戶 → 用戶明確回覆「通過」後執行 node skills/videoSkills/T-telaPipeline/scripts/gate.mjs record --folder "${branch}" --gate upscale --note "<用戶原文>"`);
+      }
+      return;
+    }
+  }
+  line(`  → 三個 Gate 全部通過：進入 T-009（py -3 skills/videoSkills/t9-tela-sound-cover/scripts/prepareBgmCover.py --video "${join(t7, 'master_upscale.mp4')}" --folder "${branch}" --projectDir "${branch}" ...）`);
+}
+
+function fileSize(file) {
+  try { return statSync(file).size; } catch { return 0; }
+}
+
+function cmdRecord() {
+  const gate = String(args.gate || '');
+  if (!GATES.includes(gate)) fail('--gate 必須是 first／second／upscale');
+  const note = String(args.note || '').trim();
+  if (!note) fail('record 必須加 --note "<用戶確認原文或摘要>"（禁止無確認自動通過）');
+  const state = loadState();
+  if (!state) fail('shotQueue.json 不存在，無法記錄');
+  const gates = loadGates();
+  const master = fullMasterFile(t7, gate);
+  if (!existsSync(master)) fail(`找不到母版 ${master}：請先 shotConcat.mjs --folder "${branch}" --stage ${gate} --segment all`);
+
+  if (gate === 'first' || gate === 'second') {
+    const v = checkoutApproval(state, gate);
+    if (!v.ok) fail(`shotQueue 的 ${STAGE_LABEL[gate]} 確認無效：${v.reason}。請先由 shotQueue.mjs --approve ${gate} --note "…" 記錄，再執行本 command。`);
+    const a = state.approvals[gate];
+    gates.gates[gate] = {
+      approvedAt: a.approvedAt, note: a.note, masterFile: a.masterFile || master,
+      masterFrames: a.masterFrames ?? null, masterSha256: a.masterSha256, shotDigest: a.shotDigest,
+      recordedAt: nowIso(), source: `shotQueue.approvals.${gate}`,
+    };
+  } else {
+    const c = stageCounts(state, 'upscale');
+    if (c.total === 0 || c.pass !== c.total) fail(`超分分鏡未全部 PASS（${c.pass}/${c.total}）${c.failCodes.length ? `：${c.failCodes.join(',')}` : ''}；不得記錄 Gate 3`);
+    const v2 = checkoutApproval(state, 'second');
+    if (!v2.ok) fail(`二采確認無效（${v2.reason}）；請先完成二采 Gate 再走超分 Gate`);
+    const sha = fileSha256(master);
+    const frames = (() => { const n = probeFrameCount(master); return Number.isFinite(n) ? n : (state.items || []).reduce((s, it) => s + Number(it.frames || 0), 0); })();
+    gates.gates.upscale = {
+      approvedAt: nowIso(), note, masterFile: master, masterFrames: frames,
+      masterBytes: fileSize(master), masterSha256: sha,
+      shotDigest: stageStateDigest(state, 'upscale'),
+      secondMasterSha256: state.approvals.second.masterSha256,
+      recordedAt: nowIso(), source: 'pipeline.gate.mjs record',
+    };
+  }
+  gates.updatedAt = nowIso();
+  writeFileSync(gateFile, `${JSON.stringify(gates, null, 2)}\n`, 'utf8');
+  const g = gates.gates[gate];
+  line(`[gate] ✓ 已記錄 ${STAGE_LABEL[gate]}（${gate}）確認：${g.approvedAt}｜note="${g.note}"｜masterSha256=${String(g.masterSha256).slice(0, 16)}…`);
+  line(`[gate] 寫入：${gateFile}`);
+}
+
+function cmdVerify() {
+  const gate = String(args.gate || 'all');
+  const state = loadState();
+  const gates = loadGates();
+  const targets = gate === 'all' ? GATES : [gate];
+  let allOk = true;
+  for (const t of targets) {
+    if (!GATES.includes(t)) fail(`未知 gate：${t}`);
+    const v = verifyGate(state, gates, t);
+    if (!v.ok) allOk = false;
+    line(`${STAGE_LABEL[t]}（${t}）：${v.ok ? 'OK' : 'FAIL'}${v.ok ? `｜${v.approvedAt}｜note="${v.note}"` : `｜${v.reason}`}`);
+  }
+  if (!allOk) process.exit(1);
+}
+
+function cmdRevoke() {
+  const gate = String(args.gate || '');
+  if (!GATES.includes(gate)) fail('--gate 必須是 first／second／upscale');
+  const gates = loadGates();
+  if (gates.gates[gate]) { delete gates.gates[gate]; gates.updatedAt = nowIso(); writeFileSync(gateFile, `${JSON.stringify(gates, null, 2)}\n`, 'utf8'); line(`[gate] 已撤銷 gateApprovals.json 的 ${gate} 記錄（shotQueue approvals 不受影響；first/second 請由 shotQueue 處理）`); }
+  else line(`[gate] gateApprovals.json 沒有 ${gate} 記錄（無需撤銷）`);
+}
+
+if (cmd === 'status') { printStatus(); }
+else if (cmd === 'record') { cmdRecord(); }
+else if (cmd === 'verify') { cmdVerify(); }
+else if (cmd === 'revoke') { cmdRevoke(); }
+else { fail('用法：gate.mjs status|record|verify|revoke --folder "<分支目錄>" [--gate first|second|upscale] [--note "…"]'); }
