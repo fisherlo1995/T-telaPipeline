@@ -1,7 +1,7 @@
 interface:
   display_name: "影片生成・審計・後期（T7→T8→T9 一鍵流水線）"
-  short_description: "T-007＋T-008＋T-009 合併的單一入口：一個技能跑完 Tela 分段生成（一采）→ 逐鏡審計 → 全部 PASS 後人工 Gate 發 MP4＋報告，等用戶明確「通過」才進 二采 → 超分 → T-009 後期（BGM／混音／loudnorm 母帶／封面）。程式不變，產物仍分開存放 T-007／T-008／T-009。"
-  default_prompt: "Use $T-telaPipeline to run the full T-007→T-008→T-009 pipeline for a branch folder: shotQueue first pass → per-shot T-008 audit → shotConcat master_first → send master_first.mp4 (RichMediaCard) and gate report to the user and wait for explicit approval (shotQueue --approve first + gate.mjs record --gate first) → second pass → audit → master_second → Gate 2 → upscale → audit → master_upscale → Gate 3 (gate.mjs record --gate upscale + verify) → T-009 post-production (BGM research, ffmpeg mix, loudnorm master, covers, bgmCoverReport.md). Never skip a gate or approve without the user's explicit reply."
+  short_description: "T-007＋T-008＋T-009 合併的單一入口：一個技能跑完 Tela 分段生成（一采）→ 逐鏡審計 → 全部 PASS 後人工 Gate 發 MP4＋報告，等用戶明確「通過」才進 二采 → 超分 → T-009 後期（配樂總綱 bgmCompose／text_to_music＋synthBgm 原創合成 BGM／ffmpeg 混音／loudnorm 母帶／短視頻爆款封面 viral·punch·suspense／配音與聲音後期）。產物仍分開存放 T-007／T-008／T-009。"
+  default_prompt: "Use $T-telaPipeline to run the full T-007→T-008→T-009 pipeline for a branch folder: shotQueue first pass → per-shot T-008 audit → shotConcat master_first → send master_first.mp4 (RichMediaCard) and gate report to the user and wait for explicit approval (shotQueue --approve first + gate.mjs record --gate first) → second pass → audit → master_second → Gate 2 → upscale → audit → master_upscale → Gate 3 (gate.mjs record --gate upscale + verify) → T-009 post-production (prepareBgmCover with highlight/badge/hook → bgmCompose score bible → original BGM via text_to_music or synthBgm.py → ffmpeg mix → loudnorm master → viral/punch/suspense covers → bgmCoverReport.md → sync). Never skip a gate or approve without the user's explicit reply."
 
 policy:
   allow_implicit_invocation: true
