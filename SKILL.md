@@ -215,11 +215,13 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch
    py -3 skills\videoSkills\t9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"
    ```
    核對 `masterAudioResult.json` 的 `after`：Integrated ≈ -14±1 LUFS、True Peak ≤ -1 dBTP、LRA 11（短視頻 LRA 偏低如實記錄）。**`T-009\final_master.mp4` 是最終母版**。
-6. **短視頻爆款封面**：
+6. **短視頻爆款封面（先讀劇本 T-002／T-003；預設 faceoff 對立痛點大字報）**：
+   - 文字：`--eyebrow "<品類小字，如 充電器>" --title "<上行痛點，如 別再蓋住>" --line2 "<下行痛點，如 枕頭蓋一晚會出事>" --brand "酷飛鯊 KUFEISHA"`；**不要**「必看」徽章、**不要** PC/ABS／3C 等專業名詞賣點。
+   - 背景：依劇本把男女主放左右兩側對峙（像吵架；如男主抱枕在左、外星女主右手指充電器），用角色參考圖＋對峙幀生成 9:16 無字主視覺存 `T-009\covers\ai\faceoff_bg.png`，核對角色／充電器與成片一致。
    ```powershell
-   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --title "<主標題>" --highlight "<關鍵詞>" --subtitle "<副標題>" --brand "<品牌名>" --hook "<鉤子>" --badge "<徽章>" --styles viral,punch,suspense --ratios 9:16,3:4,16:9
+   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --background "<branch>\T-009\covers\ai\faceoff_bg.png" --eyebrow "充電器" --title "別再蓋住" --line2 "枕頭蓋一晚會出事" --brand "酷飛鯊 KUFEISHA" --styles faceoff --ratios 9:16,3:4,16:9 --variants zh-Hant,zh-Hans
    ```
-   → `cover_viral_9x16.jpg`／`cover_punch_9x16.jpg`／`cover_suspense_9x16.jpg`（另 3:4、16:9）＋`thumbs\`＋`coverSheet.jpg`＋`coverManifest.json`。**逐張打開檢查**（錯字／溢出／遮臉／遮產品／`thumbReadable` 全 true）；要六風格用 `--styles all`；要 AI 無字主視覺可先依 `coverPrompts.md` 生成再 `--background <圖>` 壓字。規則見 `references\coverDesign.md`。
+   → `cover_faceoff_9x16_trad.jpg`／`cover_faceoff_9x16_simp.jpg`（另 3:4、16:9 共 6 張）＋`thumbs\`＋`coverSheet.jpg`＋`coverManifest.json`。**逐張打開檢查**（兩張臉完整、繁簡文字正確、`thumbReadable` 全 true、無徽章／無賣點）；品牌名繁簡兩版都不轉。規則見 `references\coverDesign.md`。
 7. **配音與聲音後期（有旁白／改配音／音效需求時）**：依 `t9-tela-sound-cover\references\voiceAndSoundPost.md` 寫角色聲線卡、對白配音表、固定四維配音提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、`subtitles\*.srt`，合成配音放 `T-009\voice\` 並以 ffmpeg 疊入後重跑 `masterAudio.py`；無需求時在報告寫「沿用 T-008 音軌／Tela 對白」。
 8. **寫 `T-009\bgmCoverReport.md`**：配樂總綱摘要、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after、封面成品與縮圖檢查、配音／音效／字幕（若有）、限制。
 9. **Projects 同步＋交付**：
@@ -266,7 +268,7 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmAcquire.py --url "<音�
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\T-009\bgmRecommendations.synth.json" --video "<branch>\T-007\master_upscale.mp4"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\T-009\bgmMixPlan.json" --output "<branch>\T-009\final_bgm.mp4"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --title "…" --highlight "…" --badge "…" --hook "…" --styles viral,punch,suspense --ratios 9:16,3:4,16:9
+py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --background "<branch>\T-009\covers\ai\faceoff_bg.png" --eyebrow "充電器" --title "別再蓋住" --line2 "枕頭蓋一晚會出事" --brand "酷飛鯊 KUFEISHA" --styles faceoff --ratios 9:16,3:4,16:9 --variants zh-Hant,zh-Hans
 ```
 
 ## 參考
@@ -279,5 +281,5 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<bran
 - `..\t9-tela-sound-cover\references\bgmScore.md`：電影級配樂總綱、D0/D1/D2 對白避讓、格式 A/B/C 提示詞、8 項自檢。
 - `..\t9-tela-sound-cover\references\bgmSources.md`：BGM 素材網實查、授權決策樹、`bgmAcquire.py` provenance。
 - `..\t9-tela-sound-cover\references\voiceAndSoundPost.md`：聲音四層、四維配音提示詞、音效清單、混音／字幕／口型規格。
-- `..\t9-tela-sound-cover\references\coverDesign.md`：封面三方案＋短視頻爆款 viral／punch／suspense、安全區、`makeCover.py` 參數。
+- `..\t9-tela-sound-cover\references\coverDesign.md`：封面三方案＋短視頻爆款（預設 faceoff 對立痛點大字報：先讀劇本、左右人物對峙、中央兩行痛點、頂部小字品類、底部品牌、無徽章無賣點、繁簡雙版）、安全區、`makeCover.py` 參數。
 - 社媒發布已獨立成技能 `S-socialPublish`（`..\s-socialpublish\SKILL.md`）。
