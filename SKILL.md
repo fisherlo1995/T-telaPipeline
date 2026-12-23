@@ -38,7 +38,7 @@ metadata:
 
 ## 不變原則（鐵則）
 
-1. **原有技能與程式完全不變**：`t7-tela-generate`、`t8-tela-audit` 兩個原技能**原封不動**（SKILL.md、agents、scripts、references 全部未改名、未改內容、未搬移）；本技能是合併入口，直接呼叫它們既有的腳本，不修改、不搬移。`t9-tela-sound-cover` 與本技能共用同一份（v2.1.0 升級版：配樂總綱／BGM 合成／素材網獲取／配音與聲音後期／爆款封面），T-009 階段直接依其 SKILL.md 步驟 1–4.7、7–8 執行：
+1. **原有技能與程式完全不變**：`t7-tela-generate`、`t8-tela-audit` 兩個原技能**原封不動**（SKILL.md、agents、scripts、references 全部未改名、未改內容、未搬移）；本技能是合併入口，直接呼叫它們既有的腳本，不修改、不搬移。`t9-tela-sound-cover` 與本技能共用同一份（v2.1.0 升級版：配樂總綱／BGM 合成／素材網獲取／配音與聲音後期／faceoff 封面／發布文案與 Hashtag），T-009 階段直接依其 SKILL.md 步驟 1–4.7、7–8 執行：
    - `skills\videoSkills\t7-tela-generate\scripts\`（shotQueue.mjs、shotConcat.mjs、telaGenerate.mjs、shotPlanLib.mjs）
    - `skills\videoSkills\t8-tela-audit\scripts\`（prepareAudit.py、renderAuditReport.mjs、temporalRepair.mjs、subShotPlan.mjs、…）
    - `skills\videoSkills\t9-tela-sound-cover\scripts\`（prepareBgmCover.py、bgmCompose.py、synthBgm.py、bgmAcquire.py、prepareBgmMix.py、mixBgm.py、masterAudio.py、makeCover.py，以及發布用的 preparePublish.py／uploadSocial.py／hkProxy.py／uploadGithub.py）
@@ -187,7 +187,7 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch
 
 ### Step 7 — T-009 後期（超分 Gate 通過後自動接續）
 
-依 `t9-tela-sound-cover\SKILL.md`（v2.1.0，步驟 1–4.5、7–8），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→10 跑完。**
+依 `t9-tela-sound-cover\SKILL.md`（v2.1.0，步驟 1–4.7、7–8），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→10 跑完。**
 
 1. **準備 BGM 分段、封面候選與封面文案**：
    ```powershell
@@ -298,7 +298,7 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage
 - [references/scene-anchor-and-spatial-continuity.md](references/scene-anchor-and-spatial-continuity.md)：場景錨點鐵律（一場景一 anchor set）、Space Map 世界坐標、人物站位（Blocking）、真實世界物理規則、提示詞編譯規則、T-008 跨鏡 8 項勾核、重抽決策。
 - `..\t7-tela-generate\SKILL.md`：T-007 生成（shotQueue／shotConcat／重抽決策／時域去拖影）。
 - `..\t8-tela-audit\SKILL.md`：T-008 逐幀審計（步驟 1–8、報告、回饋修正）。
-- `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（v2.1.0：配樂總綱／BGM 合成／素材網獲取／混音／母帶／配音與聲音後期／爆款封面／報告）。
+- `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（v2.1.0：配樂總綱／BGM 合成／素材網獲取／混音／母帶／配音與聲音後期／faceoff 封面／發布文案與 Hashtag／報告）。
 - `..\t9-tela-sound-cover\references\bgmScore.md`：電影級配樂總綱、D0/D1/D2 對白避讓、格式 A/B/C 提示詞、8 項自檢。
 - `..\t9-tela-sound-cover\references\bgmSources.md`：BGM 素材網實查、授權決策樹、`bgmAcquire.py` provenance。
 - `..\t9-tela-sound-cover\references\voiceAndSoundPost.md`：聲音四層、四維配音提示詞、音效清單、混音／字幕／口型規格。
