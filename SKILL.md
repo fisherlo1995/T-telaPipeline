@@ -40,7 +40,7 @@ metadata:
    - `skills\videoSkills\t8-tela-audit\scripts\`（prepareAudit.py、renderAuditReport.mjs、temporalRepair.mjs、subShotPlan.mjs、…）
    - `skills\videoSkills\t9-tela-sound-cover\scripts\`（prepareBgmCover.py、prepareBgmMix.py、mixBgm.py、masterAudio.py、makeCover.py）
    - 本技能只新增編排用的 `T-telaPipeline\scripts\gate.mjs`（Gate 記錄／驗證，寫 `<分支>\T-007\gateApprovals.json`，不碰原腳本與輸出目錄）。
-   - 細節規則以三個原技能的 SKILL.md 為準：`..\t7-tela-generate\SKILL.md`、`..\t8-tela-audit\SKILL.md`、`..\t9-tela-sound-cover\SKILL.md`。T-009 原技能仍保留其社媒發布段落，但本流水線的 T-009 階段**只做後期**；發布／分發用獨立技能 `s`。
+   - 細節規則以三個原技能的 SKILL.md 為準：`..\t7-tela-generate\SKILL.md`、`..\t8-tela-audit\SKILL.md`、`..\t9-tela-sound-cover\SKILL.md`。T-009 原技能仍保留其社媒發布段落，但本流水線的 T-009 階段**只做後期**；發布／分發用獨立技能 `S-socialPublish`（鏡像目錄 `s-socialpublish`）。
 2. **產物分開保存**（照舊）：
    - `<分支目錄>\T-007\`：逐鏡成片 `A1.mp4`／`A1_second.mp4`／`A1_upscale.mp4`、`shotQueue.json`、`master_first.mp4`／`master_second.mp4`／`master_upscale.mp4`、`gateApprovals.json`、`T-007-report-*.html`
    - `<分支目錄>\T-008\`：`shots\<code>[_second|_upscale]\`（逐鏡審計）、`shots\boundaries\<stage>\`、`gate\<stage>\gateReport.md`（本流水線 Gate 報告）
@@ -197,7 +197,7 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch
 5. **封面**：`makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --title "…" --subtitle "…" --brand "…" --styles classic,impact,concept --ratios 16:9,9:16,3:4` → 打開檢查每張（錯字／溢出／縮圖清晰／產品一致）。
 6. **寫 `T-009\bgmCoverReport.md`**（BGM 推薦表、混音、母帶 before/after、封面、限制）。
 7. **同步**：`node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：…"`。
-8. **最終交付**：`RichMediaCard` 發 `final_master.mp4`（或 `master_upscale.mp4`，有混音母帶則用 `final_master.mp4`）＋ `present_files` 發 `bgmCoverReport.md`、主封面；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `s`**（`s\scripts\preparePublish.py` 等）。
+8. **最終交付**：`RichMediaCard` 發 `final_master.mp4`（或 `master_upscale.mp4`，有混音母帶則用 `final_master.mp4`）＋ `present_files` 發 `bgmCoverReport.md`、主封面；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**（鏡像目錄 `s-socialpublish`，`skills\s-socialpublish\scripts\preparePublish.py` 等）。
 
 ### Step 8 — 完成回報
 
@@ -244,4 +244,4 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<bran
 - `..\t7-tela-generate\SKILL.md`：T-007 生成（shotQueue／shotConcat／重抽決策／時域去拖影）。
 - `..\t8-tela-audit\SKILL.md`：T-008 逐幀審計（步驟 1–8、報告、回饋修正）。
 - `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（BGM 推薦／混音／母帶／封面／報告）。
-- 社媒發布已獨立成技能 `s`（`..\s\SKILL.md`）。
+- 社媒發布已獨立成技能 `S-socialPublish`（`..\s-socialpublish\SKILL.md`）。
