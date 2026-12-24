@@ -79,6 +79,19 @@ node skills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch>" --gate up
 - 超分階段發現問題要回一采：`--stage first --code X --force`（只清該鏡二采／超分，其他鏡保留）→ 重審 → 重拼 `master_first` → Gate 1 → `--stage second --code X --force` → 重審 → 重拼 `master_second` → Gate 2 → `--stage upscale --code X --force` → 重審 → 重拼 `master_upscale` → Gate 3。
 - 母版重新合成內容不同（即使分鏡沒變）→ SHA-256 不同 → 該 Gate 失效。
 
+## 3.1 Z 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；v1.5.0／R-remakeWorkflow v3.6.0）
+
+Z 技能已把**台詞審閱**由 `Z-003` 移到 T 技能首輪一采之後。由 Z 進來的 branch（`<branch>\Z-003\script.json` 存在且 `approval.status !== "approved"`）先走 **Step 1Z**：
+
+1. `shotQueue.mjs --folder "<branch>" --stage first --auto`（整段一采，持續輪詢到完成）。
+2. **唔做 T-008 審計**：`shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate` → `master_first.mp4`（`--skipAuditGate` **唯一允許**嘅地方就係呢步）。
+3. **同一回覆**發送：`FileBatchUpload` 上傳 `master_first.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `node skills\R-remakeWorkflow\scripts\z-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）。
+4. 用戶回覆修改 → 改 `Z-003/script.*`、`Z-004/storyboard.*`、`Z-005/videoPrompts.json`＋`telaAssets/prompts/<code>.txt`／`h3Prompts.*` → `z-check-script`／`z-check-storyboard`／`z-check-prompts` PASS → sync → `shotQueue.mjs --stage first --code <codes> --force` → `shotConcat.mjs --stage first --segment all --skipAuditGate` → 再發最新 MP4＋台詞表。循環到用戶明確回覆「通過」。
+5. 用戶「通過」後：寫 `Z-003/script.json.approval = { "status": "approved", "approvedAt": "<ISO>", "note": "…" }` → `z-check-script.mjs` PASS → sync → **回標準 T 流程**：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 `shotConcat --stage first --segment all`（**唔加 `--skipAuditGate`**）→ **Gate 1**（照 §1／§4 發 MP4＋`gateReport.md`，等用戶當次「通過」→ `--approve first` → `gate.mjs record`）→ 二采 → Gate 2 → 超分 → Gate 3 → T-009。
+
+- 台詞審閱版**唔可以**寫 `approvals.first`／`gateApprovals.gates.first`、**唔可以**進二采；佢只係 Gate 1 之前嘅審片步驟。
+- `gate.mjs status` 會自動認得呢個狀態並提示「Z 系列首輪一采台詞審閱版 — 唔做 T-008 審計」。
+
 ## 4. Gate 發送模板
 
 **最終回覆**（一次只發當前 Gate；Gate 訊息發完就停，等用戶回覆）：
@@ -145,7 +158,7 @@ node skills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch>" --gate up
 
 ## 6. 常見錯誤
 
-- 用 `--skipAuditGate` 繞過審計 Gate → **禁止**。
+- 用 `--skipAuditGate` 繞過審計 Gate → **禁止**（**唯一例外**：Z 系列首輪一采台詞審閱版 Step 1Z，未經 T-008 審計只作台詞／畫面審閱，不得據此 `--approve first` 或跳過 Gate 1；Gate 1／2／3 一律要 `shotConcat` 唔加 `--skipAuditGate`）。
 - 未 `shotConcat … --segment all` 就直接 `--approve` → 會因母版不存在或舊於最新分鏡被拒。
 - 重抽問題鏡後忘記重新 `shotConcat`、重新發 Gate → 舊確認自動作廢，`verify` 會 FAIL。
 - Gate 3 只做 `gate.mjs record` 但沒有重新 `verify` → 必須 verify OK 才進 T-009。

@@ -167,6 +167,23 @@ function printStatus() {
       line(`  Gate 3 確認（gateApprovals.json）：${g ? `已記錄 ${g.approvedAt}｜note="${String(g.note || '').slice(0, 60)}"` : '未記錄'}｜驗證：${v.ok ? 'OK' : `未通過（${v.reason}）`}`);
     }
   }
+  // Z 系列首輪一采台詞審閱版（R-remakeWorkflow v3.6.0 把台詞審閱移到 T 一采後）：
+  // <branch>\Z-003\script.json 存在且 approval.status 未 approved → 唔做 T-008 審計，直接合成 master_first 發 MP4＋逐鏡台詞表。
+  const zScriptFile = join(branch, 'Z-003', 'script.json');
+  const zScript = existsSync(zScriptFile) ? readJson(zScriptFile) : null;
+  if (zScript && String(zScript.approval?.status || 'pending') !== 'approved') {
+    const c = stageCounts(state, 'first');
+    line('\n下一步建議（Z 系列首輪一采台詞審閱版 — 唔做 T-008 審計）：');
+    if (c.done === 0) {
+      line(`  → 一采：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node skills\\R-remakeWorkflow\\scripts\\z-dialogue-list.mjs "${branch}"）→ 等用戶回覆修改`);
+    } else if (c.done < c.total) {
+      const missing = (state.items || []).filter((it) => { const info = it.stages?.first || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
+      line(`  → 一采只補做未完成鏡 ${missing.join(',')}：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 全片 done 後 shotConcat.mjs --stage first --segment all --skipAuditGate → 發 master_first.mp4＋逐鏡台詞表`);
+    } else {
+      line(`  → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node skills\\R-remakeWorkflow\\scripts\\z-dialogue-list.mjs "${branch}"）→ 等用戶回覆修改（改 Z-003／Z-004／Z-005 對應鏡 → z-check-* PASS → sync → shotQueue --stage first --code <鏡> --force → shotConcat --skipAuditGate 重拼再發）；用戶明確「通過」後寫 Z-003/script.json approval.status="approved"（z-check-script PASS＋sync），之後才返 T-008 逐鏡審計 → Gate 1`);
+    }
+    return;
+  }
   line('\n下一步建議：');
   for (const stage of STAGES) {
     const c = stageCounts(state, stage);
