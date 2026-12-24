@@ -121,9 +121,9 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
      ```powershell
      node skills\R-remakeWorkflow\scripts\z-dialogue-list.mjs "<branch>"
      ```
-     把輸出嘅 Markdown 表（`鏡頭 code（shotId）｜時間碼｜角色｜台詞`，無台詞標「（無台詞）」）**原文貼在回覆中**，唔好只給檔案路徑。
+     把輸出嘅精簡 Markdown 表（只有兩欄：`鏡號｜台詞`，鏡號用 code 如 A1、A2；無台詞標「（無台詞）」；**唔好加時間碼、角色、shotId**）**原文貼在回覆中**，唔好只給檔案路徑。
    - **話術**：講明「**Z 首輪一采台詞審閱版（唔係 Gate、未做 T-008 審計）**｜N 鏡｜X 幀／X 秒」＋「睇完片直接回覆點改（例：A12 台詞改為……；A5 畫面要……）；冇問題就回覆『通過』」。**呢個回覆唔可以寫 approvals／gateApprovals、唔可以開始二采。**
-5. **用戶回覆修改（台詞／演出／畫面）**：
+5. **用戶回覆修改（台詞／演出／畫面）——必須三層全部改齊才可重新一采**（唔可以只改劇本或只改提示詞）：
    - 改 `Z-003/script.json` 對應鏡：`dialogue`／`speaker`／`onScreenText`，同步調整 `performance`／`tone`（保持鏡號／時間碼／鏡長不變；超時先標明）＋更新 `script.md／html`；同步改 `Z-004/storyboard.*` 同鏡 `dialogue`／`action`。
    - 改 `Z-005/videoPrompts.json`（同鏡 `dialogueFlow`／`h3`）、`Z-005/telaAssets/prompts/<code>.txt`（`summary`／`detailed_description` 內 `<d>[Mandarin] …</d>` 台詞逐字；對應 speaker／voice assignment；無台詞鏡刪對白句）、`Z-005/h3Prompts.md／html`（必要時 `optimizationLog.*`、`promptDiff.md`）。
    - 重跑 `node skills\R-remakeWorkflow\scripts\z-check-script.mjs "<branch>\Z-003"`、`z-check-storyboard.mjs "<branch>\Z-004"`、`z-check-prompts.mjs "<branch>\Z-005"` 全部 PASS；`z-sync.mjs sync --path "<productSlug>/<videoSlug>/Z-00x"` 同步 Z-003／Z-004／Z-005。
