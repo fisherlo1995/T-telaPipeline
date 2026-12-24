@@ -80,7 +80,7 @@ metadata:
    `ok:true` 才開始。
 3. 看現時進度（**續跑／收到新訊息時先跑這一步**）：
    ```powershell
-   node skills\videoSkills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
+   node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
    ```
    按「下一步建議」決定由哪一步接續，不重做已完成階段。
 
@@ -146,7 +146,7 @@ node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branc
 4. 用戶明確回覆「通過」後：
    ```powershell
    node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
-   node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
+   node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
    ```
    → 進 Step 5。用戶要求修改 → 回 Step 3。
 
@@ -167,7 +167,7 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
   → `master_second.mp4` → 寫 `T-008\gate\second\gateReport.md` → sync T-007／T-008 → 發 MP4＋報告 → 用戶「通過」→
   ```powershell
   node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve second --note "<用戶原文>"
-  node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate second --note "<用戶原文>"
+  node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate second --note "<用戶原文>"
   ```
   → 進 Step 6。
 
@@ -184,8 +184,8 @@ node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branc
 ```
 → `master_upscale.mp4` → 寫 `T-008\gate\upscale\gateReport.md` → sync → **發 MP4＋報告** → 用戶明確回覆「通過」後：
 ```powershell
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate upscale --note "<用戶原文>"
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate upscale
+node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate upscale --note "<用戶原文>"
+node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate upscale
 ```
 `verify` 必須 `OK`（否則確認無效，回上一步）。**然後不用再問，直接進入 Step 7（T-009）**。
 
@@ -271,7 +271,7 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch
 ```powershell
 # cwd = D:\Los-TELA-WebUI-Windows
 node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs pull
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
+node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
 node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --list
 node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
 node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5 --force
@@ -281,8 +281,8 @@ node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branc
 node skills\videoSkills\t8-tela-audit\scripts\renderAuditReport.mjs --auditDir "<branch>\T-008\shots\A1"
 node skills\videoSkills\t8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes A5 --reason "殘影/拖影"
 node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate all
+node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
+node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate all
 node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：…"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\T-008" --title "…" --highlight "…" --badge "…" --hook "…"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmCompose.py --folder "<branch>" --theme "…"

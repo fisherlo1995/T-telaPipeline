@@ -4,10 +4,10 @@
 // 不改動 T-007／T-008／T-009 任何原始腳本與輸出目錄。
 //
 // 用法（cwd 不限）：
-//   node skills/videoSkills/T-telaPipeline/scripts/gate.mjs status --folder "<分支目錄>"
-//   node skills/videoSkills/T-telaPipeline/scripts/gate.mjs record --folder "<分支目錄>" --gate first|second|upscale --note "<用戶確認原文>"
-//   node skills/videoSkills/T-telaPipeline/scripts/gate.mjs verify --folder "<分支目錄>" --gate first|second|upscale|all
-//   node skills/videoSkills/T-telaPipeline/scripts/gate.mjs revoke --folder "<分支目錄>" --gate upscale
+//   node skills/T-telaPipeline/scripts/gate.mjs status --folder "<分支目錄>"
+//   node skills/T-telaPipeline/scripts/gate.mjs record --folder "<分支目錄>" --gate first|second|upscale --note "<用戶確認原文>"
+//   node skills/T-telaPipeline/scripts/gate.mjs verify --folder "<分支目錄>" --gate first|second|upscale|all
+//   node skills/T-telaPipeline/scripts/gate.mjs revoke --folder "<分支目錄>" --gate upscale
 //
 // 規則：
 //   - first／second 的權威記錄是 shotQueue.json 的 approvals.first／approvals.second（由 shotQueue.mjs --approve 寫入）；record 只是把其鏡像到 gateApprovals.json。
@@ -184,7 +184,7 @@ function printStatus() {
       if (stage === 'first' || stage === 'second') {
         line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage ${stage} --segment all → 發 master_${stage}.mp4＋報告給用戶 → 用戶明確回覆「通過」後執行 shotQueue.mjs --folder "${branch}" --approve ${stage} --note "<用戶原文>"，再 node .../gate.mjs record --folder "${branch}" --gate ${stage} --note "<用戶原文>"`);
       } else {
-        line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage upscale --segment all → 發 master_upscale.mp4＋報告給用戶 → 用戶明確回覆「通過」後執行 node skills/videoSkills/T-telaPipeline/scripts/gate.mjs record --folder "${branch}" --gate upscale --note "<用戶原文>"`);
+        line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage upscale --segment all → 發 master_upscale.mp4＋報告給用戶 → 用戶明確回覆「通過」後執行 node skills/T-telaPipeline/scripts/gate.mjs record --folder "${branch}" --gate upscale --note "<用戶原文>"`);
       }
       return;
     }

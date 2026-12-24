@@ -50,10 +50,10 @@
 ## 2. gate.mjs 指令（cwd = `D:\Los-TELA-WebUI-Windows`）
 
 ```powershell
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"          # 進度／確認狀態／下一步建議（唯讀）
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first|second|upscale --note "<用戶原文>"
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate first|second|upscale|all
-node skills\videoSkills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch>" --gate upscale
+node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"          # 進度／確認狀態／下一步建議（唯讀）
+node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first|second|upscale --note "<用戶原文>"
+node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate first|second|upscale|all
+node skills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch>" --gate upscale
 ```
 
 - `record` 必須帶 `--note`（非空）；`--gate upscale` 會驗：全部超分鏡 `done` 且 T-008 PASS、`approvals.second` 有效、`master_upscale.mp4` 存在，才寫入。
