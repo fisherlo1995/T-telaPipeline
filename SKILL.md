@@ -1,8 +1,8 @@
 ---
 name: T-telaPipeline
 display_name: "影片生成・審計・後期（T7→T8→T9 一鍵流水線）"
-version: 1.7.0
-description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）；**Z 系列（branch 有 Z-003/script.json 且 approval.status 未 approved）入口走 Step 1Z「首輪一采台詞審閱版」：一采完成後不做 T-008 審計，直接 shotConcat --stage first --segment all --skipAuditGate 合成 master_first.mp4，同一回覆發 MP4＋逐鏡台詞表（z-dialogue-list.mjs）等用戶看片回覆修改；用戶明確「通過」後寫 script.approval=approved 並回標準 T-008 審計 → Gate 1**；超分 Gate 通過後自動接續 T-009（BGM 先上網調研熱門且符合本片的候選＋原視頻／原音軌參考 → 為 ≥4 個候選準備完整 BGM MP3（長度≥影片長度、內容不重複）並用 present_files 把全部 B 候選 MP3 發給用戶試聽（先不理版權）→ 等用戶明確回覆選定 B# 後跑 bgmLibrary.py --stage selected-status：已確認版權（exit 0）直接 bgmResearch.py --stage approve 進入配樂總綱；無版權／未確認（exit 3 needsFallback）才只針對 B# 在 10 個免費商用／CC 音樂素材庫搜同曲 exact／相似風格 similar（國內直連、海外經香港代理；bgmLibrary.py --candidate B# verify Gate）下載 L1..Ln 及／或 AI 生成同風格 R*，把全部替換 MP3 再發用戶選（選 L 先 apply-choice、選 AI 用 apply-ai）→ previews→approve → 才可電影級配樂總綱 bgmCompose（強制驗證調研，注入選定風格與 BPM））。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。"
+version: 1.8.0
+description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）；**Z 系列（branch 有 Z-003/script.json 且 approval.status 未 approved）入口走 Step 1Z「首輪一采台詞審閱版」：一采完成後不做 T-008 審計，直接 shotConcat --stage first --segment all --skipAuditGate 合成 master_first.mp4，同一回覆發 MP4＋逐鏡台詞表（z-dialogue-list.mjs）等用戶看片回覆修改；用戶明確「通過」後寫 script.approval=approved 並回標準 T-008 審計 → Gate 1**；超分 Gate 通過後自動接續 T-009（BGM 先上網調研熱門且符合本片的候選＋原視頻／原音軌參考 → 為 ≥4 個候選準備完整 BGM MP3（長度≥影片長度、內容不重複）並用 present_files 把全部 B 候選 MP3 發給用戶試聽（先不理版權）→ 等用戶明確回覆選定 B# 後跑 bgmLibrary.py --stage selected-status：已確認版權（exit 0）直接 bgmResearch.py --stage approve 進入配樂總綱；有版權／未確認（exit 3 needsFallback）才先只針對 B# 在 10 個免費商用／CC 音樂素材庫搜同曲 exact／相似風格 similar（國內直連、海外經香港代理；bgmLibrary.py --candidate B# verify Gate）下載 L1..Ln，把 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才用 AI 生成同風格 R* 再發用戶選（選 L 先 apply-choice、選 AI 用 apply-ai）→ previews→approve → 才可電影級配樂總綱 bgmCompose（強制驗證調研，注入選定風格與 BPM））。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。"
 allowed-tools:
   - Read
   - Write
@@ -236,7 +236,7 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
 
 ### Step 7 — T-009 後期（超分 Gate 通過後自動接續，做到 BGM MP3 試聽 Gate 等用戶選定）
 
-依 `t9-tela-sound-cover\SKILL.md`（v2.6.0，步驟 1–4.7、5–8），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→12 跑；但第 3 步「把 ≥4 個完整 B 候選 MP3 用 present_files 發給用戶試聽」後必須停下等待用戶明確回覆選定 B#（先不理版權、不要先搜素材庫或先做 AI 替換）；收到 B# 後跑 `bgmLibrary.py --stage selected-status --choice B#`：exit 0（已確認版權）直接 `bgmResearch.py --stage approve` exit 0；exit 3（needsFallback：所選 B 無版權／未確認授權）才做第 2.5 步同風格替換（只針對 B# 搜 10 個素材庫 L* 及／或 AI 生成 R*，把全部 L*＋R* 發用戶再選，選 L 用 `apply-choice`、選 AI 用 `apply-ai` → `previews` → `approve`）後才可繼續第 4 步及之後（其餘不用再問）。**
+依 `t9-tela-sound-cover\SKILL.md`（v2.6.0，步驟 1–4.7、5–8），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→12 跑；但第 3 步「把 ≥4 個完整 B 候選 MP3 用 present_files 發給用戶試聽」後必須停下等待用戶明確回覆選定 B#（先不理版權、不要先搜素材庫或先做 AI 替換）；收到 B# 後跑 `bgmLibrary.py --stage selected-status --choice B#`：exit 0（已確認版權）直接 `bgmResearch.py --stage approve` exit 0；exit 3（needsFallback：所選 B 有版權／未確認授權）才做第 2.5 步：先用素材庫同類風格 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才 AI 生成 R* 再發用戶選（選 L 用 `apply-choice`、選 AI 用 `apply-ai` → `previews` → `approve`）後才可繼續第 4 步及之後（其餘不用再問）。**
 
 1. **讀劇本＋準備 BGM 分段、原視頻參考、調研模板、封面候選與 faceoff 四段文字**（四段文字每次按本片 T-002／T-003 重新提煉，不照抄舊案例）：
    ```powershell
@@ -252,9 +252,9 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
      py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage research --folder "<branch>"
      ```
      → `T-009\bgmResearch.md`；**exit 0 才可進第 3 步**（pending、候選不足、原視頻未檢視、決策未覆蓋段落、prompt 含真實曲名或未授權 licensed-audio 都會 exit 2；要重建模板用 `bgmResearch.py --stage prepare --folder "<branch>" --force`）。
-2.5. **所選 BGM 版權檢查與同風格替換（只在第 3 步用戶選定 B# 後，如所選 B 無版權／未確認授權才做；先不要提前搜素材庫）**（詳見 `t9-tela-sound-cover\references\bgmLibraries.md`）：
-   - 先跑 `bgmLibrary.py --stage selected-status --folder "<branch>" --choice B#`：**exit 0** = 已確認授權，直接回第 3 步 approve → 第 4 步，不用做本步；**exit 3** = `needsFallback`（所選 B 無版權／未確認授權），才做以下替換，**只針對所選 B#**。
-   - prepare／search（用 `--candidate B#`；10 個素材庫＝國內愛給網／淘聲網／耳聆網 + 海外 Pixabay／Mixkit／Incompetech／Freesound／FMA／Openverse／Musopen；自動搜 Mixkit／Incompetech／Freesound／愛給網標題，海外經香港代理、國內直連，失敗記 `blocked`＋原因）：
+2.5. **所選 BGM 版權檢查與同風格替換（只在第 3 步用戶選定 B# 後，如所選 B 有版權／未確認授權才做；先不要提前搜素材庫；先素材庫、後 AI，不可並行）**（詳見 `t9-tela-sound-cover\references\bgmLibraries.md`）：
+   - 先跑 `bgmLibrary.py --stage selected-status --folder "<branch>" --choice B#`：**exit 0** = 已確認授權，直接回第 3 步 approve → 第 4 步，不用做本步；**exit 3** = `needsFallback`（所選 B 有版權／未確認授權），才做以下替換，**只針對所選 B#**。
+   - **第一階段：素材庫同曲／同類風格替換**。prepare／search（用 `--candidate B#`；10 個素材庫＝國內愛給網／淘聲網／耳聆網 + 海外 Pixabay／Mixkit／Incompetech／Freesound／FMA／Openverse／Musopen；自動搜 Mixkit／Incompetech／Freesound／愛給網標題，海外經香港代理、國內直連，失敗記 `blocked`＋原因）：
      ```powershell
      py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage prepare --folder "<branch>" --candidate B# --force
      py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage search --folder "<branch>" --candidate B#
@@ -268,9 +268,9 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
      py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage download --folder "<branch>" --candidate B#
      py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage verify --folder "<branch>" --candidate B#
      ```
-     verify Gate 必須 PASS（B# × 10 庫 checked、有同曲要下載、無同曲但有余曲要下載、全部 L*.mp3 合格、寫 `bgmLibraryManifest.json`）；exit 0 才可發替換。全部庫都冇結果會 warning（此時必須做 AI 生成，不可聲稱有素材庫替換）。
-   - **AI 同風格替換（素材庫無結果時必做；亦可並行提供）**：依所選 B# 的風格／BPM／情緒，用 `text_to_music`（純器樂、prompt 不含真實歌名／藝人／品牌）或本機 `synthBgm` 生成至少 1 條完整同風格 BGM MP3，存 `T-009\bgm\ai_replacement\R1_<名稱>.mp3`（≥影片長度且 ≥8 秒，sha256 不重複）。
-   - **把全部 L*＋R* 用 `present_files` 逐個發用戶再選**，文字列明每個 L*（取代 B#／來源庫／exact 或 similar／授權 attribution／時長）與 R*（AI 同風格／生成方式／風格 BPM／時長）；**發完停下等用戶明確回覆**，未選定前不得套用或合成。之後：選 L 跑 `bgmLibrary.py --stage apply-choice --folder "<branch>" --choice L#`；選 AI R 跑 `bgmLibrary.py --stage apply-ai --folder "<branch>" --choice B# --file "bgm\ai_replacement\R1_<名稱>.mp3" --title "<曲名>"` → `bgmResearch.py --stage previews` → `bgmResearch.py --stage approve --choice B# --userReply "<用戶原文>"`。
+     verify Gate 必須 PASS（B# × 10 庫 checked、有同曲要下載、無同曲但有余曲要下載、全部 L*.mp3 合格、寫 `bgmLibraryManifest.json`）；exit 0 才可發 L*。全部庫都冇結果會 warning（沒有 L*，直接跳去第二階段 AI 生成，不可聲稱有素材庫替換）。
+   - **有 L*.mp3 時**：用 `present_files` 逐個把全部 L* 發用戶再選，文字列明每個 L*（取代 B#／來源庫／exact 或 similar／授權 attribution／時長），**發完停下等用戶明確回覆**：選 L# → 跑 `bgmLibrary.py --stage apply-choice --folder "<branch>" --choice L#`；回覆「唔合適／再試／用 AI」→ 才去第二階段；**用戶未回覆前不得先做 AI、不得套用或合成**。
+   - **第二階段：AI 同風格生成（只在素材庫 0 個可下載結果（verify warning），或用戶明確回覆 L* 唔合適／要求再試後才做；不可與素材庫並行）**：依所選 B# 的風格／BPM／情緒，用 `text_to_music`（純器樂、prompt 不含真實歌名／藝人／品牌）或本機 `synthBgm` 生成至少 1 條完整同風格 BGM MP3，存 `T-009\bgm\ai_replacement\R1_<名稱>.mp3`（≥影片長度且 ≥8 秒，sha256 不重複）；**用 `present_files` 逐個發全部 R* 給用戶選**，文字列明 R*（AI 同風格／生成方式／風格 BPM／時長），**發完停下等用戶明確回覆**；選 R# → 跑 `bgmLibrary.py --stage apply-ai --folder "<branch>" --choice B# --file "bgm\ai_replacement\R1_<名稱>.mp3" --title "<曲名>"` → `bgmResearch.py --stage previews` → `bgmResearch.py --stage approve --choice B# --userReply "<用戶原文>"`。
 3. **準備 ≥4 個完整 BGM MP3 → 只把 B 候選全部發給用戶試聽（先不理版權）→ 等用戶明確選定 B#（BGM 人類 Gate，不可跳）**：
    - 為**每個候選**準備一條完整 BGM MP3：`T-009\bgm\previews\B1_<名稱>.mp3`、`B2_...`、`B3_...`、`B4_...`（至少 4 個）；MP3 格式（libmp3lame、48kHz 立體聲、192kbps），**長度至少等於影片長度且 ≥8 秒**（例：16.4 秒影片每條 ≥16.4 秒，建議 17 秒）；4 個檔案內容必須互不重複（sha256 不同），不可用短切片或複製同一檔充數。
    - **來源合規**：未取得商用授權的熱門歌曲（`licenseCleared=false`）**不可下載盜版或抽出原曲音軌**，只可作風格／節奏／BPM／結構參考，用 `text_to_music`（純器樂、prompt 不含真實曲名／藝人／品牌）或本機 `synthBgm` 依該候選風格生成完整原創 BGM 候選 MP3；`licensed-audio` 候選只在 `licenseCleared=true` 時用 `bgmAcquire.py` 取得授權音檔再轉 MP3。`previewNote` 如實寫「原創風格候選（依熱門趨勢重新編排，非原曲）」或「授權素材原曲」。
@@ -285,7 +285,7 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
      py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage selected-status --folder "<branch>" --choice B#
      ```
      - **exit 0（已確認版權）**：直接跳去下面 approve；**不要**做第 2.5 步素材庫搜尋。
-     - **exit 3（needsFallback：所選 B 無版權／未確認授權）**：做第 2.5 步同風格替換（只針對 B#），把 L*＋R* 發用戶再選並套用（`apply-choice`／`apply-ai`）→ 重跑 `bgmResearch.py --stage previews`；等用戶明確選定替換。
+     - **exit 3（needsFallback：所選 B 有版權／未確認授權）**：做第 2.5 步：先只針對 B# 搜素材庫 L* 並發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才 AI 生成 R* 再發用戶選；選 L 用 `apply-choice`、選 AI 用 `apply-ai` → 重跑 `bgmResearch.py --stage previews`；等用戶明確選定替換。
    - 版權檢查通過／替換已套用後，若所選候選與 `selection.decisions` 原本不同，先把 decisions 的 `candidateId`、`targetBpm`、`styleBrief`、`promptStyleEn`、`whyChosen` 改成用戶選定候選；然後跑：
      ```powershell
      py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage approve --folder "<branch>" --choice <用戶選的ID或B#> --userReply "<用戶原文>"
@@ -342,7 +342,7 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
      ```
      → `copyBrief.json`（含 `research` 摘要）、`hashtags.json`、`caption.txt`、`caption_<lang>.txt`、`caption.md`、`copyResearch.md`；必須 exit 0 且 `qa.allOk=true`、`qa.researchOk=true`（已調研＋剛好 5 個＝3 trending＋2 owned；不合格 exit 2）。此文案包供 `S-socialPublish` 以 `preparePublish.py --copyBrief` 直接接入。
 10. **配音與聲音後期（有旁白／改配音／音效需求時）**：依 `t9-tela-sound-cover\references\voiceAndSoundPost.md` 寫角色聲線卡、對白配音表、固定四維配音提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、`subtitles\*.srt`，合成配音放 `T-009\voice\` 並以 ffmpeg 疊入後重跑 `masterAudio.py`；無需求時在報告寫「沿用 T-008 音軌／Tela 對白」。
-11. **寫 `T-009\bgmCoverReport.md`**：**熱門 BGM 網上調研摘要（實際查詢、候選數、原視頻參考路徑與 observations／howUsed、每段選定候選／平台／BPM／熱度證據／來源 URL／heatVerified／授權、合成路線、styleBrief／promptStyleEn、whyChosen／decisionRationale／否決備註、調研 Gate 結果）＋≥4 個完整 BGM MP3 試聽清單（檔名／時長／大小／sha256／previewNote）、已用 `present_files` 先發 B1..Bn 的紀錄與用戶選定候選 `approvedCandidateIds`／批准時間／回覆原文 `userReply`、selected-status 結果**；**如所選 B 無版權／未確認授權（needsFallback）才寫同風格替換摘要**（`bgmLibrarySearch.json` 所選 B#×10 庫覆蓋、exact／similar／none／blocked；`bgmLibraryManifest.json` 全部 L*.mp3 取代對象／來源庫／授權／attribution／時長／sha256；`verify --candidate B#` 結果；AI 替換 R* 生成方式／提示詞摘要／MP3 檔名；全部 L*＋R* 用 `present_files` 發送及用戶選 Lx／Rx、`apply-choice`／`apply-ai` 紀錄），所選 B 已授權則寫「無需替換」；配樂總綱摘要（含 `researchGate: PASS`）、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after、封面成品與縮圖檢查（版式對照 `faceoffLayout.md`）、**網上調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）＋發布文案與 5 個 Hashtag（3 蹭熱度＋2 自建；列理由與熱度證據／`heatVerified`）**、配音／音效／字幕（若有）、限制。
+11. **寫 `T-009\bgmCoverReport.md`**：**熱門 BGM 網上調研摘要（實際查詢、候選數、原視頻參考路徑與 observations／howUsed、每段選定候選／平台／BPM／熱度證據／來源 URL／heatVerified／授權、合成路線、styleBrief／promptStyleEn、whyChosen／decisionRationale／否決備註、調研 Gate 結果）＋≥4 個完整 BGM MP3 試聽清單（檔名／時長／大小／sha256／previewNote）、已用 `present_files` 先發 B1..Bn 的紀錄與用戶選定候選 `approvedCandidateIds`／批准時間／回覆原文 `userReply`、selected-status 結果**；**如所選 B 有版權／未確認授權（needsFallback）才寫同風格替換摘要**（`bgmLibrarySearch.json` 所選 B#×10 庫覆蓋、exact／similar／none／blocked；`bgmLibraryManifest.json` 全部 L*.mp3 取代對象／來源庫／授權／attribution／時長／sha256；`verify --candidate B#` 結果；AI 替換 R* 生成方式／提示詞摘要／MP3 檔名；素材庫有 L* 時記錄先發全部 L*、用戶選 Lx 及 `apply-choice`；只有 AI 階段（素材庫 0 結果或用戶回覆 L* 唔合適後）才記錄 R* 已發用戶、用戶選 Rx 及 `apply-ai`），所選 B 已授權則寫「無需替換」；素材庫有 L* 時寫「先發 L* 等用戶選」；AI R* 只在素材庫 0 結果或用戶回覆 L* 唔合適後才寫入報告；配樂總綱摘要（含 `researchGate: PASS`）、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after、封面成品與縮圖檢查（版式對照 `faceoffLayout.md`）、**網上調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）＋發布文案與 5 個 Hashtag（3 蹭熱度＋2 自建；列理由與熱度證據／`heatVerified`）**、配音／音效／字幕（若有）、限制。
 12. **Projects 同步＋交付**：
    ```powershell
    node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
@@ -389,7 +389,7 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage prep
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage research --folder "<branch>"
 # → 先只發 B 候選 MP3 等用戶選；用戶選 B# 後先跑 selected-status：
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage selected-status --folder "<branch>" --choice B2
-# → 只有 exit 3（needsFallback：所選 B 無版權／未確認授權）才做同風格替換（--candidate B2）：
+# → 只有 exit 3（needsFallback：所選 B 有版權／未確認授權）才做同風格替換（--candidate B2）：
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage prepare --folder "<branch>" --candidate B2 --force
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage search --folder "<branch>" --candidate B2
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage merge --folder "<branch>" --manual "<branch>\T-009\bgmLibraryManual.json"
@@ -421,11 +421,11 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage
 - [references/scene-anchor-and-spatial-continuity.md](references/scene-anchor-and-spatial-continuity.md)：場景錨點鐵律（一場景一 anchor set）、Space Map 世界坐標、人物站位（Blocking）、真實世界物理規則、提示詞編譯規則、T-008 跨鏡 8 項勾核、重抽決策。
 - `..\t7-tela-generate\SKILL.md`：T-007 生成（shotQueue／shotConcat／重抽決策／時域去拖影）。
 - `..\t8-tela-audit\SKILL.md`：T-008 逐幀審計（步驟 1–8、報告、回饋修正）。
-- `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（v2.6.0：BGM 先上網調研熱門且符合本片的候選＋原視頻參考 → ≥4 個完整 BGM MP3 用 present_files 先發 B 候選 → 用戶選 B# 後 selected-status 查版權，已授權直接 approve；無版權／未確認才做同風格素材庫搜尋＋AI 生成替換並再發用戶選 → approve 後才 bgmCompose 合成／配樂總綱／混音／母帶／配音與聲音後期／faceoff 封面版式／先調研再寫發布文案與 Hashtag／報告）。
+- `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（v2.7.0：BGM 先上網調研熱門且符合本片的候選＋原視頻參考 → ≥4 個完整 BGM MP3 用 present_files 先發 B 候選 → 用戶選 B# 後 selected-status 查版權，已授權直接 approve；有版權／未確認才先只搜素材庫同風格 L* 發用戶選，只有素材庫 0 結果或用戶回覆 L* 唔合適後才 AI 生成 R* 再發用戶選 → approve 後才 bgmCompose 合成／配樂總綱／混音／母帶／配音與聲音後期／faceoff 封面版式／先調研再寫發布文案與 Hashtag／報告）。
 - `..\t9-tela-sound-cover\references\bgmScore.md`：電影級配樂總綱、D0/D1/D2 對白避讓、格式 A/B/C 提示詞、8 項自檢。
 - `..\t9-tela-sound-cover\references\bgmResearch.md`：熱門 BGM 網上調研→≥4 個完整 MP3 試聽→用戶批准 Gate——先上網搜尋（≥2 查詢、≥4 候選，逐條熱度證據／來源 URL／授權）、原視頻／原音軌參考（`Z-001\source\source.mp4`、`original.wav`、`sound.md`；只作風格節奏參考）、`bgmResearch.json` 逐段 `selection.decisions`（候選／合成路線／targetBpm／styleBrief／promptStyleEn／whyChosen）、`candidates[].previewMp3` 完整 BGM MP3 規格與 `previewNote`（≥4 個、長度≥影片長度、sha256 不重複；未授權用原創風格候選）、`bgmResearch.py` prepare／research／previews／approve、`present_files` 發全部 MP3 並等用戶明確選定、`bgmCompose.py` 強制驗證 status=approved＋userApproval（無跳過旗標）。
 - `..\t9-tela-sound-cover\references\bgmSources.md`：BGM 素材網實查、授權決策樹、`bgmAcquire.py` provenance（`licensed-audio` 路線取檔用）。
-- `..\t9-tela-sound-cover\references\bgmLibraries.md`＋`bgmLibraries.json`：免費商用／CC 音樂素材庫（10 庫）與所選 B 無版權時的同風格替換 Gate——只在用戶選 B# 且 selected-status 判 needsFallback 才做，用 `--candidate B#` 只針對所選 B；國內直連（愛給網／淘聲網／耳聆網）、海外經香港代理（Pixabay／Mixkit／Incompetech／Freesound／FMA／Openverse／Musopen）；只取可商用授權、CC BY attribution；`bgmLibrary.py` selected-status／prepare／search／merge／download／verify／apply-choice／apply-ai；手動紀錄 JSON、L1..Ln／R* 替換候選與 `bgmLibraryManifest.json`。
+- `..\t9-tela-sound-cover\references\bgmLibraries.md`＋`bgmLibraries.json`：免費商用／CC 音樂素材庫（10 庫）與所選 B 有版權時的同風格替換 Gate——只在用戶選 B# 且 selected-status 判 needsFallback 才做，用 `--candidate B#` 只針對所選 B；國內直連（愛給網／淘聲網／耳聆網）、海外經香港代理（Pixabay／Mixkit／Incompetech／Freesound／FMA／Openverse／Musopen）；只取可商用授權、CC BY attribution；`bgmLibrary.py` selected-status／prepare／search／merge／download／verify／apply-choice／apply-ai；手動紀錄 JSON、L1..Ln／R* 替換候選與 `bgmLibraryManifest.json`。
 - `..\t9-tela-sound-cover\references\voiceAndSoundPost.md`：聲音四層、四維配音提示詞、音效清單、混音／字幕／口型規格。
 - `..\t9-tela-sound-cover\references\coverDesign.md`：封面三方案＋短視頻爆款（預設 faceoff 對立痛點大字報：先讀劇本、左右人物對峙、中央兩行痛點、頂部小字品類、底部品牌、無徽章無賣點、繁簡雙版）、安全區、`makeCover.py` 參數。
 - `..\t9-tela-sound-cover\references\coverBriefAndPrompt.md`：封面通用方法層（蒸餾自 `doubao-social-cover-design`＋`social-cover-layout`）：意圖四分流、平台版位預設比例與安全區、素材分工與實物保真、先主圖再標題、六種年輕化風格＋擴展風格、adaptive-composite 路線、多語言 controlled-typeset、Prompt 9 維推演、Brief schema、QA Gate。
