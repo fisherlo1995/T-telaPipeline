@@ -167,20 +167,28 @@ function printStatus() {
       line(`  Gate 3 確認（gateApprovals.json）：${g ? `已記錄 ${g.approvedAt}｜note="${String(g.note || '').slice(0, 60)}"` : '未記錄'}｜驗證：${v.ok ? 'OK' : `未通過（${v.reason}）`}`);
     }
   }
-  // Z 系列首輪一采台詞審閱版（R-remakeWorkflow v3.6.0 把台詞審閱移到 T 一采後）：
-  // <branch>\Z-003\script.json 存在且 approval.status 未 approved → 唔做 T-008 審計，直接合成 master_first 發 MP4＋逐鏡台詞表。
+  // G／Z 系列首輪一采台詞審閱版（R／G 技能把台詞審閱移到 T 一采後）：
+  // <branch>\G-002\script.json（G 系列）或 <branch>\Z-003\script.json（Z 系列）存在且 approval.status 未 approved
+  // → 唔做 T-008 審計，直接合成 master_first 發 MP4＋逐鏡台詞表。
+  const gScriptFile = join(branch, 'G-002', 'script.json');
   const zScriptFile = join(branch, 'Z-003', 'script.json');
-  const zScript = existsSync(zScriptFile) ? readJson(zScriptFile) : null;
-  if (zScript && String(zScript.approval?.status || 'pending') !== 'approved') {
+  const series = existsSync(gScriptFile)
+    ? { key: 'G', label: 'G 系列', scriptFile: gScriptFile, scriptStep: 'G-002', dirs: 'G-002／G-003／G-004', check: 'g-check-*', dialogue: 'skills\\剧本生成技能\\G-剧情带货15秒技能\\scripts\\g-dialogue-list.mjs' }
+    : (existsSync(zScriptFile)
+      ? { key: 'Z', label: 'Z 系列', scriptFile: zScriptFile, scriptStep: 'Z-003', dirs: 'Z-003／Z-004／Z-005', check: 'z-check-*', dialogue: 'skills\\R-remakeWorkflow\\scripts\\z-dialogue-list.mjs' }
+      : null);
+  const seriesScriptFile = series ? series.scriptFile : '';
+  const seriesScript = series ? readJson(seriesScriptFile) : null;
+  if (seriesScript && String(seriesScript.approval?.status || 'pending') !== 'approved') {
     const c = stageCounts(state, 'first');
-    line('\n下一步建議（Z 系列首輪一采台詞審閱版 — 唔做 T-008 審計）：');
+    line(`\n下一步建議（${series.label}首輪一采台詞審閱版 — 唔做 T-008 審計）：`);
     if (c.done === 0) {
-      line(`  → 一采：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node skills\\R-remakeWorkflow\\scripts\\z-dialogue-list.mjs "${branch}"）→ 等用戶回覆修改`);
+      line(`  → 一采：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ 等用戶回覆修改`);
     } else if (c.done < c.total) {
       const missing = (state.items || []).filter((it) => { const info = it.stages?.first || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
       line(`  → 一采只補做未完成鏡 ${missing.join(',')}：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 全片 done 後 shotConcat.mjs --stage first --segment all --skipAuditGate → 發 master_first.mp4＋逐鏡台詞表`);
     } else {
-      line(`  → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node skills\\R-remakeWorkflow\\scripts\\z-dialogue-list.mjs "${branch}"）→ 等用戶回覆修改（改 Z-003／Z-004／Z-005 對應鏡 → z-check-* PASS → sync → shotQueue --stage first --code <鏡> --force → shotConcat --skipAuditGate 重拼再發）；用戶明確「通過」後寫 Z-003/script.json approval.status="approved"（z-check-script PASS＋sync），之後才返 T-008 逐鏡審計 → Gate 1`);
+      line(`  → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ 等用戶回覆修改（可改台詞，亦可改劇本／分鏡：加減鏡、改鏡長、改切點 → 同步改 ${series.dirs} 及 script/storyboard，重算 17k+5、code、R 式分段 → ${series.check} PASS → sync → 只重抽受影響鏡；鏡數／時長／分段變就重建 shotQueue → shotConcat --skipAuditGate 重拼再發）；用戶明確「通過」後寫 ${series.scriptStep}/script.json approval.status="approved"（${series.check.replace('*', 'script')} PASS＋sync），之後才返 T-008 逐鏡審計 → Gate 1`);
     }
     return;
   }

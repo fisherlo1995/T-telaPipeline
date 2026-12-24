@@ -79,18 +79,19 @@ node skills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch>" --gate up
 - 超分階段發現問題要回一采：`--stage first --code X --force`（只清該鏡二采／超分，其他鏡保留）→ 重審 → 重拼 `master_first` → Gate 1 → `--stage second --code X --force` → 重審 → 重拼 `master_second` → Gate 2 → `--stage upscale --code X --force` → 重審 → 重拼 `master_upscale` → Gate 3。
 - 母版重新合成內容不同（即使分鏡沒變）→ SHA-256 不同 → 該 Gate 失效。
 
-## 3.1 Z 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；v1.5.0／R-remakeWorkflow v3.6.0）
+## 3.1 G／Z 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；v1.5.0／R-remakeWorkflow v3.6.0／G 系列同）
 
-Z 技能已把**台詞審閱**由 `Z-003` 移到 T 技能首輪一采之後。由 Z 進來的 branch（`<branch>\Z-003\script.json` 存在且 `approval.status !== "approved"`）先走 **Step 1Z**：
+G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都已把**台詞審閱**由 `*-003` 移到 T 技能首輪一采之後。由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\Z-003\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**；G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets；G 系列路徑換成 `G-002/script`、`G-002/storyboard`、`G-003/assets`、`G-004/telaAssets`，`z-check-*`／`z-dialogue-list.mjs` 換成 `G-剧情带货15秒技能\scripts\g-check-*`／`g-dialogue-list.mjs`（沒有 G-001 原片）：
 
 1. `shotQueue.mjs --folder "<branch>" --stage first --auto`（整段一采，持續輪詢到完成）。
 2. **唔做 T-008 審計**：`shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate` → `master_first.mp4`（`--skipAuditGate` **唯一允許**嘅地方就係呢步）。
 3. **同一回覆**發送：`FileBatchUpload` 上傳 `master_first.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `node skills\R-remakeWorkflow\scripts\z-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）。
 4. 用戶回覆修改 → 改 `Z-003/script.*`、`Z-004/storyboard.*`、`Z-005/videoPrompts.json`＋`telaAssets/prompts/<code>.txt`／`h3Prompts.*` → `z-check-script`／`z-check-storyboard`／`z-check-prompts` PASS → sync → `shotQueue.mjs --stage first --code <codes> --force` → `shotConcat.mjs --stage first --segment all --skipAuditGate` → 再發最新 MP4＋台詞表。循環到用戶明確回覆「通過」。
+   - **G 系列（G 支援改劇本／分鏡）**：看片審台詞後用戶可要求改台詞，也可要求修改劇本／分鏡（加減鏡、改鏡長、改切點、改劇情）。按指示同步改 `G-002/script.json`／`storyboard.json`＋`G-004/videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`（鏡數不限；每鏡重新按 17k+5 算 frames、按 R 式分鏡邊界平均分段每段 <60s 算 code 與 `segments[]`；同一 segment refs 共用）→ `g-check-script`／`g-check-storyboard`／`g-check-prompts` PASS（涉及資產／人聲 sampleLine 加跑 `g-check-assets`）→ `t0-sync` sync → 只重抽受影響鏡（鏡數／時長／分段變就按新 G-004 重建 `shotQueue` 分段計畫）→ `shotConcat --stage first --segment all --skipAuditGate` → 再發最新 MP4＋`g-dialogue-list.mjs` 台詞表。循環到用戶明確回覆「通過」。
 5. 用戶「通過」後：寫 `Z-003/script.json.approval = { "status": "approved", "approvedAt": "<ISO>", "note": "…" }` → `z-check-script.mjs` PASS → sync → **回標準 T 流程**：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 `shotConcat --stage first --segment all`（**唔加 `--skipAuditGate`**）→ **Gate 1**（照 §1／§4 發 MP4＋`gateReport.md`，等用戶當次「通過」→ `--approve first` → `gate.mjs record`）→ 二采 → Gate 2 → 超分 → Gate 3 → T-009。
 
 - 台詞審閱版**唔可以**寫 `approvals.first`／`gateApprovals.gates.first`、**唔可以**進二采；佢只係 Gate 1 之前嘅審片步驟。
-- `gate.mjs status` 會自動認得呢個狀態並提示「Z 系列首輪一采台詞審閱版 — 唔做 T-008 審計」。
+- `gate.mjs status` 會自動認得呢個狀態（G 或 Z）並提示「G／Z 系列首輪一采台詞審閱版 — 唔做 T-008 審計」。
 
 ## 4. Gate 發送模板
 
@@ -139,8 +140,18 @@ Z 技能已把**台詞審閱**由 `Z-003` 移到 T 技能首輪一采之後。�
 ## 問題統計
 
 - S0=0｜S1=0｜S2=…｜S3=…
-- 本階段重抽次數：N（鏡號與原因）
+- 矩陣：3 級=0｜2 級=…（具名批准：…）｜1 級=…（有意變化：…）｜finalVerdict=PASS／CONDITIONAL PASS
+- 本階段重抽次數：N（鏡號與原因；Retake 五判結果）
 - 時域去拖影修復：無／鏡號
+
+## 跨鏡錨點矩陣
+
+- 錨點表：anchorSet／characterLock／sceneLock／視覺聖經（版本）
+- 允許變化：編號＋T-002／T-003 依據＋批准
+- 八維矩陣摘要（每格 0–3 級；詳見 auditReport.html 跨鏡矩陣）
+- L1–L4 修復路由與遺留 2 級批准
+- 真人／AI 混合光照檢查：N/A 或 PASS（8 項）
+- 同矩陣回歸：round N｜before→after｜3 級清零｜finalVerdict
 
 ## 覆蓋率與限制
 
