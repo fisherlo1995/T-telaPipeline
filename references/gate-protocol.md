@@ -70,11 +70,13 @@ node skills\videoSkills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch
 | first／second | `approvals[gate]` 存在；`master_<gate>.mp4` 存在；`masterSha256`＝現時檔案 SHA-256；`shotDigest`＝現時 `stageStateDigest(state, gate)`（分鏡檔案／job／finishedAt 一致） |
 | upscale | `gates.upscale` 存在；`master_upscale.mp4` 存在且 SHA-256 一致；`secondMasterSha256`＝現時 `approvals.second.masterSha256`；`shotDigest`＝現時超分 digest；全部超分鏡審計 PASS |
 
-失效情境（全部要先重合成母版、重新發同一 Gate）：
+失效情境（**單鏡 lineage：單鏡重抽只清該鏡自己的下游，不清空全片下游**；需要重做的 Gate 都要先重合成母版、重新發同一 Gate）：
 
-- 一采任何改動（重抽問題鏡、時域修復）→ `shotQueue` 自動清空全片二采／超分並撤銷一采＋二采確認。
-- 二采任何改動 → 清空全片超分並撤銷二采確認。
-- 超分問題鏡重抽 → 超分 digest 改變 → Gate 3 失效（`gate.mjs verify` FAIL），需要重新 `shotConcat --stage upscale --segment all` → 重新發用戶確認 → 重新 `record --gate upscale`。
+- 一采**單鏡**重抽（`--stage first --code X --force`，含時域修復）→ 只清該鏡自己的二采／超分（其他鏡已通過的二采／超分保留、不歸檔）；撤銷一采＋二采確認 → 重拼 `master_first` → 重新 Gate 1 → 只重做該鏡二采 → 重拼 `master_second` → 重新 Gate 2 → 只重做該鏡超分 → 重拼 `master_upscale` → 重新 Gate 3。
+- 二采**單鏡**重抽（`--stage second --code X --force`）→ 只清該鏡自己的超分（其他鏡超分保留）；撤銷二采確認 → 重拼 `master_second` → 重新 Gate 2 → 只重做該鏡超分 → 重拼 `master_upscale` → 重新 Gate 3。
+- **整段**一采重跑（`--stage first --auto --force`）或**整段**二采重跑（`--stage second --auto --force`）→ 清空全片下游（整段一采：全片二采＋超分；整段二采：全片超分）並撤銷相應確認。
+- 超分問題鏡重抽（`--stage upscale --code X --force`）→ 只替換該鏡；超分 digest 改變 → Gate 3 失效（`gate.mjs verify` FAIL），需要重新 `shotConcat --stage upscale --segment all` → 重新發用戶確認 → 重新 `record --gate upscale`。
+- 超分階段發現問題要回一采：`--stage first --code X --force`（只清該鏡二采／超分，其他鏡保留）→ 重審 → 重拼 `master_first` → Gate 1 → `--stage second --code X --force` → 重審 → 重拼 `master_second` → Gate 2 → `--stage upscale --code X --force` → 重審 → 重拼 `master_upscale` → Gate 3。
 - 母版重新合成內容不同（即使分鏡沒變）→ SHA-256 不同 → 該 Gate 失效。
 
 ## 4. Gate 發送模板
