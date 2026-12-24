@@ -171,7 +171,11 @@ function printStatus() {
   for (const stage of STAGES) {
     const c = stageCounts(state, stage);
     if (c.pass < c.total || c.done < c.total) {
-      if (c.done < c.total) line(`  → ${STAGE_LABEL[stage]}：node skills/videoSkills/t7-tela-generate/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --auto（然後逐鏡 T-008 審計）`);
+      if (c.done < c.total) {
+        const missing = (state.items || []).filter((it) => { const info = it.stages?.[stage] || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
+        if (c.done > 0) line(`  → ${STAGE_LABEL[stage]}：只補做未完成鏡 ${missing.join(',')}（單鏡 lineage，其他鏡不受影響）：node skills/videoSkills/t7-tela-generate/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --code ${missing.join(',')} --force → 逐鏡 T-008 審計 → shotConcat.mjs --stage ${stage} --segment all → 重新過該 Gate`);
+        else line(`  → ${STAGE_LABEL[stage]}：node skills/videoSkills/t7-tela-generate/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --auto（然後逐鏡 T-008 審計）`);
+      }
       else line(`  → ${STAGE_LABEL[stage]}：重抽/複審 ${c.failCodes.join(',')}（shotQueue --stage ${stage} --code <鏡> --force → prepareAudit.py → 審計）`);
       return;
     }
