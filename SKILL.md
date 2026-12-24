@@ -64,7 +64,7 @@ metadata:
 | **Gate 2 二采** | 二采全鏡 PASS → `shotConcat --stage second --segment all` → `master_second.mp4` | MP4＋`T-008\gate\second\gateReport.md` | `shotQueue.mjs --approve second --note "<原文>"` → `gate.mjs record --gate second --note "<原文>"` | 超分 |
 | **Gate 3 超分** | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → `master_upscale.mp4` | MP4＋`T-008\gate\upscale\gateReport.md` | `gate.mjs record --gate upscale --note "<原文>"` → `gate.mjs verify --gate upscale` 必須 OK | T-009 後期（自動接續） |
 
-- 確認失效：任何一采改動 → `shotQueue` 自動清空全片二采／超分並撤銷一采／二采確認；任何二采改動 → 清空超分並撤銷二采確認；母版重合成內容一變（SHA-256 不同）→ 舊確認自動作廢。`gate.mjs status` 會直接顯示「驗證：OK／失效」。
+- 確認失效（**單鏡 lineage：單鏡重抽只清該鏡自己的下游，不清空全片下游**）：單鏡一采重抽（`--stage first --code X --force`）→ 只清該鏡的 second／upscale（**其他鏡已通過的二采／超分保留、不歸檔**），並撤銷一采／二采確認（母版會變，需重拼母版重新過 Gate）；單鏡二采重抽（`--stage second --code X --force`）→ 只清該鏡的 upscale（其他鏡超分保留），撤銷二采確認；超分單鏡重抽只替換該鏡。只有整段一采重跑（`--stage first --auto --force`）或整段二采重跑（`--stage second --auto --force`）才清空全片下游並撤銷相應確認。母版重合成內容一變（SHA-256 不同）→ 舊確認自動作廢。`gate.mjs status` 會直接顯示「驗證：OK／失效」。
 - 用戶在 Gate 說「要改／再抽」→ 按 T-008 問題鏡重抽流程處理，重新全 PASS、重新合成母版、重新發同一 Gate。
 
 ## 流程（Step 0 → Step 8）
