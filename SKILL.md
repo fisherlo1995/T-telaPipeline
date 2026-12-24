@@ -129,7 +129,8 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
    ```powershell
    node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5[,A9] --force
    ```
-   成功後自動撤銷一采／二采確認、清空下游二采／超分，並自動重做該鏡審計證據 → 回 Step 2 複審。
+   成功後自動撤銷一采／二采確認、**只清該鏡自己的下游二采／超分（「一采一改」：其他鏡已通過的二采／超分保留，不清空全片下游）**，並自動重做該鏡審計證據 → 回 Step 2 複審該鏡一采。
+   - 之後（若二采／超分已做過）：全片一采 PASS → `shotConcat.mjs --folder "<branch>" --stage first --segment all` 重拼 `master_first.mp4` → **重新走 Gate 1**（發 MP4＋報告，等用戶「通過」）→ 通過後**只重做該鏡二采**：`shotQueue.mjs --folder "<branch>" --stage second --code <鏡> --force` → 複審 → `shotConcat.mjs --stage second --segment all` 重拼 `master_second.mp4` → **重新走 Gate 2** → 通過後**只重做該鏡超分**：`shotQueue.mjs --folder "<branch>" --stage upscale --code <鏡> --force` → 複審 → `shotConcat.mjs --stage upscale --segment all` 重拼 `master_upscale.mp4` → **重新走 Gate 3**。全程其他鏡二采／超分原封不動。
 3. 循環直到**全片每一鏡 `verdict` PASS**。之後 `gate.mjs status --folder "<branch>"` 應顯示一采 `done N/N｜審計 PASS N/N`。
 
 ### Step 4 — 合成一采母版 + Gate 1
