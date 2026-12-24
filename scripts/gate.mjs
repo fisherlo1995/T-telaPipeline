@@ -15,11 +15,23 @@
 //   - verify 會比對現時檔案：任何一采／二采／超分改動或母版重新合成 → 舊確認自動作廢。
 
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import {
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// shotPlanLib.mjs 解析：安裝目錄（.agents\skills\t-telapipeline → 兄弟 t7-tela-generate）優先，
+// 其次源倉 layout（skills\T-telaPipeline → skills\videoSkills\t7-tela-generate）。
+const here = dirname(fileURLToPath(import.meta.url));
+const libCandidates = [
+  resolve(here, '..', '..', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+  resolve(here, '..', '..', 'videoSkills', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+  resolve(here, '..', '..', '..', 'videoSkills', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+];
+const libPath = libCandidates.find((p) => existsSync(p));
+if (!libPath) { console.error(`[gate] ✗ 找不到 shotPlanLib.mjs（嘗試：${libCandidates.join(' | ')}）`); process.exit(1); }
+const {
   STAGES, STAGE_LABEL, STAGE_SUFFIX, fullMasterFile, fileSha256, shotAuditPassed,
   auditDirFor, stageStateDigest, probeFrameCount,
-} from '../../t7-tela-generate/scripts/shotPlanLib.mjs';
+} = await import(pathToFileURL(libPath).href);
 
 void STAGE_SUFFIX; void auditDirFor;
 
