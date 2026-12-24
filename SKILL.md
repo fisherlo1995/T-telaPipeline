@@ -176,7 +176,9 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
 ```powershell
 node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
 ```
-（Gate 會驗 `approvals.second` 有效。）完成後切回 `A1_upscale.mp4…`、自動準備 `T-008\shots\<code>_upscale\` → 逐鏡審計同 Step 2 → 問題鏡 `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 重審至全 PASS →
+（Gate 會驗 `approvals.second` 有效。）完成後切回 `A1_upscale.mp4…`、自動準備 `T-008\shots\<code>_upscale\` → 逐鏡審計同 Step 2 → 問題鏡 `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 重審至全 PASS。
+- **若超分階段發現的問題要回一采重抽**（例如殘影／拖影、要改 prompt、場景漂移）：`shotQueue.mjs --folder "<branch>" --stage first --code <code> --force`（**一采一改：只清該鏡自己的二采／超分，其他鏡已通過的二采／超分保留**）→ 重審該鏡一采 → `shotConcat.mjs --stage first --segment all` → **重新走 Gate 1**（發 MP4＋報告，等用戶「通過」）→ `shotQueue.mjs --folder "<branch>" --stage second --code <code> --force` → 複審 → `shotConcat.mjs --stage second --segment all` → **重新走 Gate 2** → `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 複審 → `shotConcat.mjs --stage upscale --segment all` → **重新走 Gate 3**（下面流程）。全程只動該鏡，其他鏡超分不受影響。
+- 超分全 PASS 後合成並走 Gate 3：
 ```powershell
 node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage upscale --segment all
 ```
