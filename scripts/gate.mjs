@@ -8,7 +8,7 @@
 //   node skills/T-telaPipeline/scripts/gate.mjs record --folder "<分支目錄>" --gate first|second|upscale --note "<用戶確認原文>"
 //   node skills/T-telaPipeline/scripts/gate.mjs verify --folder "<分支目錄>" --gate first|second|upscale|all
 //   node skills/T-telaPipeline/scripts/gate.mjs revoke --folder "<分支目錄>" --gate upscale
-//   node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "<分支目錄>" --stage first|second|upscale|final|review --url "<FileBatchUpload URL>" [--note "…"]
+//   node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "<分支目錄>" --stage first|second|upscale|final|review --url "<FileBatchUpload URL>" --reports "<報告1>|<報告2>" [--note "…"]
 //   （deliver＝記錄「該母版已用 RichMediaCard 發給用戶、等用戶回覆」到 T-007/deliveryState.json；交付即停、等用戶回覆先繼續）
 //
 // 規則：
@@ -107,6 +107,13 @@ function deliverTarget(stage) {
   return fullMasterFile(t7, stage === 'review' ? 'first' : stage);
 }
 
+// 交付必須「母版 MP4 ＋ 報告」一齊發（2026-12-25 用戶定：除 MP4 外也要報告，否則用戶唔知發生咩事）
+function defaultReports(stage) {
+  if (stage === 'final') return [join(branch, 'T-009', 'bgmCoverReport.md')];
+  if (stage === 'review') return [];
+  return [join(branch, 'T-008', 'gate', stage, 'gateReport.md')];
+}
+
 function deliveryState(stage) {
   const d = loadDeliveries();
   const rec = d.deliveries?.[stage];
@@ -122,10 +129,14 @@ function deliveryState(stage) {
 
 function deliveryLine(stage) {
   const dv = deliveryState(stage);
-  if (dv.state === 'delivered') return `交付：已發送 ${dv.rec.deliveredAt}｜sha256=${String(dv.rec.sha256).slice(0, 16)}…｜等用戶回覆`;
-  if (dv.state === 'stale') return '交付：舊交付已失效（母版內容已變，要重新發送＋gate.mjs deliver）';
+  if (dv.state === 'delivered') {
+    const rep = (dv.rec.reports || []).filter((r) => r && r.file && existsSync(r.file));
+    const repTxt = rep.length ? `｜報告 ${rep.length} 份（${rep.map((r) => r.file.split(/[\\/]/).pop()).join('、')}）` : '｜⚠ 未附報告（正式任務必須附報告，重新 deliver --reports）';
+    return `交付：已發送 ${dv.rec.deliveredAt}｜sha256=${String(dv.rec.sha256).slice(0, 16)}…${repTxt}｜等用戶回覆`;
+  }
+  if (dv.state === 'stale') return '交付：舊交付已失效（母版內容已變，要重新發送＋gate.mjs deliver，並附最新報告）';
   if (dv.state === 'missing') return '交付：交付後母版檔案不見了（要重新合成＋發送）';
-  return '交付：尚未記錄發送（FileBatchUpload → RichMediaCard 後要跑 gate.mjs deliver）';
+  return '交付：尚未記錄發送（FileBatchUpload → RichMediaCard 後要跑 gate.mjs deliver，並用 --reports 附報告）';
 }
 
 function stageCounts(state, stage) {
@@ -264,7 +275,7 @@ function printStatus() {
     const v = verifyGate(state, gates, stage);
     if (!v.ok) {
       const dv = deliveryState(stage);
-      const deliverCmd = `node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage ${stage} --url "<FileBatchUpload URL>"`;
+      const deliverCmd = `node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage ${stage} --url "<FileBatchUpload URL>" --reports "<gateReport.md|auditReport.html>"`;
       if (dv.state === 'delivered') {
         line(`  → 已交付並等用戶回覆：master_${stage}.mp4 已於 ${dv.rec.deliveredAt} 發送（sha256=${String(dv.rec.sha256).slice(0, 16)}…）→ 交付即停；收到用戶明確回覆「通過」後才執行 ${stage === 'upscale' ? `gate.mjs record --gate upscale --note "<用戶原文>"` : `shotQueue.mjs --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"`}，並立即進入下一輪（下一階段）`);
       } else {
@@ -286,7 +297,7 @@ function printStatus() {
     if (dvFinal.state === 'delivered') {
       line(`  → 完整成片 T-009\\final_master.mp4 已於 ${dvFinal.rec.deliveredAt} 交付（sha256=${String(dvFinal.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆；收到修改意見先改，否則流程完成（發布用 S-socialPublish）`);
     } else {
-      line(`  → 完整成片 T-009\\final_master.mp4 已存在${dvFinal.state === 'stale' ? '（舊交付已失效，要重新發送）' : ''}：FileBatchUpload → <RichMediaCard> 發 final_master.mp4＋報告 → node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage final --url "<FileBatchUpload URL>" → 立即結束回覆（交付即停），等用戶回覆`);
+      line(`  → 完整成片 T-009\\final_master.mp4 已存在${dvFinal.state === 'stale' ? '（舊交付已失效，要重新發送）' : ''}：FileBatchUpload → <RichMediaCard> 發 final_master.mp4＋報告 → node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\\bgmCoverReport.md|封面>" → 立即結束回覆（交付即停），等用戶回覆`);
     }
   }
 }
@@ -366,6 +377,14 @@ function cmdDeliver() {
   let master = deliverTarget(stage);
   if (args.file) master = resolve(String(args.file));
   if (!existsSync(master)) fail(`找不到要交付的母版 ${master}：請先 shotConcat / T-009 產出母版`);
+  // 報告：正式交付必須「MP4＋報告」一齊發（--reports 可用 | 分隔多個路徑；省略時用預設報告路徑）
+  let reportFiles = args.reports ? String(args.reports).split('|').map((s) => s.trim()).filter(Boolean).map((p) => resolve(p)) : defaultReports(stage);
+  if (stage !== 'review') {
+    if (reportFiles.length === 0) fail('正式交付必須附報告：deliver 要加 --reports "<報告1>|<報告2>"（唔可以只發 MP4）');
+    const missing = reportFiles.filter((f) => !existsSync(f));
+    if (missing.length) fail(`找不到報告（唔可以只發 MP4）：${missing.join('｜')}。Gate 報告唔存在就先寫好 T-008\\gate\\<stage>\\gateReport.md（T-009 就寫 T-009\\bgmCoverReport.md）再 deliver。`);
+  }
+  reportFiles = reportFiles.filter((f) => existsSync(f));
   const d = loadDeliveries();
   let frames = null;
   try { const n = probeFrameCount(master); if (Number.isFinite(n)) frames = n; } catch {}
@@ -374,11 +393,14 @@ function cmdDeliver() {
   const note = args.note ? String(args.note) : '';
   d.deliveries[stage] = {
     stage, label: DELIVER_LABEL[stage], file: master, bytes: fileSize(master), frames,
-    sha256: sha, url, note, deliveredAt: nowIso(), awaiting: 'user-reply',
+    sha256: sha, url, note,
+    reports: reportFiles.map((f) => ({ file: f, bytes: fileSize(f) })),
+    deliveredAt: nowIso(), awaiting: 'user-reply',
   };
   d.updatedAt = nowIso();
   writeFileSync(deliveryFile, `${JSON.stringify(d, null, 2)}\n`, 'utf8');
   line(`[gate] ✓ 已記錄交付 ${DELIVER_LABEL[stage]}（${stage}）：${master}｜${frames ?? '?'} 幀｜${(fileSize(master) / 1048576).toFixed(1)} MB｜sha256=${sha.slice(0, 16)}…${url ? `｜url=${url}` : ''}`);
+  if (reportFiles.length) line(`[gate] ✓ 已記錄報告 ${reportFiles.length} 份：${reportFiles.map((f) => f).join('｜')}`);
   line(`[gate] 寫入：${deliveryFile}`);
   line('[gate] ⚠ 交付即停：本回覆到此結束；等用戶在對話回覆（通過／修改）後先開始下一輪，未收到明確回覆前不得 --approve／record／下一階段。');
 }
@@ -388,4 +410,4 @@ else if (cmd === 'record') { cmdRecord(); }
 else if (cmd === 'verify') { cmdVerify(); }
 else if (cmd === 'revoke') { cmdRevoke(); }
 else if (cmd === 'deliver') { cmdDeliver(); }
-else { fail('用法：gate.mjs status|record|verify|revoke|deliver --folder "<分支目錄>" [--gate first|second|upscale] [--stage first|second|upscale|final|review] [--url "<URL>"] [--note "…"]'); }
+else { fail('用法：gate.mjs status|record|verify|revoke|deliver --folder "<分支目錄>" [--gate first|second|upscale] [--stage first|second|upscale|final|review] [--url "<URL>"] [--reports "<報告1>|<報告2>"] [--note "…"]'); }
