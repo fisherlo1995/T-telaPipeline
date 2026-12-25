@@ -1,0 +1,427 @@
+#!/usr/bin/env node
+// continueWatch.mjs — TELA 對話時限「繼續」監控（2026-12-26 用戶定）
+//
+// 用途：TELA 影片生成（T-007 一采／二采／超分）可能超過豆包對話約 2 小時的時限。
+// 每個生成對話（分支）配一個自己的監控腳本（<分支>/T-007/continue-watch.cmd）＋設定（T-007/continueWatch.json）：
+//   1) 對話開始生成時 register：綁定 分支目錄 ↔ 原對話 conversationId，記錄 startedAt（該輪對話起點）。
+//   2) Windows 計劃任務每 5 分鐘跑 `run --all`（只讀檢查）：
+//        - 已過 2 小時（timeoutHours）+
+//        - 某階段（first/second/upscale）全部鏡頭 done 且母版已重拼（mtime ≥ 最後鏡頭）+
+//        - 該母版 sha256 未在 deliveryState.json 記錄為已交付 +
+//        - 分支 T-007/T-008/T-009 最近 quietSeconds 秒無檔案改動（冇其他流程正在寫）+
+//        - 同一母版 signature 未發過
+//      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "继续"
+//        在原對話以「用戶訊息：继续」續跑，讓原對話裡的豆包自己完成審計／拼接／交付回覆。
+//   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔；只發「继续」兩個字。
+//
+// 用法：
+//   node continueWatch.mjs register --folder "<分支>" --conv <conversationId> [--title "片名"] [--hours 2] [--quiet 180] [--prompt "继续"] [--workdir "<目錄>"] [--permission-mode always_allow] [--started-at "<ISO>"]
+//   node continueWatch.mjs touch    --folder "<分支>" [--started-at "<ISO>"]     # 新一輪對話開始，重設 2 小時計時
+//   node continueWatch.mjs status   [--folder "<分支>"] [--all]
+//   node continueWatch.mjs list
+//   node continueWatch.mjs run      [--folder "<分支>"] [--all] [--dry-run] [--force]
+//   node continueWatch.mjs unregister --folder "<分支>"
+//   node continueWatch.mjs reset-sent --folder "<分支>"                         # 清 sent 記錄（同一 signature 可再發）
+//
+// 狀態／日誌：
+//   <分支>/T-007/continueWatch.json    該對話的監控設定、sent 記錄、lastCheck
+//   <分支>/T-007/continue-watch.cmd    該對話專屬監控腳本（run --folder）
+//   <分支>/T-007/continueWatch.log     CLI 續跑的 stdout/stderr
+//   <TELA_HOME>/state/continueWatch/registry.json   全域登記表（run --all 用）
+//   <TELA_HOME>/state/continueWatch/watch.log       每輪 run 摘要
+
+import {
+  existsSync, mkdirSync, readFileSync, writeFileSync, statSync, appendFileSync,
+  readdirSync, unlinkSync, openSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const STAGES_WATCH = ['first', 'second', 'upscale'];
+const IGNORE_NAMES = new Set(['continuewatch.json', 'continuewatch.log', 'continue-watch.cmd']);
+
+function parseArgs(argv) {
+  const out = {};
+  const list = [...argv];
+  while (list.length) {
+    const item = list.shift();
+    if (!item.startsWith('--')) { if (!out._cmd) out._cmd = item; continue; }
+    let key = item.slice(2);
+    let value;
+    const eq = key.indexOf('=');
+    if (eq >= 0) { value = key.slice(eq + 1); key = key.slice(0, eq); }
+    else if (list.length && !list[0].startsWith('--')) value = list.shift();
+    else value = true;
+    out[key] = value;
+  }
+  return out;
+}
+const args = parseArgs(process.argv.slice(2));
+const cmd = args._cmd || 'status';
+
+function nowMs() { return process.env.CONTINUE_WATCH_FAKE_NOW ? Date.parse(process.env.CONTINUE_WATCH_FAKE_NOW) : Date.now(); }
+function nowIso() { return new Date(nowMs()).toISOString(); }
+function readJson(file) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } }
+function ensureDir(dir) { if (!existsSync(dir)) mkdirSync(dir, { recursive: true }); }
+function sha256File(file) { return createHash('sha256').update(readFileSync(file)).digest('hex'); }
+
+// ── 路徑解析 ──────────────────────────────────────────────────────────────
+const homeCandidates = [process.env.TELA_PIPELINE_HOME, 'D:\\Los-TELA-WebUI-Windows', resolve(here, '..', '..', '..')].filter(Boolean);
+const TELA_HOME = homeCandidates.find((p) => existsSync(join(p, 'skills'))) || resolve(here, '..', '..', '..');
+const STATE_DIR = process.env.TELA_CONTINUE_STATE_DIR || join(TELA_HOME, 'state', 'continueWatch');
+const REGISTRY_FILE = join(STATE_DIR, 'registry.json');
+const WATCH_LOG = join(STATE_DIR, 'watch.log');
+const LOCK_FILE = join(STATE_DIR, 'watch.lock');
+
+// 豆包 CLI 入口（官方 @bytedance/doubao-cli：scripts/run.cjs）
+const CLI_ENTRY_CANDIDATES = [
+  process.env.DOUBAO_CLI_ENTRY,
+  join(dirname(process.execPath), 'node_modules', '@bytedance', 'doubao-cli', 'scripts', 'run.cjs'),
+  'C:\\Users\\USER\\AppData\\Local\\Doubao\\User Data\\sandbox_runtime\\bases\\443d029cf52a32ab98529bf54f395ce1\\node\\node_modules\\@bytedance\\doubao-cli\\scripts\\run.cjs',
+].filter(Boolean);
+function cliEntry() {
+  const p = CLI_ENTRY_CANDIDATES.find((x) => existsSync(x));
+  if (!p) throw new Error('找不到豆包 CLI 入口（@bytedance/doubao-cli/scripts/run.cjs），可用 DOUBAO_CLI_ENTRY 指定');
+  return p;
+}
+
+// shotPlanLib（審計 PASS 統計用，找不到就略過）
+let lib = null;
+try {
+  const libCandidates = [
+    resolve(here, '..', '..', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+    resolve(here, '..', '..', 'videoSkills', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+    resolve(here, '..', '..', '..', 'videoSkills', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+  ];
+  const libPath = libCandidates.find((p) => existsSync(p));
+  if (libPath) lib = await import(pathToFileURL(libPath).href);
+} catch { lib = null; }
+
+function stageLabel(s) { return lib?.STAGE_LABEL?.[s] || s; }
+function cfgFile(branch) { return join(branch, 'T-007', 'continueWatch.json'); }
+function cmdFile(branch) { return join(branch, 'T-007', 'continue-watch.cmd'); }
+function branchLog(branch) { return join(branch, 'T-007', 'continueWatch.log'); }
+
+function loadRegistry() {
+  const r = readJson(REGISTRY_FILE) || {};
+  r.version = r.version || 1;
+  r.branches = Array.isArray(r.branches) ? r.branches : [];
+  return r;
+}
+function saveRegistry(r) { ensureDir(STATE_DIR); writeFileSync(REGISTRY_FILE, JSON.stringify(r, null, 2), 'utf8'); }
+function registerBranch(branch) {
+  const r = loadRegistry();
+  const key = branch.toLowerCase();
+  if (!r.branches.some((b) => String(b).toLowerCase() === key)) r.branches.push(branch);
+  saveRegistry(r);
+}
+function unregisterBranch(branch) {
+  const r = loadRegistry();
+  const key = branch.toLowerCase();
+  r.branches = r.branches.filter((b) => String(b).toLowerCase() !== key);
+  saveRegistry(r);
+}
+function allBranches() {
+  const r = loadRegistry();
+  return [...new Set(r.branches.map((b) => resolve(b)))];
+}
+
+// ── 檔案活動（quiet 判斷）────────────────────────────────────────────────
+function latestActivityMs(branch) {
+  let latest = 0;
+  const walk = (dir, depth) => {
+    if (depth > 4 || !existsSync(dir)) return;
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) { walk(p, depth + 1); continue; }
+      if (!e.isFile()) continue;
+      if (IGNORE_NAMES.has(e.name.toLowerCase())) continue;
+      try { const m = statSync(p).mtimeMs; if (m > latest) latest = m; } catch {}
+    }
+  };
+  for (const sub of ['T-007', 'T-008', 'T-009']) walk(join(branch, sub), 0);
+  return latest;
+}
+
+// ── 階段完成判定 ─────────────────────────────────────────────────────────
+function evaluateStage(branch, state, stage) {
+  const items = state.items || [];
+  const total = items.length;
+  if (!total) return { complete: false, stage, total: 0, reason: 'shotQueue 無鏡頭' };
+  let done = 0, pass = 0, latestShotMs = 0;
+  const sigParts = [];
+  for (const it of items) {
+    const info = it.stages?.[stage] || {};
+    const f = info.file;
+    if (info.status === 'done' && f && existsSync(f)) {
+      done += 1;
+      try {
+        const st = statSync(f);
+        latestShotMs = Math.max(latestShotMs, st.mtimeMs, Date.parse(info.finishedAt || '') || 0);
+      } catch {}
+      sigParts.push([it.code, info.jobId || '', info.frames ?? '', info.finishedAt || ''].join('|'));
+      try { if (lib?.shotAuditPassed?.(branch, it.code, stage)) pass += 1; } catch {}
+    }
+  }
+  const base = { stage, total, done, pass };
+  if (done !== total) return { ...base, complete: false, reason: `鏡頭 ${done}/${total} done` };
+  const master = join(branch, 'T-007', `master_${stage}.mp4`);
+  if (!existsSync(master)) return { ...base, complete: false, reason: '母版未重拼（master 不存在）' };
+  let masterMtime = 0, sha = '';
+  try { masterMtime = statSync(master).mtimeMs; sha = sha256File(master); } catch { return { ...base, complete: false, reason: '母版讀取失敗' }; }
+  if (masterMtime + 3000 < latestShotMs) return { ...base, complete: false, reason: '母版早於最後鏡頭（未重拼）' };
+  const ds = readJson(join(branch, 'T-007', 'deliveryState.json'));
+  const rec = ds?.deliveries?.[stage];
+  if (rec && rec.sha256 === sha) {
+    return { ...base, complete: true, delivered: true, stage, master, sha, masterMtime, signature: null };
+  }
+  const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}-${sha.slice(0, 10)}`;
+  return { ...base, complete: true, delivered: false, stage, master, sha, masterMtime, signature: sig };
+}
+
+function evaluateBranch(branch, cfg) {
+  const queueFile = join(branch, 'T-007', 'shotQueue.json');
+  const state = readJson(queueFile);
+  const res = { branch, title: cfg.title || '', conversationId: cfg.conversationId, stages: {}, candidate: null, reason: '' };
+  if (!state) { res.reason = 'shotQueue.json 不存在'; return res; }
+  for (const st of STAGES_WATCH) res.stages[st] = evaluateStage(branch, state, st);
+  // 候選：最先（最低階段）的「全鏡 done + 母版已重拼 + 尚未交付（sha 不同）」階段
+  res.candidate = STAGES_WATCH.map((s) => res.stages[s]).find((x) => x.complete && !x.delivered) || null;
+  return res;
+}
+
+function decide(branch, cfg, ev) {
+  const now = nowMs();
+  const out = { at: new Date(now).toISOString(), branch, action: 'none', reason: '' };
+  if (!cfg.enabled) { out.reason = 'disabled'; return out; }
+  if (!ev.candidate) {
+    const anyDelivered = STAGES_WATCH.map((s) => ev.stages[s]).some((x) => x && x.complete && x.delivered);
+    out.reason = anyDelivered ? 'current master already delivered (等原對話／用戶)' : '尚未有「全鏡 done + 母版已重拼」的階段';
+    return out;
+  }
+  const c = ev.candidate;
+  out.candidate = { stage: c.stage, signature: c.signature, sha: c.sha, done: `${c.done}/${c.total}`, pass: `${c.pass}/${c.total}` };
+  const startedAtMs = Date.parse(cfg.startedAt || '') || now;
+  const elapsedMs = now - startedAtMs;
+  out.elapsedMin = Math.round(elapsedMs / 60000);
+  const timeoutMs = (Number(cfg.timeoutHours) || 2) * 3600 * 1000;
+  if (elapsedMs < timeoutMs) { out.reason = `對話未滿 ${Number(cfg.timeoutHours) || 2} 小時（已 ${out.elapsedMin} 分鐘）`; return out; }
+  if ((cfg.sent || []).some((s) => s.signature === c.signature)) { out.reason = '此母版 signature 已發過「继续」（不重發）'; return out; }
+  const latest = latestActivityMs(branch);
+  const idleSec = latest ? Math.round((now - latest) / 1000) : 999999;
+  out.idleSec = idleSec;
+  const quietSec = Number(cfg.quietSeconds ?? 180);
+  if (latest && (now - latest) < quietSec * 1000) { out.reason = `分支仍有檔案更新（${idleSec}s 前），可能生成／審計仍在跑`; return out; }
+  out.action = 'send';
+  out.reason = `逾 ${Number(cfg.timeoutHours) || 2} 小時且 ${stageLabel(c.stage)} 全部 ${c.total} 鏡 done、母版已重拼且未交付 → 發「${cfg.prompt || '继续'}」`;
+  return out;
+}
+
+function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
+  const prompt = cfg.prompt || '继续';
+  const cliArgs = ['--resume', String(cfg.conversationId), '-p', prompt, '--output-format', 'json'];
+  const pm = cfg.permissionMode === undefined ? 'always_allow' : cfg.permissionMode;
+  if (pm) cliArgs.push('--permission-mode', pm);
+  if (cfg.workdir && existsSync(cfg.workdir)) cliArgs.push('-C', cfg.workdir);
+  const entry = {
+    at: nowIso(), stage: ev.candidate.stage, signature: ev.candidate.signature,
+    masterSha: ev.candidate.sha, prompt, dryRun: !!dryRun, pid: null,
+  };
+  if (dryRun) {
+    entry.status = 'dry-run';
+    console.log(`[continueWatch] DRY-RUN 會發送：doubao --resume ${cfg.conversationId} -p "${prompt}"  （${branch} / ${ev.candidate.stage} / ${ev.candidate.signature}）`);
+    return entry;
+  }
+  let fd;
+  try { fd = openSync(branchLog(branch), 'a'); } catch { fd = 'ignore'; }
+  const child = spawn(process.execPath, [cliEntry(), ...cliArgs], {
+    detached: true,
+    stdio: ['ignore', fd, fd],
+    windowsHide: true,
+    cwd: cfg.workdir && existsSync(cfg.workdir) ? cfg.workdir : undefined,
+  });
+  child.on('error', (e) => { try { appendFileSync(branchLog(branch), `\n[continueWatch ${nowIso()}] spawn error: ${e.message}\n`); } catch {} });
+  child.unref();
+  entry.pid = child.pid || null;
+  entry.status = 'spawned';
+  return entry;
+}
+
+function logWatch(line) { try { ensureDir(STATE_DIR); appendFileSync(WATCH_LOG, line + '\n'); } catch {} }
+
+// ── 指令 ─────────────────────────────────────────────────────────────────
+function cmdRegister() {
+  if (!args.folder) { console.error('缺少 --folder "<分支目錄>"'); process.exit(1); }
+  const branch = resolve(String(args.folder));
+  if (!existsSync(join(branch, 'T-007'))) { console.error(`找不到 ${join(branch, 'T-007')}`); process.exit(1); }
+  const prev = readJson(cfgFile(branch)) || {};
+  const conv = args.conv ? String(args.conv) : (process.env.MCP_VM_CONVERSATION_ID || prev.conversationId);
+  if (!conv) { console.error('缺少 --conv <conversationId>（原豆包對話 ID；亦可由環境變數 MCP_VM_CONVERSATION_ID 取得）'); process.exit(1); }
+  const startedAt = args['started-at'] ? new Date(String(args['started-at'])).toISOString() : nowIso();
+  const cfg = {
+    version: 1,
+    branchDir: branch,
+    title: args.title !== undefined ? String(args.title) : (prev.title || branch.split(/[\\/]/).pop()),
+    conversationId: conv,
+    prompt: args.prompt !== undefined ? String(args.prompt) : (prev.prompt || '继续'),
+    timeoutHours: args.hours !== undefined ? Number(args.hours) : (prev.timeoutHours ?? 2),
+    quietSeconds: args.quiet !== undefined ? Number(args.quiet) : (prev.quietSeconds ?? 180),
+    permissionMode: args['permission-mode'] !== undefined ? String(args['permission-mode']) : (prev.permissionMode ?? 'always_allow'),
+    workdir: args.workdir !== undefined ? String(args.workdir) : (prev.workdir || ''),
+    startedAt,
+    enabled: args.disabled ? false : true,
+    sent: Array.isArray(prev.sent) ? prev.sent : [],
+    lastCheck: prev.lastCheck || null,
+    createdAt: prev.createdAt || nowIso(),
+    updatedAt: nowIso(),
+  };
+  writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8');
+  // 每個對話專屬監控腳本（.cmd）
+  const node = process.execPath;
+  const engine = fileURLToPath(import.meta.url);
+  const cmdText = [
+    '@echo off',
+    'chcp 65001 >nul',
+    `rem TELA 對話超時續跑監控腳本 — 原對話 ${conv}（${cfg.title}）`,
+    `rem 生成超過 ${cfg.timeoutHours} 小時且該階段母版完成未交付時，用豆包 CLI 在原對話發「${cfg.prompt}」`,
+    `"${node}" "${engine}" run --folder "${branch}" %*`,
+    '',
+  ].join('\r\n');
+  writeFileSync(cmdFile(branch), cmdText, 'utf8');
+  registerBranch(branch);
+  console.log(`[continueWatch] ✓ 已登記：${cfg.title}｜對話 ${conv}｜逾 ${cfg.timeoutHours}h → 發「${cfg.prompt}」｜${branch}`);
+  console.log(`  監控腳本：${cmdFile(branch)}`);
+  console.log(`  設定檔　：${cfgFile(branch)}`);
+}
+
+function cmdTouch() {
+  const branch = resolve(String(args.folder || ''));
+  const cfg = readJson(cfgFile(branch));
+  if (!cfg) { console.error(`找不到設定：${cfgFile(branch)}（先 register）`); process.exit(1); }
+  cfg.startedAt = args['started-at'] ? new Date(String(args['started-at'])).toISOString() : nowIso();
+  cfg.enabled = true;
+  cfg.updatedAt = nowIso();
+  writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8');
+  console.log(`[continueWatch] ✓ 已重設 2 小時計時：${cfg.title}｜${cfg.startedAt}｜對話 ${cfg.conversationId}`);
+}
+
+function printBranchStatus(branch, cfg) {
+  const now = nowMs();
+  const ev = evaluateBranch(branch, cfg);
+  const d = decide(branch, cfg, ev);
+  const elapsedMin = Math.round((now - (Date.parse(cfg.startedAt || '') || now)) / 60000);
+  console.log(`\n${cfg.title || ''}（對話 ${cfg.conversationId}）${cfg.enabled ? '' : ' [disabled]'}`);
+  console.log(`  分支：${branch}`);
+  console.log(`  startedAt：${cfg.startedAt}（已 ${elapsedMin} 分鐘｜逾 ${cfg.timeoutHours}h → 發「${cfg.prompt}」）`);
+  for (const s of STAGES_WATCH) {
+    const x = ev.stages[s];
+    if (!x) continue;
+    const tag = x.complete ? (x.delivered ? '已完成·已交付' : '已完成·未交付') : `未完成（${x.reason || ''}）`;
+    console.log(`  [${stageLabel(s)} ${s}] done ${x.done ?? 0}/${x.total ?? 0}｜PASS ${x.pass ?? 0}/${x.total ?? 0}｜${tag}`);
+  }
+  console.log(`  判斷：${d.action === 'send' ? '→ 會發「继续」' : '不發'}｜${d.reason}${d.idleSec !== undefined ? `｜閒置 ${d.idleSec}s` : ''}`);
+  const sent = cfg.sent || [];
+  if (sent.length) {
+    const last = sent[sent.length - 1];
+    console.log(`  已發 ${sent.length} 次｜最後：${last.at}${last.stage ? '｜' + last.stage : ''}${last.signature ? '｜' + last.signature : ''}｜pid=${last.pid ?? '-'}`);
+  }
+  console.log(`  監控腳本：${existsSync(cmdFile(branch)) ? cmdFile(branch) : '（未建立）'}`);
+}
+
+function cmdStatus() {
+  const targets = [];
+  if (args.folder) targets.push(resolve(String(args.folder)));
+  else if (args.all || !args.folder) targets.push(...allBranches());
+  if (!targets.length) { console.log('[continueWatch] 尚未登記任何分支（register 先）'); return; }
+  for (const b of targets) {
+    const cfg = readJson(cfgFile(b));
+    if (!cfg) { console.log(`\n${b}：尚未 register`); continue; }
+    printBranchStatus(b, cfg);
+  }
+}
+
+function cmdList() {
+  const r = loadRegistry();
+  console.log(`登記表：${REGISTRY_FILE}`);
+  if (!r.branches.length) { console.log('  （空）'); return; }
+  for (const b of r.branches) {
+    const cfg = readJson(cfgFile(resolve(b)));
+    console.log(`- ${cfg ? `${cfg.title}｜對話 ${cfg.conversationId}｜startedAt ${cfg.startedAt}｜已發 ${(cfg.sent || []).length} 次` : b}`);
+  }
+}
+
+function cmdRun() {
+  const dry = !!args['dry-run'];
+  const force = !!args.force;
+  const branches = args.folder ? [resolve(String(args.folder))] : allBranches();
+  if (!branches.length) { console.log('[continueWatch] 沒有已登記分支'); return; }
+  ensureDir(STATE_DIR);
+  // 單一實例鎖
+  let lockFd = null;
+  if (!dry) {
+    try {
+      if (existsSync(LOCK_FILE)) {
+        const age = Date.now() - statSync(LOCK_FILE).mtimeMs;
+        if (age < 10 * 60 * 1000) { console.log('[continueWatch] 另一個 run 正在執行，略過本輪'); return; }
+        try { unlinkSync(LOCK_FILE); } catch {}
+      }
+      writeFileSync(LOCK_FILE, String(process.pid));
+      lockFd = LOCK_FILE;
+    } catch {}
+  }
+  try {
+    for (const branch of branches) {
+      const cfg = readJson(cfgFile(branch));
+      if (!cfg) continue;
+      const ev = evaluateBranch(branch, cfg);
+      const d = decide(branch, cfg, ev);
+      let entry = null;
+      const already = !force && d.candidate && (cfg.sent || []).some((s) => s.signature === d.candidate.signature);
+      if (force && d.candidate && d.reason.startsWith('此母版')) { d.action = 'send'; d.reason = '[--force] ' + d.reason; }
+      if (d.action === 'send' && !already) {
+        entry = spawnContinue(branch, cfg, ev, d, { dryRun: dry });
+        if (!dry) { cfg.sent = [...(cfg.sent || []), entry]; }
+      }
+      cfg.lastCheck = { at: d.at, reason: d.reason, action: d.action === 'send' && !already ? (entry?.status || 'send') : 'none', candidate: d.candidate || null, elapsedMin: d.elapsedMin ?? null, idleSec: d.idleSec ?? null };
+      if (!dry) { try { writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8'); } catch {} }
+      const line = `[${d.at}] ${cfg.title || branch}｜${d.action === 'send' && !already ? 'SENT' + (dry ? '(dry)' : '') + ' ' + d.candidate.stage + ' ' + d.candidate.signature + ' pid=' + (entry?.pid ?? '-') : 'none'}｜${d.reason}`;
+      console.log(line);
+      if (!dry) logWatch(line);
+    }
+  } finally {
+    if (lockFd) { try { unlinkSync(lockFd); } catch {} }
+  }
+}
+
+function cmdUnregister() {
+  const branch = resolve(String(args.folder || ''));
+  const cfg = readJson(cfgFile(branch));
+  if (cfg) { cfg.enabled = false; cfg.updatedAt = nowIso(); writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8'); }
+  unregisterBranch(branch);
+  console.log(`[continueWatch] 已除下登記（保留設定與腳本，enabled=false）：${branch}`);
+}
+
+function cmdResetSent() {
+  const branch = resolve(String(args.folder || ''));
+  const cfg = readJson(cfgFile(branch));
+  if (!cfg) { console.error('找不到設定'); process.exit(1); }
+  cfg.sent = []; cfg.updatedAt = nowIso();
+  writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8');
+  console.log('[continueWatch] 已清 sent 記錄');
+}
+
+switch (cmd) {
+  case 'register': cmdRegister(); break;
+  case 'touch': cmdTouch(); break;
+  case 'status': cmdStatus(); break;
+  case 'list': cmdList(); break;
+  case 'run': cmdRun(); break;
+  case 'unregister': cmdUnregister(); break;
+  case 'reset-sent': cmdResetSent(); break;
+  default: console.error(`未知指令：${cmd}`); process.exit(1);
+}

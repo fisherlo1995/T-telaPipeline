@@ -1,8 +1,8 @@
 ---
 name: T-telaPipeline
 display_name: "影片生成・審計・後期（T7→T8→T9 一鍵流水線）"
-version: 1.11.2
-description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）。**v1.11.0 交付即停・對話續跑（2026-12-25 用戶定）**：每個階段母版——一采母版 `master_first.mp4`、二采母版 `master_second.mp4`、超分母版 `master_upscale.mp4`、完整成片 `T-009\final_master.mp4`——合成後必須在同一回覆用 `FileBatchUpload`→`<RichMediaCard>` 發給用戶，**並且同時用 `present_files` 發報告（`gateReport.md`／T-009 `bgmCoverReport.md`）＋正文寫「交付摘要」——唔可以只發 MP4（同一對話兩小時內完成都一樣）**，再跑 `gate.mjs deliver --stage <first|second|upscale|final> --reports "<報告1>|<報告2>"` 寫交付記錄（缺報告即 fail），然後**立即結束該回覆（交付即停）**，不得在同一輪繼續下一階段；用戶喺對話回覆「通過」／修改後才開始下一輪，而下一輪第一件事跑 `gate.mjs status` 由磁盤狀態續跑（因為豆包會話約 2 小時上限、TELA 本機隊列不限時，唔可以靠聊天記憶；本地定時任務只係超過 2 小時時嘅延長機制，唔係主路徑）。；**Z 系列（branch 有 Z-003/script.json 且 approval.status 未 approved）入口走 Step 1Z「首輪一采台詞審閱版」：一采完成後不做 T-008 審計，直接 shotConcat --stage first --segment all --skipAuditGate 合成 master_first.mp4，同一回覆發 MP4＋逐鏡台詞表（z-dialogue-list.mjs）等用戶看片回覆修改；用戶明確「通過」後寫 script.approval=approved 並回標準 T-008 審計 → Gate 1**；超分 Gate 通過後自動接續 T-009（BGM 先上網調研熱門且符合本片的候選＋原視頻／原音軌參考 → 為 ≥4 個候選準備完整 BGM MP3（長度≥影片長度、內容不重複）並用 present_files 把全部 B 候選 MP3 發給用戶試聽（先不理版權）→ 等用戶明確回覆選定 B# 後跑 bgmLibrary.py --stage selected-status：已確認版權（exit 0）直接 bgmResearch.py --stage approve 進入配樂總綱；有版權／未確認（exit 3 needsFallback）才先只針對 B# 在 10 個免費商用／CC 音樂素材庫搜同曲 exact／相似風格 similar（國內直連、海外經香港代理；bgmLibrary.py --candidate B# verify Gate）下載 L1..Ln，把 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才用 AI 生成同風格 R* 再發用戶選（選 L 先 apply-choice、選 AI 用 apply-ai）→ previews→approve → 才可電影級配樂總綱 bgmCompose（強制驗證調研，注入選定風格與 BPM））。**v1.9.0 新增跨鏡錨點矩陣與出片質檢修復閉環**：Step 1.5 鎖獲批錨點表與允許變化；T-008 步驟 3.8 做鏡頭×八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、同矩陣回歸，最終判定只可 PASS／CONDITIONAL PASS／FAIL（3 級必須清零，2 級遺留需具名批准）；Step 3 重抽前先過 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）；Gate 報告必須含錨點表、矩陣摘要與 finalVerdict。**v1.10.0 新增 T 入口生成前預檢與六雷區合規**：T-007 前必讀 `references/preflightAndCompliance.md`，對 T-005／Z-005 實際提示詞與 T-006／Z-005 TELA assets 跑 A–F＋十道硬門＋機械驗證＋六雷區，寫入 `<branch>/T-007/preflightAndCompliance.json／.md`；只有 `PASS`／`FIXED` 才可進 Step 1（含 Step 1Z），`FAIL` 不得生成；T 入口預檢與 R 的 Z-005 預檢各自執行、不互相取代。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。"
+version: 1.12.0
+description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）。**v1.11.0 交付即停・對話續跑（2026-12-25 用戶定）**：每個階段母版——一采母版 `master_first.mp4`、二采母版 `master_second.mp4`、超分母版 `master_upscale.mp4`、完整成片 `T-009\final_master.mp4`——合成後必須在同一回覆用 `FileBatchUpload`→`<RichMediaCard>` 發給用戶，**並且同時用 `present_files` 發報告（`gateReport.md`／T-009 `bgmCoverReport.md`）＋正文寫「交付摘要」——唔可以只發 MP4（同一對話兩小時內完成都一樣）**，再跑 `gate.mjs deliver --stage <first|second|upscale|final> --reports "<報告1>|<報告2>"` 寫交付記錄（缺報告即 fail），然後**立即結束該回覆（交付即停）**，不得在同一輪繼續下一階段；用戶喺對話回覆「通過」／修改後才開始下一輪，而下一輪第一件事跑 `gate.mjs status` 由磁盤狀態續跑（因為豆包會話約 2 小時上限、TELA 本機隊列不限時，唔可以靠聊天記憶；本地定時任務只係超過 2 小時時嘅延長機制，唔係主路徑）。；**Z 系列（branch 有 Z-003/script.json 且 approval.status 未 approved）入口走 Step 1Z「首輪一采台詞審閱版」：一采完成後不做 T-008 審計，直接 shotConcat --stage first --segment all --skipAuditGate 合成 master_first.mp4，同一回覆發 MP4＋逐鏡台詞表（z-dialogue-list.mjs）等用戶看片回覆修改；用戶明確「通過」後寫 script.approval=approved 並回標準 T-008 審計 → Gate 1**；超分 Gate 通過後自動接續 T-009（BGM 先上網調研熱門且符合本片的候選＋原視頻／原音軌參考 → 為 ≥4 個候選準備完整 BGM MP3（長度≥影片長度、內容不重複）並用 present_files 把全部 B 候選 MP3 發給用戶試聽（先不理版權）→ 等用戶明確回覆選定 B# 後跑 bgmLibrary.py --stage selected-status：已確認版權（exit 0）直接 bgmResearch.py --stage approve 進入配樂總綱；有版權／未確認（exit 3 needsFallback）才先只針對 B# 在 10 個免費商用／CC 音樂素材庫搜同曲 exact／相似風格 similar（國內直連、海外經香港代理；bgmLibrary.py --candidate B# verify Gate）下載 L1..Ln，把 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才用 AI 生成同風格 R* 再發用戶選（選 L 先 apply-choice、選 AI 用 apply-ai）→ previews→approve → 才可電影級配樂總綱 bgmCompose（強制驗證調研，注入選定風格與 BPM））。**v1.9.0 新增跨鏡錨點矩陣與出片質檢修復閉環**：Step 1.5 鎖獲批錨點表與允許變化；T-008 步驟 3.8 做鏡頭×八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、同矩陣回歸，最終判定只可 PASS／CONDITIONAL PASS／FAIL（3 級必須清零，2 級遺留需具名批准）；Step 3 重抽前先過 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）；Gate 報告必須含錨點表、矩陣摘要與 finalVerdict。**v1.10.0 新增 T 入口生成前預檢與六雷區合規**：T-007 前必讀 `references/preflightAndCompliance.md`，對 T-005／Z-005 實際提示詞與 T-006／Z-005 TELA assets 跑 A–F＋十道硬門＋機械驗證＋六雷區，寫入 `<branch>/T-007/preflightAndCompliance.json／.md`；只有 `PASS`／`FIXED` 才可進 Step 1（含 Step 1Z），`FAIL` 不得生成；T 入口預檢與 R 的 Z-005 預檢各自執行、不互相取代。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。**v1.12.0 新增「對話時限 2 小時 → 生成完成自動續跑」鐵則 13**：每次生成開始（Step 0）必須為本對話登記 `continueWatch.mjs register`（分支 ↔ 當前對話 ID，建立該對話專屬監控腳本 `<branch>\\T-007\\continue-watch.cmd`）；Windows 計劃任務 TELA-ContinueWatch 每 5 分鐘跑 `continueWatch.mjs run --all`，若對話已逾 2 小時、某階段全部鏡頭 done 且母版已重拼、尚未交付、分支 3 分鐘無寫入 → 用官方豆包 CLI `doubao --resume <對話ID> -p "继续"` 在原對話發「继续」，由原對話豆包自己續跑審計／拼接／交付；只發「继续」兩個字，不重抽、不改提示詞、不 approve。"
 allowed-tools:
   - Read
   - Write
@@ -71,6 +71,15 @@ metadata:
     - **未收到明確「通過」**：不得 `shotQueue --approve first|second`、不得 `gate.mjs record`、不得開始下一階段。用戶要求修改 → 按問題鏡重抽流程，重新合成母版、重新發同一支母版、重新等回覆。
     - **正常路徑 vs 定時任務延長（2026-12-25 用戶定）**：預設係**兩小時內喺同一對話完成**——每階段通過就喺同一回覆「好似平時完工咁」發母版＋報告＋交付摘要（見上面四件事），發完即停，用戶回覆後下一輪 `gate.mjs status` 續跑。**本地定時任務只係「兩小時／對話時限內完成唔到」時嘅延長機制**：佢接手繼續盯 TELA 隊列，**完成後要以「時限內完成時完全相同嘅回覆」回覆用戶**——母版（`RichMediaCard`）＋報告（`present_files`）＋正文交付摘要＋`gate.mjs deliver` 記錄，並明確講已發邊支母版、發生咗咩事、等用戶回覆咩；**唔可以只報「已完成」、只貼路徑或只發 MP4 冇交代**。呢個唔係硬性檔名規矩，核心係：無論同一對話完成定定時任務延長完成，用戶收到嘅都係同樣完整嘅回覆。
 
+13. **對話時限 2 小時 → 生成完成自動續跑（v1.12.0，2026-12-26 用戶定）**：豆包對話約 2 小時時限，但 TELA 本機生成／審計隊列不受 2 小時限制、可一直跑到完成。所以**每一次生成（每一個對話）**都要為它建立一個專屬監控腳本，做到「生成超時照跑、完成後自動在原對話發『继续』續跑」：
+    - **生成開始即登記（Step 0 第 5 步，必做）**：`node skills\T-telaPipeline\scripts\continueWatch.mjs register --folder "<branch>" --title "<片名>"`（不給 `--conv` 時自動取 `$env:MCP_VM_CONVERSATION_ID`＝當前對話 ID；亦可用 `--conv <對話ID>` 指定）。這會寫 `<branch>\T-007\continueWatch.json`、生成該對話專屬腳本 `<branch>\T-007\continue-watch.cmd`，並把分支登入全域 `state\continueWatch\registry.json`。**每一輪新對話（用戶回覆開始的新一輪生成）第一件事要 `continueWatch.mjs touch --folder "<branch>"` 或重新 `register`，把 2 小時計時由該輪開始重算。**
+    - **監控進程**：Windows 計劃任務 `TELA-ContinueWatch` 每 5 分鐘執行 `continueWatch.mjs run --all`（只讀檢查）。亦可手動：`node skills\T-telaPipeline\scripts\continueWatch.mjs run --all --dry-run`（只看判斷不發送）／`run --folder "<branch>"`（立即跑一次該對話腳本，等同執行 `continue-watch.cmd`）。
+    - **觸發條件（全部成立才發）**：① 距 `startedAt` 已超過 `timeoutHours`（預設 2 小時）；② 某一階段（一采 `first`／二采 `second`／超分 `upscale`）**全部鏡頭 `status=done` 且檔案存在、母版已重拼**（`T-007\master_<stage>.mp4` 存在且 mtime 不早於最後鏡頭）；③ 該母版 SHA-256 **未**記在 `T-007\deliveryState.json`（未交付；已交付不等同已完成，不發）；④ 分支 `T-007／T-008／T-009` 最近 `quietSeconds`（預設 180 秒）**無任何檔案改動**（避免同原對話仍在跑時搶跑）；⑤ 同一母版 signature（階段＋鏡頭 jobId 雜湊＋母版 sha 前 10 位）未發過（同 sha 不重發）。
+    - **觸發動作**：`doubao --resume <conversationId> -p "继续" --output-format json --permission-mode always_allow`（官方豆包 CLI 2.42.1，已登入同一豆包帳號；`doubao --list` 可見到該對話；在原對話中就是以「用戶訊息：继续」出現的一輪新訊息），**只發「继续」兩個字**，唔上傳、唔改檔、唔審批、唔重抽、唔刪檔；之後由原對話裡的豆包自己按磁盤狀態續跑（`gate.mjs status` → 接續審計／拼接／交付，交付格式同平時一樣：MP4＋報告＋交付摘要）。stdout/stderr 寫 `<branch>\T-007\continueWatch.log`；每輪判斷寫 `state\continueWatch\watch.log`。
+    - **不搶原對話工作**：原對話未超時（<2 小時）／仍有檔案寫入／母版已交付出 → 監控唔會發。同一母版已發過一次就唔會重發；若原對話之後重抽令鏡頭 jobId／母版 sha 變咗（新 signature）而再次超時，會再發一次「继续」。
+    - **常用指令**：`continueWatch.mjs status --all`（看每個對話監控狀態／判斷原因／已發次數）、`touch`（新一輪重算 2 小時）、`unregister --folder "<branch>"`（除下登記）、`reset-sent --folder "<branch>"`（清已發記錄，容許同 sha 再發）。
+    - **與鐵則 12 的關係**：鐵則 12 講「兩小時內喺同一對話完成」時要發母版＋報告＋摘要、發完即停；本條講「兩小時內完成唔到」時，唔另開新對話、唔用定時任務代發，而係用本機監控腳本＋豆包 CLI 在原對話發「继续」續跑，等原對話自己完成交付回覆。定時 AI 任務（cron）只係輔助延長，不是本機制的前提。
+
 ## 三個人工 Gate 一覽
 
 | Gate | 觸發條件 | 要發給用戶（發完即停） | 用戶明確回覆「通過」後（下一輪先 `gate.mjs status`，依序執行） | 然後進入 |
@@ -106,6 +115,14 @@ metadata:
    - `status` 顯示「已交付並等用戶回覆」→ 核對用戶今次訊息：係「通過」先做 `--approve`／`record` 再進下一階段；係修改意見就按問題鏡流程；係「繼續」就按下一步建議接續。
    - `status` 顯示某階段母版存在但「尚未記錄發送」或「舊交付已失效」→ 先逐支發送（`FileBatchUpload`→`<RichMediaCard>`→`gate.mjs deliver`），發完即停。
 4. 查看 T 入口預檢：`<branch>\T-007\preflightAndCompliance.json` 是否存在且 `result` 為 `PASS`／`FIXED`。未做、缺失、`FAIL`，或提示詞／資產已改而 `promptSha256` 不符 → 先做 **Step 0.5**，未通過不得提交生成。
+5. **登記「對話時限 2 小時」續跑監控（v1.12.0 鐵則 13，必做）**：本次生成所屬的對話一開跑就登記，這是該對話的專屬監控腳本：
+   ```powershell
+   # 首次：綁定 分支 ↔ 當前對話（--conv 省略時自動用 $env:MCP_VM_CONVERSATION_ID；亦可明示 --conv <對話ID>）
+   node skills\T-telaPipeline\scripts\continueWatch.mjs register --folder "<branch>" --title "<片名>"
+   # 同一對話之後每一輪（用戶回覆後再生成）：重算 2 小時計時
+   node skills\T-telaPipeline\scripts\continueWatch.mjs touch --folder "<branch>"
+   ```
+   會建立 `<branch>\T-007\continueWatch.json` 與該對話專屬腳本 `<branch>\T-007\continue-watch.cmd`。之後每 5 分鐘 Windows 計劃任務 `TELA-ContinueWatch` 跑 `continueWatch.mjs run --all`：若對話已逾 2 小時、某階段全部鏡頭 done 且母版已重拼、母版未交付、分支 3 分鐘無檔案改動 → 用豆包 CLI 在原對話發「继续」，由原對話豆包續跑並完成交付回覆（見鐵則 13）。
 
 ### Step 0.5 — T 入口生成前預檢與六雷區（必做，Step 1／Step 1Z 前）
 
@@ -418,6 +435,13 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
 # cwd = D:\Los-TELA-WebUI-Windows
 node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs pull
 node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
+# 對話時限 2 小時監控（v1.12.0）：生成開始登記本對話；每輪 touch 重算；查看狀態；手動跑一次／演練
+node skills\T-telaPipeline\scripts\continueWatch.mjs register --folder "<branch>" --title "<片名>" [--conv <對話ID>]
+node skills\T-telaPipeline\scripts\continueWatch.mjs touch --folder "<branch>"
+node skills\T-telaPipeline\scripts\continueWatch.mjs status --all
+node skills\T-telaPipeline\scripts\continueWatch.mjs run --all --dry-run
+node skills\T-telaPipeline\scripts\continueWatch.mjs run --folder "<branch>"
+# Windows 計劃任務（每 5 分鐘自動跑 run --all）：schtasks /Query /TN "TELA-ContinueWatch" ；手動即時跑：schtasks /Run /TN "TELA-ContinueWatch"
 node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --list
 node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
 # Z 系列首輪一采台詞審閱版（Step 1Z；唔做 T-008 審計）：
