@@ -197,10 +197,11 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
    ```powershell
    node skills\videoSkills\t8-tela-audit\scripts\renderAuditReport.mjs --auditDir "<branch>\T-008\shots\<code>"
    ```
-6. **殘影／拖影／鬼影或動作過快變形**（Step 4 第 9 項）：直接自動單鏡時域去拖影修復（只支援一采）→ 會自動封存舊審計、重跑證據，之後必須複審：
+6. **快速運鏡／快速動作造成的殘影／拖影／鬼影或動作過快變形**（Step 4 第 9 項）：直接自動單鏡時域去拖影修復（只支援一采）→ 會自動封存舊審計、重跑證據，之後必須複審：
    ```powershell
    node skills\videoSkills\t8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes <code> --reason "殘影/拖影/動作過快變形"
    ```
+   - **★ 適用範圍鐵律（2026-12-25 用戶定，強制）**：殘影修復**只修「快速運鏡／快速動作」造成的時序殘影、拖影、鬼影**（whip pan／快速搖鏡／快動作拖尾／動作過快變形）。**爆炸、煙塵、粉塵、粒子、火光、碎片、CG 等 VFX 特效鏡頭一律不得進入殘影修復**——特效是逐幀生成的畫面內容本身，時域去拖影修不了，強行修反而把特效修壞（A9 實測：爆炸只剩第 52 幀 1 幀、53 幀泛綠、54–56 幀人物完好復原）。**特效鏡頭出現殘影／拖尾 → 不是殘影修復的範圍**：改用普通一采單鏡重抽（`shotQueue.mjs --stage first --code <code> --force`，**不帶 `--temporal`**，必要時先改提示詞／負面詞），或標記為「特效建模問題」回報用戶。`temporalRepair.mjs` 與 `shotQueue --temporal` 已內建 VFX 守衛（`temporalAv.mjs` 的 `detectVfxPrompt`：掃該鏡正向提示詞，命中 VFX 詞直接拒絕並 exit 1，`--dryRun` 亦攔；`AUDIO LOCK` 音效模板句、「no explosion／never smoke／無煙霧」等否定說法不算命中；`negativePromptFile` 不參與判斷）。
    - **音軌鐵律（2026-12-25 用戶定，強制）**：殘影修復不得改動原鏡頭音軌——流程固定為「① 剪出有問題的鏡頭 → ② 分離畫面／音軌，原音軌 stream copy 保留（`T-007/temporal_src/<code>_<stamp>_orig.m4a`）→ ③ 只把畫面做殘影修復（引擎音軌丟棄）→ ④ 修復畫面時長對齊原音軌（`targetFrames = round(原音軌秒數×24)`＝分鏡幀數 `item.frames`；不等長用 `setpts` 線性伸縮後固定 24fps，等長 stream copy）→ ⑤ mux 合成（修復畫面＋原音軌）→ 才交付 `T-007/<code>.mp4` → 才 `shotConcat` 拼進整片母版」。由 `t7-tela-generate/scripts/temporalAv.mjs` 執行、`shotQueue --temporal` 自動調用；`shotQueue.json` 的 `stages.first.repair.av` 缺此欄＝舊流程，`temporalRepair.mjs` 判失敗，不得交付或拼母版。詳見 `t7-tela-generate/SKILL.md`「時域去拖影」與 `t8-tela-audit/SKILL.md`「時域去拖影自動單鏡修復」。
 7. **跨鏡錨點矩陣（T-008 步驟 3.8，v1.9.0 必做）**：依 `t8-tela-audit\references\crossShotConsistencyMatrix.md` 填 `auditScope`、`anchorTable`、`allowedVariations`、`consistencyMatrixV2`（鏡頭×八維，每格證據＋0–3 級）、`repairRouting`（L1–L4）、`hybridLightingCheck`（真人／AI 混合 8 項光照）、`regressionAudit`（修復前後同矩陣回歸）；最終判定只可 `PASS`／`CONDITIONAL PASS`／`FAIL`（3 級＝0 才可 PASS；2 級遺留需具名批准）。缺錨點 → `anchorGate: FAIL`，不得最終 PASS，回 T-004／T-006 補齊。
 8. **出片質檢修復判定（FAIL 或要重抽時必讀）**：依 `t8-tela-audit\references\modelQcRepair.md`——先五判 `keep / fix in post / edit one layer / re-roll / rewrite`；一次只改一個變量；同類失敗連續 2 次停抽診斷；動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）＋鏡內完成層＋全段狀態層；改 prompt 按最小修復＋修復優先順序＋污染檢查；如觸發密封冷審，最多 2 輪、每輪新審閱者、只收 `VERDICT: PASS | REPAIR`。
