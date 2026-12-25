@@ -257,12 +257,12 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
   if (pm) cliArgs.push('--permission-mode', pm);
   if (cfg.workdir && existsSync(cfg.workdir)) cliArgs.push('-C', cfg.workdir);
   const entry = {
-    at: nowIso(), stage: ev.candidate?.stage || null, signature: ev.candidate?.signature || null,
-    masterSha: ev.candidate?.sha || null, prompt, dryRun: !!dryRun, pid: null,
+    at: nowIso(), stage: decision.candidate?.stage || null, signature: decision.candidate?.signature || null,
+    masterSha: decision.candidate?.sha || null, prompt, dryRun: !!dryRun, pid: null,
   };
   if (dryRun) {
     entry.status = 'dry-run';
-    console.log(`[continueWatch] DRY-RUN 會發送：doubao --resume ${cfg.conversationId} -p "${prompt}"  （${branch} / ${ev.candidate?.stage || '-'} / ${ev.candidate?.signature || '-'}）`);
+    console.log(`[continueWatch] DRY-RUN 會發送：doubao --resume ${cfg.conversationId} -p "${prompt}"  （${branch} / ${decision.candidate?.stage || '-'} / ${decision.candidate?.signature || '-'}）`);
     return entry;
   }
   let fd;
