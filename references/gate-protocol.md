@@ -227,3 +227,5 @@ G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都
 - 發完母版冇跑 `gate.mjs deliver --stage …` → 下次 `gate.mjs status` 唔知已交付，會重複發送或誤以為未發；亦唔可以口頭當已記錄。
 - 發完母版仲喺同一輪繼續輪詢／做二采／超分／T-009 → 違反「交付即停」；用戶未回覆前不得繼續。
 - 舊會話超時後憑記憶繼續、唔跑 `gate.mjs status` → 可能重做已完成階段或漏發母版；一律以磁盤狀態為準。
+
+> 【場景資產圖 16:9＋自動生成＋審計閘門鐵律（2026-12-26 用戶定；T 技能、R 技能、Z 技能全部適用）】1) 所有場景圖（場景資產圖：施工圖、wide 主視角、每張反打圖）一律 16:9 橫式（2048×1152）生成，不得用 9:16 直式裁切圖當場景錨圖；9:16 影片鏡頭生成時，16:9 錨圖只作 <Picture N> 參考（不加 --firstFrame）。2) 場景圖由管線自動生成：T-004／Z-004 依「施工圖（室內＝微縮模型圖／戶外＝鳥瞰俯視圖）→ wide 主視角 → 反打圖」同源 image-to-image 自動產出，不必等用戶手動出圖。3) 場景圖生成後必須進行審計：逐張寫入 sceneAssetAudit.json（T 系列：<branch>/T-006/telaAssets/sceneAssetAudit.json；Z 系列：<branch>/Z-004/sceneAssetAudit.json），逐項核 16:9、純空景無人物、牆面幾何（反打圖必須畫出兩面牆的豎直牆角線；窗等側牆構件只嵌在所屬側牆上、斜向透視，絕不與床頭牆／主牆共面）、家具位置（床頭櫃貼床頭不漂到床尾）、壁燈亮、牆插空、道具齊、180° 對應；全部 PASS 才可寫入 refs 並進 T-005／T-007／Z-005；任何 FAIL → 自動重生該圖再審。4) 審計硬閘：node skills/videoSkills/t4-assetExtraction/scripts/sceneAssetAuditCheck.mjs --folder <branch>（exit 0 才可入 refs／進下一階段）。

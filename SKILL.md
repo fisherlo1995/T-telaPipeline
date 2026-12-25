@@ -529,3 +529,5 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage
 > 【場景錨圖純空景鐵律（2026-12-26 用戶定）】施工圖、wide 主視角、每張反打錨圖一律純空景，畫面中不得出現任何人物（不畫主角、不畫站位人形、不畫前景肩背）；人物站位只用 Space Map 座標＋分鏡文字鎖定，不靠錨圖畫人。反打圖背景要對應被看者位置（例：女主站床頭櫃右側靠窗 → 越男主肩看女主的反打，背景大面積是窗）。帶人物的場景錨圖一律作廢、不得入 refs。
 
 > 【場景資產圖 16:9＋自動生成＋審計閘門鐵律（2026-12-26 用戶定）】1) 所有場景資產圖（施工圖、wide 主視角、每張反打圖）一律 16:9 橫式（2048×1152）生成，不得用 9:16 直式裁切圖當場景錨圖；9:16 影片鏡頭生成時，16:9 錨圖只作 <Picture N> 參考（不加 --firstFrame）。2) 場景資產圖由管線自動生成：T-004 依「施工圖（室內＝微縮模型圖／戶外＝鳥瞰俯視圖）→ wide 主視角 → 反打圖」同源 image-to-image 自動產出，不必等用戶手動出圖。3) 生成後必過「場景資產審計」閘門：逐張寫入 <branch>/T-006/telaAssets/sceneAssetAudit.json，逐項核 16:9、純空景無人物、牆面幾何（反打圖必須畫出兩面牆的豎直牆角線；窗等側牆構件只嵌在所屬側牆上、斜向透視，絕不與床頭牆／主牆共面）、家具位置（床頭櫃貼床頭不漂到床尾）、壁燈亮、牆插空、道具齊、180° 對應；全部 PASS 才可寫入 refs 並進 T-005/T-007，任何 FAIL → 自動重生該圖再審。
+
+> 【場景圖審計硬閘．必跑】場景圖生成後、入 refs 或進 T-005／T-007／Z-005 之前，必須跑：`node skills/videoSkills/t4-assetExtraction/scripts/sceneAssetAuditCheck.mjs --folder "<branch>"`，要求 exit 0（全部 sceneAssetAudit.json result=PASS、每張 verdict=PASS、實際 PNG 為 16:9、anchorSet 的 wide／反打錨圖全部有審計 PASS 記錄）；任何一項 FAIL → 該場景圖不准使用，先自動重生該圖、重寫 sceneAssetAudit.json，再跑本閘至 PASS。

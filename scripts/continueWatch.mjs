@@ -37,7 +37,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STAGES_WATCH = ['first', 'second', 'upscale'];
@@ -195,6 +195,21 @@ function evaluateBranch(branch, cfg) {
   return res;
 }
 
+// ── 硬保護：該分支仍有 shotQueue／telaGenerate 進程（正在生成或排隊）時，絕不發「继续」打斷 ──
+function normBranchPath(p) {
+  return String(p || '').replace(/\//g, '\\').toLowerCase().replace(/^d:\\los-tela-webui-windows\\projects\\/, 'e:\\projects\\');
+}
+function activeTelaProcesses(branch) {
+  if (process.platform !== 'win32') return [];
+  try {
+    const ps = "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'shotQueue|telaGenerate' } | ForEach-Object { $_.ProcessId.ToString() + '|' + $_.CommandLine }";
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
+    const key = normBranchPath(branch).replace(/\\+$/, '');
+    return out.split(/\r?\n/).filter(Boolean).map((l) => { const i = l.indexOf('|'); return { pid: l.slice(0, i).trim(), cmd: l.slice(i + 1) }; })
+      .filter((x) => normBranchPath(x.cmd).includes(key));
+  } catch { return []; }
+}
+
 function decide(branch, cfg, ev) {
   const now = nowMs();
   const out = { at: new Date(now).toISOString(), branch, action: 'none', reason: '' };
@@ -217,6 +232,8 @@ function decide(branch, cfg, ev) {
   out.idleSec = idleSec;
   const quietSec = Number(cfg.quietSeconds ?? 180);
   if (latest && (now - latest) < quietSec * 1000) { out.reason = `分支仍有檔案更新（${idleSec}s 前），可能生成／審計仍在跑`; return out; }
+  const procs = activeTelaProcesses(branch);
+  if (procs.length) { out.reason = `分支仍有 TELA 生成／排隊進程在跑（pid ${procs.map((x) => x.pid).join(',')}），不發「${cfg.prompt || '继续'}」以免打斷`; return out; }
   out.action = 'send';
   out.reason = `逾 ${Number(cfg.timeoutHours) || 2} 小時且 ${stageLabel(c.stage)} 全部 ${c.total} 鏡 done、母版已重拼且未交付 → 發「${cfg.prompt || '继续'}」`;
   return out;
