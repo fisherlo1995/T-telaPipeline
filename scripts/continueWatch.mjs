@@ -5,12 +5,11 @@
 // 每個生成對話（分支）配一個自己的監控腳本（<分支>/T-007/continue-watch.cmd）＋設定（T-007/continueWatch.json）：
 //   1) 對話開始生成時 register：綁定 分支目錄 ↔ 原對話 conversationId，記錄 startedAt（該輪對話起點）。
 //   2) Windows 計劃任務每 1 小時跑 `run --all`（只讀檢查）：
-//        - 由 register／touch 起計（進入 T 技能建立生成任務即登記），不需要等滿 2 小時；
-//        - 每 1 小時（intervalHours）最多發一次：檢查母版是否已完成
-//          （某階段 first/second/upscale 全部鏡頭 done 且 master_<階段>.mp4 已重拼 mtime ≥ 最後鏡頭，
-//            或 T-009\final_master.mp4 存在）；
-//        - **母版已完成 → 不發**；
-//        - **母版未完成 → 距上次發送／監控起點滿 1 小時 → 發一次「继续」**。
+//        - 由 register／touch 起（進入 T 技能建立生成任務即登記），不需要等滿 2 小時；
+//        - 只檢查母版是否完成（某階段 first/second/upscale 全部鏡頭 done 且 master_<階段>.mp4 已重拼 mtime ≥ 最後鏡頭；
+//          T-009\final_master.mp4 存在亦算完成），**母版未完成 → 不發任何訊息**；
+//        - **每完成一個階段母版（一采／二采／超分）或完整成片 T-009\final_master.mp4 → 第一次被發現時於原對話發一次「继续」**；
+//          每個階段母版（階段＋母版 sha）只發一次，不重發、不因母版未完成而發。
 //      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "继续"
 //        在原對話以「用戶訊息：继续」續跑，讓原對話裡的豆包自己繼續審計／拼接／交付。
 //   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔、不殺進程；只發「继续」兩個字。
@@ -101,7 +100,7 @@ try {
   if (libPath) lib = await import(pathToFileURL(libPath).href);
 } catch { lib = null; }
 
-function stageLabel(s) { return lib?.STAGE_LABEL?.[s] || s; }
+function stageLabel(s) { return s === 'final' ? '完整成片' : (lib?.STAGE_LABEL?.[s] || s); }
 function cfgFile(branch) { return join(branch, 'T-007', 'continueWatch.json'); }
 function cmdFile(branch) { return join(branch, 'T-007', 'continue-watch.cmd'); }
 function branchLog(branch) { return join(branch, 'T-007', 'continueWatch.log'); }
@@ -176,12 +175,12 @@ function evaluateStage(branch, state, stage) {
   let masterMtime = 0, sha = '';
   try { masterMtime = statSync(master).mtimeMs; sha = sha256File(master); } catch { return { ...base, complete: false, reason: '母版讀取失敗' }; }
   if (masterMtime + 3000 < latestShotMs) return { ...base, complete: false, reason: '母版早於最後鏡頭（未重拼）' };
+  const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}-${sha.slice(0, 10)}`;
   const ds = readJson(join(branch, 'T-007', 'deliveryState.json'));
   const rec = ds?.deliveries?.[stage];
   if (rec && rec.sha256 === sha) {
-    return { ...base, complete: true, delivered: true, stage, master, sha, masterMtime, signature: null };
+    return { ...base, complete: true, delivered: true, stage, master, sha, masterMtime, signature: sig };
   }
-  const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}-${sha.slice(0, 10)}`;
   return { ...base, complete: true, delivered: false, stage, master, sha, masterMtime, signature: sig };
 }
 
@@ -193,11 +192,17 @@ function evaluateBranch(branch, cfg) {
   for (const st of STAGES_WATCH) res.stages[st] = evaluateStage(branch, state, st);
   // 候選（僅供狀態顯示）：最低階段中尚未完成的階段
   res.candidate = STAGES_WATCH.map((s) => res.stages[s]).find((x) => x && !x.complete) || null;
-  // 母版已完成：任何階段全鏡 done + 母版已重拼，或 T-009 完整成片存在 → 監控不再發「继续」
-  const doneStages = STAGES_WATCH.filter((s) => res.stages[s] && res.stages[s].complete);
-  res.masterCompleteStages = doneStages;
-  res.masterComplete = doneStages.length > 0 || existsSync(join(branch, 'T-009', 'final_master.mp4'));
-  if (res.masterComplete && !res.masterCompleteStages.length) res.masterCompleteStages = ['final'];
+  const finalDone = existsSync(join(branch, 'T-009', 'final_master.mp4'));
+  if (finalDone) {
+    try {
+      const fsha = sha256File(join(branch, 'T-009', 'final_master.mp4'));
+      res.stages.final = { stage: 'final', total: 1, done: 1, pass: 1, complete: true, delivered: false, sha: fsha, signature: `final-${fsha.slice(0, 10)}` };
+    } catch { res.stages.final = null; }
+  }
+  res.masterCompleteStages = STAGES_WATCH.map((s) => res.stages[s]).filter((x) => x && x.complete);
+  if (res.stages.final && res.stages.final.complete) res.masterCompleteStages.push(res.stages.final);
+  res.masterComplete = res.masterCompleteStages.length > 0;
+  res.finalMasterDone = finalDone;
   return res;
 }
 
@@ -221,28 +226,27 @@ function decide(branch, cfg, ev) {
   const out = { at: new Date(now).toISOString(), branch, action: 'none', reason: '' };
   if (!cfg.enabled) { out.reason = 'disabled'; return out; }
   if (!ev.stages || !Object.keys(ev.stages).length) { out.reason = 'shotQueue.json 不存在'; return out; }
-  if (ev.masterComplete) {
-    out.masterComplete = true;
-    out.reason = `母版已完成（${(ev.masterCompleteStages || []).map(stageLabel).join('／')}）→ 不發「${cfg.prompt || '继续'}」`;
+  const sentList = Array.isArray(cfg.sent) ? cfg.sent : [];
+  const completed = ['first', 'second', 'upscale', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
+  const cur = STAGES_WATCH.map((s) => ev.stages[s]).find((x) => x && !x.complete) || null;
+  if (!completed.length) {
+    out.masterComplete = false;
+    out.candidate = cur ? { stage: cur.stage, done: `${cur.done}/${cur.total}`, pass: `${cur.pass}/${cur.total}` } : null;
+    out.reason = `母版未完成（${cur ? `${stageLabel(cur.stage)} ${cur.done}/${cur.total} done` : '尚未有 done 鏡頭'}）→ 不發「${cfg.prompt || '继续'}」`;
     return out;
   }
-  const intervalH = Number(cfg.intervalHours ?? 1) || 1;
-  const sentList = Array.isArray(cfg.sent) ? cfg.sent : [];
-  const lastSentMs = sentList.length ? (Date.parse(sentList[sentList.length - 1].at || '') || 0) : 0;
-  const startedMs = Date.parse(cfg.startedAt || '') || 0;
-  const baseMs = Math.max(startedMs, lastSentMs) || now;
-  const elapsedMs = now - baseMs;
-  out.elapsedMin = Math.round(elapsedMs / 60000);
-  out.intervalHours = intervalH;
-  const cur = ev.candidate;
-  out.candidate = cur ? { stage: cur.stage, done: `${cur.done}/${cur.total}`, pass: `${cur.pass}/${cur.total}` } : null;
-  if (elapsedMs < intervalH * 3600 * 1000) {
-    out.reason = `未滿 ${intervalH} 小時（距${lastSentMs ? '上次發送' : '監控起點'} ${out.elapsedMin} 分鐘）`;
+  // 找第一個「已完成但此母版（signature）尚未發過」的階段
+  const pending = completed.find((x) => !sentList.some((s) => s.signature === x.signature));
+  if (!pending) {
+    out.masterComplete = true;
+    out.reason = `已完成階段（${completed.map((x) => `${stageLabel(x.stage)} ${x.sha.slice(0, 10)}`).join('／')}）均已發過「${cfg.prompt || '继续'}」→ 不重發`;
     return out;
   }
   out.action = 'send';
-  const prog = cur ? `${stageLabel(cur.stage)} ${cur.done}/${cur.total} done` : '尚未有 done 鏡頭';
-  out.reason = `每 ${intervalH} 小時檢查：母版未完成（${prog}）→ 發「${cfg.prompt || '继续'}」`;
+  out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass}/${pending.total}` };
+  out.reason = pending.stage === 'final'
+    ? `完整成片 T-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`
+    : `${stageLabel(pending.stage)}母版已完成（${pending.done}/${pending.total} done、master_${pending.stage}.mp4 sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`;
   return out;
 }
 
@@ -253,11 +257,12 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
   if (pm) cliArgs.push('--permission-mode', pm);
   if (cfg.workdir && existsSync(cfg.workdir)) cliArgs.push('-C', cfg.workdir);
   const entry = {
-    at: nowIso(), stage: ev.candidate?.stage || null, prompt, dryRun: !!dryRun, pid: null,
+    at: nowIso(), stage: ev.candidate?.stage || null, signature: ev.candidate?.signature || null,
+    masterSha: ev.candidate?.sha || null, prompt, dryRun: !!dryRun, pid: null,
   };
   if (dryRun) {
     entry.status = 'dry-run';
-    console.log(`[continueWatch] DRY-RUN 會發送：doubao --resume ${cfg.conversationId} -p "${prompt}"  （${branch} / ${ev.candidate?.stage || '-'}）`);
+    console.log(`[continueWatch] DRY-RUN 會發送：doubao --resume ${cfg.conversationId} -p "${prompt}"  （${branch} / ${ev.candidate?.stage || '-'} / ${ev.candidate?.signature || '-'}）`);
     return entry;
   }
   let fd;
@@ -310,14 +315,14 @@ function cmdRegister() {
   const cmdText = [
     '@echo off',
     'chcp 65001 >nul',
-    `rem TELA 對話超時續跑監控腳本 — 原對話 ${conv}（${cfg.title}）`,
-    `rem 由建立生成任務起每 ${cfg.intervalHours} 小時檢查母版是否完成；未完成時用豆包 CLI 在原對話發「${cfg.prompt}」；母版已完成即不發`,
+    `rem TELA 母版完成監控腳本 — 原對話 ${conv}（${cfg.title}）`,
+    `rem 每 1 小時檢查：母版未完成不發；一采／二采／超分母版及 T-009 完整成片各自完成後，各在原對話發一次「${cfg.prompt}」`,
     `"${node}" "${engine}" run --folder "${branch}" %*`,
     '',
   ].join('\r\n');
   writeFileSync(cmdFile(branch), cmdText, 'utf8');
   registerBranch(branch);
-  console.log(`[continueWatch] ✓ 已登記：${cfg.title}｜對話 ${conv}｜每 ${cfg.intervalHours}h 檢查母版、未完成→發「${cfg.prompt}」｜${branch}`);
+  console.log(`[continueWatch] ✓ 已登記：${cfg.title}｜對話 ${conv}｜每小時檢查母版完成→每階段完成發一次「${cfg.prompt}」｜${branch}`);
   console.log(`  監控腳本：${cmdFile(branch)}`);
   console.log(`  設定檔　：${cfgFile(branch)}`);
 }
@@ -340,14 +345,14 @@ function printBranchStatus(branch, cfg) {
   const elapsedMin = Math.round((now - (Date.parse(cfg.startedAt || '') || now)) / 60000);
   console.log(`\n${cfg.title || ''}（對話 ${cfg.conversationId}）${cfg.enabled ? '' : ' [disabled]'}`);
   console.log(`  分支：${branch}`);
-  console.log(`  startedAt：${cfg.startedAt}（已 ${elapsedMin} 分鐘｜每 ${cfg.intervalHours ?? 1}h 檢查一次；母版未完成→發「${cfg.prompt}」，母版完成即停）`);
+  console.log(`  startedAt：${cfg.startedAt}（已 ${elapsedMin} 分鐘｜每小時檢查；母版未完成→不發；一采／二采／超分母版及完整成片各自完成後發一次「${cfg.prompt}」）`);
   for (const s of STAGES_WATCH) {
     const x = ev.stages[s];
     if (!x) continue;
     const tag = x.complete ? (x.delivered ? '已完成·已交付' : '已完成·未交付') : `未完成（${x.reason || ''}）`;
     console.log(`  [${stageLabel(s)} ${s}] done ${x.done ?? 0}/${x.total ?? 0}｜PASS ${x.pass ?? 0}/${x.total ?? 0}｜${tag}`);
   }
-  console.log(`  母版：${ev.masterComplete ? '已完成（' + (ev.masterCompleteStages || []).map(stageLabel).join('／') + '）' : '未完成'}｜判斷：${d.action === 'send' ? '→ 會發「继续」' : '不發'}｜${d.reason}${d.idleSec !== undefined ? `｜閒置 ${d.idleSec}s` : ''}`);
+  console.log(`  母版完成：${ev.masterComplete ? (ev.masterCompleteStages || []).map((x) => stageLabel(x.stage)).join('／') : '尚未完成'}｜判斷：${d.action === 'send' ? `→ 會發「继续」（${stageLabel(d.candidate?.stage)} ${d.candidate?.signature}）` : '不發'}｜${d.reason}`);
   const sent = cfg.sent || [];
   if (sent.length) {
     const last = sent[sent.length - 1];
@@ -403,15 +408,14 @@ function cmdRun() {
       if (!cfg) continue;
       const ev = evaluateBranch(branch, cfg);
       const d = decide(branch, cfg, ev);
-      if (force && d.action === 'none' && d.reason.startsWith('未滿')) { d.action = 'send'; d.reason = '[--force] ' + d.reason; }
       let entry = null;
       if (d.action === 'send') {
         entry = spawnContinue(branch, cfg, ev, d, { dryRun: dry });
         if (!dry) { cfg.sent = [...(cfg.sent || []), entry]; }
       }
-      cfg.lastCheck = { at: d.at, reason: d.reason, action: d.action === 'send' ? (dry ? 'dry-run' : (entry?.status || 'send')) : 'none', candidate: d.candidate || null, elapsedMin: d.elapsedMin ?? null, masterComplete: !!ev.masterComplete };
+      cfg.lastCheck = { at: d.at, reason: d.reason, action: d.action === 'send' ? (dry ? 'dry-run' : (entry?.status || 'send')) : 'none', candidate: d.candidate || null, masterComplete: !!ev.masterComplete };
       if (!dry) { try { writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8'); } catch {} }
-      const line = `[${d.at}] ${cfg.title || branch}｜${d.action === 'send' ? 'SENT' + (dry ? '(dry)' : '') + ' ' + (d.candidate?.stage || '-') + ' pid=' + (entry?.pid ?? '-') : 'none'}｜${d.reason}`;
+      const line = `[${d.at}] ${cfg.title || branch}｜${d.action === 'send' ? 'SENT' + (dry ? '(dry)' : '') + ' ' + (d.candidate?.stage || '-') + ' ' + (d.candidate?.signature || '-') + ' pid=' + (entry?.pid ?? '-') : 'none'}｜${d.reason}`;
       console.log(line);
       if (!dry) logWatch(line);
     }
