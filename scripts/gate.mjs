@@ -230,15 +230,15 @@ function printStatus() {
       line(`  ${deliveryLine('final')}`);
     }
   }
-  // G／Z 系列首輪一采台詞審閱版（R／G 技能把台詞審閱移到 T 一采後）：
-  // <branch>\G-002\script.json（G 系列）或 <branch>\Z-003\script.json（Z 系列）存在且 approval.status 未 approved
+  // G／R 系列首輪一采台詞審閱版（R／G 技能把台詞審閱移到 T 一采後）：
+  // <branch>\G-002\script.json（G 系列）或 <branch>\Z-003\script.json（R 系列）存在且 approval.status 未 approved
   // → 唔做 T-008 審計，直接合成 master_first 發 MP4＋逐鏡台詞表。
   const gScriptFile = join(branch, 'G-002', 'script.json');
   const zScriptFile = join(branch, 'Z-003', 'script.json');
   const series = existsSync(gScriptFile)
     ? { key: 'G', label: 'G 系列', scriptFile: gScriptFile, scriptStep: 'G-002', dirs: 'G-002／G-003／G-004', check: 'g-check-*', dialogue: 'skills\\剧本生成技能\\G-剧情带货15秒技能\\scripts\\g-dialogue-list.mjs' }
     : (existsSync(zScriptFile)
-      ? { key: 'Z', label: 'Z 系列', scriptFile: zScriptFile, scriptStep: 'Z-003', dirs: 'Z-003／Z-004／Z-005', check: 'z-check-*', dialogue: 'skills\\R-remakeWorkflow\\scripts\\z-dialogue-list.mjs' }
+      ? { key: 'Z', label: 'R 系列', scriptFile: zScriptFile, scriptStep: 'Z-003', dirs: 'Z-003／Z-004／Z-005', check: 'z-check-*', dialogue: 'skills\\R-remakeWorkflow\\scripts\\r-dialogue-list.mjs' }
       : null);
   const seriesScriptFile = series ? series.scriptFile : '';
   const seriesScript = series ? readJson(seriesScriptFile) : null;

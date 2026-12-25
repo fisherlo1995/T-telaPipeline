@@ -57,7 +57,7 @@ node skills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch>" --gate up
 node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage first|second|upscale|final|review --url "<FileBatchUpload URL>" [--note "…"]
 ```
 
-- `deliver`：把「該母版已用 `<RichMediaCard>` 發給用戶、等用戶回覆」寫入 `<branch>\T-007\deliveryState.json`（記 `file`／`bytes`／`frames`／`sha256`／`url`／`deliveredAt`／`awaiting:"user-reply"`）。`first`／`second`／`upscale` 對應 `master_<stage>.mp4`；`review` 對應 G／Z 系列 Step 1Z 台詞審閱版（同 `master_first.mp4`）；`final` 對應 `<branch>\T-009\final_master.mp4`。母版內容一變（sha256 不同）→ 舊交付自動作廢，`status` 顯示「舊交付已失效，要重新發送」。
+- `deliver`：把「該母版已用 `<RichMediaCard>` 發給用戶、等用戶回覆」寫入 `<branch>\T-007\deliveryState.json`（記 `file`／`bytes`／`frames`／`sha256`／`url`／`deliveredAt`／`awaiting:"user-reply"`）。`first`／`second`／`upscale` 對應 `master_<stage>.mp4`；`review` 對應 G／R 系列 Step 1Z 台詞審閱版（同 `master_first.mp4`）；`final` 對應 `<branch>\T-009\final_master.mp4`。母版內容一變（sha256 不同）→ 舊交付自動作廢，`status` 顯示「舊交付已失效，要重新發送」。
 
 - `record` 必須帶 `--note`（非空）；`--gate upscale` 會驗：全部超分鏡 `done` 且 T-008 PASS、`approvals.second` 有效、`master_upscale.mp4` 存在，才寫入。
 - `verify` 失敗（exit code 1）＝確認已失效，需重新合成母版、重新發用戶確認。
@@ -82,19 +82,19 @@ node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage 
 - 超分階段發現問題要回一采：`--stage first --code X --force`（只清該鏡二采／超分，其他鏡保留）→ 重審 → 重拼 `master_first` → Gate 1 → `--stage second --code X --force` → 重審 → 重拼 `master_second` → Gate 2 → `--stage upscale --code X --force` → 重審 → 重拼 `master_upscale` → Gate 3。
 - 母版重新合成內容不同（即使分鏡沒變）→ SHA-256 不同 → 該 Gate 失效。
 
-## 3.1 G／Z 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；v1.5.0／R-remakeWorkflow v3.6.0／G 系列同）
+## 3.1 G／R 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；v1.5.0／R-remakeWorkflow v3.6.0／G 系列同）
 
-G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都已把**台詞審閱**由 `*-003` 移到 T 技能首輪一采之後。由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\Z-003\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**；G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets；G 系列路徑換成 `G-002/script`、`G-002/storyboard`、`G-003/assets`、`G-004/telaAssets`，`z-check-*`／`z-dialogue-list.mjs` 換成 `G-剧情带货15秒技能\scripts\g-check-*`／`g-dialogue-list.mjs`（沒有 G-001 原片）：
+G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都已把**台詞審閱**由 `*-003` 移到 T 技能首輪一采之後。由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\Z-003\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**；G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets；G 系列路徑換成 `G-002/script`、`G-002/storyboard`、`G-003/assets`、`G-004/telaAssets`，`z-check-*`／`r-dialogue-list.mjs` 換成 `G-剧情带货15秒技能\scripts\g-check-*`／`g-dialogue-list.mjs`（沒有 G-001 原片）：
 
 1. `shotQueue.mjs --folder "<branch>" --stage first --auto`（整段一采，持續輪詢到完成）。
 2. **唔做 T-008 審計**：`shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate` → `master_first.mp4`（`--skipAuditGate` **唯一允許**嘅地方就係呢步）。
-3. **同一回覆**發送：`FileBatchUpload` 上傳 `master_first.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `node skills\R-remakeWorkflow\scripts\z-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）。
-4. 用戶回覆修改 → 改 `Z-003/script.*`、`Z-004/storyboard.*`、`Z-005/videoPrompts.json`＋`telaAssets/prompts/<code>.txt`／`h3Prompts.*` → `z-check-script`／`z-check-storyboard`／`z-check-prompts` PASS → sync → `shotQueue.mjs --stage first --code <codes> --force` → `shotConcat.mjs --stage first --segment all --skipAuditGate` → 再發最新 MP4＋台詞表。循環到用戶明確回覆「通過」。
+3. **同一回覆**發送：`FileBatchUpload` 上傳 `master_first.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `node skills\R-remakeWorkflow\scripts\r-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）。
+4. 用戶回覆修改 → 改 `Z-003/script.*`、`Z-004/storyboard.*`、`Z-005/videoPrompts.json`＋`telaAssets/prompts/<code>.txt`／`h3Prompts.*` → `r-check-script`／`r-check-storyboard`／`r-check-prompts` PASS → sync → `shotQueue.mjs --stage first --code <codes> --force` → `shotConcat.mjs --stage first --segment all --skipAuditGate` → 再發最新 MP4＋台詞表。循環到用戶明確回覆「通過」。
    - **G 系列（G 支援改劇本／分鏡）**：看片審台詞後用戶可要求改台詞，也可要求修改劇本／分鏡（加減鏡、改鏡長、改切點、改劇情）。按指示同步改 `G-002/script.json`／`storyboard.json`＋`G-004/videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`（鏡數不限；每鏡重新按 17k+5 算 frames、按 R 式分鏡邊界平均分段每段 <60s 算 code 與 `segments[]`；同一 segment refs 共用）→ `g-check-script`／`g-check-storyboard`／`g-check-prompts` PASS（涉及資產／人聲 sampleLine 加跑 `g-check-assets`）→ `t0-sync` sync → 只重抽受影響鏡（鏡數／時長／分段變就按新 G-004 重建 `shotQueue` 分段計畫）→ `shotConcat --stage first --segment all --skipAuditGate` → 再發最新 MP4＋`g-dialogue-list.mjs` 台詞表。循環到用戶明確回覆「通過」。
-5. 用戶「通過」後：寫 `Z-003/script.json.approval = { "status": "approved", "approvedAt": "<ISO>", "note": "…" }` → `z-check-script.mjs` PASS → sync → **回標準 T 流程**：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 `shotConcat --stage first --segment all`（**唔加 `--skipAuditGate`**）→ **Gate 1**（照 §1／§4 發 MP4＋`gateReport.md`，等用戶當次「通過」→ `--approve first` → `gate.mjs record`）→ 二采 → Gate 2 → 超分 → Gate 3 → T-009。
+5. 用戶「通過」後：寫 `Z-003/script.json.approval = { "status": "approved", "approvedAt": "<ISO>", "note": "…" }` → `r-check-script.mjs` PASS → sync → **回標準 T 流程**：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 `shotConcat --stage first --segment all`（**唔加 `--skipAuditGate`**）→ **Gate 1**（照 §1／§4 發 MP4＋`gateReport.md`，等用戶當次「通過」→ `--approve first` → `gate.mjs record`）→ 二采 → Gate 2 → 超分 → Gate 3 → T-009。
 
 - 台詞審閱版**唔可以**寫 `approvals.first`／`gateApprovals.gates.first`、**唔可以**進二采；佢只係 Gate 1 之前嘅審片步驟。
-- `gate.mjs status` 會自動認得呢個狀態（G 或 Z）並提示「G／Z 系列首輪一采台詞審閱版 — 唔做 T-008 審計」。
+- `gate.mjs status` 會自動認得呢個狀態（G 或 Z）並提示「G／R 系列首輪一采台詞審閱版 — 唔做 T-008 審計」。
 
 ## 4. Gate 發送模板
 
@@ -129,7 +129,7 @@ G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都
 
 | 順序 | 母版 | 何時發 | `deliver --stage` | 發完之後 |
 | --- | --- | --- | --- | --- |
-| 1 | `T-007\master_first.mp4`（一采母版；G／Z 系列首輪台詞審閱版 Step 1Z 都係呢支） | 一采全鏡 PASS → `shotConcat --stage first --segment all` → sync → 寫報告 | `first`（Step 1Z 用 `review`） | 立即結束回覆，等用戶「通過」／修改／（Step 1Z）台詞意見 |
+| 1 | `T-007\master_first.mp4`（一采母版；G／R 系列首輪台詞審閱版 Step 1Z 都係呢支） | 一采全鏡 PASS → `shotConcat --stage first --segment all` → sync → 寫報告 | `first`（Step 1Z 用 `review`） | 立即結束回覆，等用戶「通過」／修改／（Step 1Z）台詞意見 |
 | 2 | `T-007\master_second.mp4`（二采母版） | 二采全鏡 PASS → `shotConcat --stage second --segment all` → sync → 寫報告 | `second` | 立即結束回覆，等用戶「通過」 |
 | 3 | `T-007\master_upscale.mp4`（超分母版） | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → sync → 寫報告 | `upscale` | 立即結束回覆，等用戶「通過」 |
 | 4 | `T-009\final_master.mp4`（完整成片） | T-009 後期完成（配樂／混音／母帶）→ sync → 寫 `bgmCoverReport.md` | `final` | 立即結束回覆，等用戶回覆（修改／通過） |
@@ -218,7 +218,7 @@ G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都
 
 ## 6. 常見錯誤
 
-- 用 `--skipAuditGate` 繞過審計 Gate → **禁止**（**唯一例外**：Z 系列首輪一采台詞審閱版 Step 1Z，未經 T-008 審計只作台詞／畫面審閱，不得據此 `--approve first` 或跳過 Gate 1；Gate 1／2／3 一律要 `shotConcat` 唔加 `--skipAuditGate`）。
+- 用 `--skipAuditGate` 繞過審計 Gate → **禁止**（**唯一例外**：R 系列首輪一采台詞審閱版 Step 1Z，未經 T-008 審計只作台詞／畫面審閱，不得據此 `--approve first` 或跳過 Gate 1；Gate 1／2／3 一律要 `shotConcat` 唔加 `--skipAuditGate`）。
 - 未 `shotConcat … --segment all` 就直接 `--approve` → 會因母版不存在或舊於最新分鏡被拒。
 - 重抽問題鏡後忘記重新 `shotConcat`、重新發 Gate → 舊確認自動作廢，`verify` 會 FAIL。
 - Gate 3 只做 `gate.mjs record` 但沒有重新 `verify` → 必須 verify OK 才進 T-009。
@@ -228,4 +228,4 @@ G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都
 - 發完母版仲喺同一輪繼續輪詢／做二采／超分／T-009 → 違反「交付即停」；用戶未回覆前不得繼續。
 - 舊會話超時後憑記憶繼續、唔跑 `gate.mjs status` → 可能重做已完成階段或漏發母版；一律以磁盤狀態為準。
 
-> 【場景資產圖 16:9＋自動生成＋審計閘門鐵律（2026-12-26 用戶定；T 技能、R 技能、Z 技能全部適用）】1) 所有場景圖（場景資產圖：施工圖、wide 主視角、每張反打圖）一律 16:9 橫式（2048×1152）生成，不得用 9:16 直式裁切圖當場景錨圖；9:16 影片鏡頭生成時，16:9 錨圖只作 <Picture N> 參考（不加 --firstFrame）。2) 場景圖由管線自動生成：T-004／Z-004 依「施工圖（室內＝微縮模型圖／戶外＝鳥瞰俯視圖）→ wide 主視角 → 反打圖」同源 image-to-image 自動產出，不必等用戶手動出圖。3) 場景圖生成後必須進行審計：逐張寫入 sceneAssetAudit.json（T 系列：<branch>/T-006/telaAssets/sceneAssetAudit.json；Z 系列：<branch>/Z-004/sceneAssetAudit.json），逐項核 16:9、純空景無人物、牆面幾何（反打圖必須畫出兩面牆的豎直牆角線；窗等側牆構件只嵌在所屬側牆上、斜向透視，絕不與床頭牆／主牆共面）、家具位置（床頭櫃貼床頭不漂到床尾）、壁燈亮、牆插空、道具齊、180° 對應；全部 PASS 才可寫入 refs 並進 T-005／T-007／Z-005；任何 FAIL → 自動重生該圖再審。4) 審計硬閘：node skills/videoSkills/t4-assetExtraction/scripts/sceneAssetAuditCheck.mjs --folder <branch>（exit 0 才可入 refs／進下一階段）。
+> 【場景資產圖 16:9＋自動生成＋審計閘門鐵律（2026-12-26 用戶定；T 技能、R 技能、R 技能全部適用）】1) 所有場景圖（場景資產圖：施工圖、wide 主視角、每張反打圖）一律 16:9 橫式（2048×1152）生成，不得用 9:16 直式裁切圖當場景錨圖；9:16 影片鏡頭生成時，16:9 錨圖只作 <Picture N> 參考（不加 --firstFrame）。2) 場景圖由管線自動生成：T-004／Z-004 依「施工圖（室內＝微縮模型圖／戶外＝鳥瞰俯視圖）→ wide 主視角 → 反打圖」同源 image-to-image 自動產出，不必等用戶手動出圖。3) 場景圖生成後必須進行審計：逐張寫入 sceneAssetAudit.json（T 系列：<branch>/T-006/telaAssets/sceneAssetAudit.json；R 系列：<branch>/Z-004/sceneAssetAudit.json），逐項核 16:9、純空景無人物、牆面幾何（反打圖必須畫出兩面牆的豎直牆角線；窗等側牆構件只嵌在所屬側牆上、斜向透視，絕不與床頭牆／主牆共面）、家具位置（床頭櫃貼床頭不漂到床尾）、壁燈亮、牆插空、道具齊、180° 對應；全部 PASS 才可寫入 refs 並進 T-005／T-007／Z-005；任何 FAIL → 自動重生該圖再審。4) 審計硬閘：node skills/videoSkills/t4-assetExtraction/scripts/sceneAssetAuditCheck.mjs --folder <branch>（exit 0 才可入 refs／進下一階段）。
