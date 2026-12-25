@@ -131,7 +131,7 @@ function deliveryLine(stage) {
   const dv = deliveryState(stage);
   if (dv.state === 'delivered') {
     const rep = (dv.rec.reports || []).filter((r) => r && r.file && existsSync(r.file));
-    const repTxt = rep.length ? `｜報告 ${rep.length} 份（${rep.map((r) => r.file.split(/[\\/]/).pop()).join('、')}）` : '｜⚠ 未附報告（正式任務必須附報告，重新 deliver --reports）';
+    const repTxt = rep.length ? `｜報告 ${rep.length} 份（${rep.map((r) => r.file.split(/[\\/]/).pop()).join('、')}）` : '｜⚠ 報告檔未找到（回覆正文要有完整交付摘要）';
     return `交付：已發送 ${dv.rec.deliveredAt}｜sha256=${String(dv.rec.sha256).slice(0, 16)}…${repTxt}｜等用戶回覆`;
   }
   if (dv.state === 'stale') return '交付：舊交付已失效（母版內容已變，要重新發送＋gate.mjs deliver，並附最新報告）';
@@ -377,13 +377,11 @@ function cmdDeliver() {
   let master = deliverTarget(stage);
   if (args.file) master = resolve(String(args.file));
   if (!existsSync(master)) fail(`找不到要交付的母版 ${master}：請先 shotConcat / T-009 產出母版`);
-  // 報告：正式交付必須「MP4＋報告」一齊發（--reports 可用 | 分隔多個路徑；省略時用預設報告路徑）
+  // 報告：交付時一併發報告（--reports 可用 | 分隔多個路徑；省略時用預設報告路徑）
+  // 2026-12-25 用戶定：唔係要硬性卡死檔名，而係「每次完成都要好似時限內完成咁完整回覆」——母版＋報告＋摘要；報告檔缺失只警告、唔阻斷交付記錄。
   let reportFiles = args.reports ? String(args.reports).split('|').map((s) => s.trim()).filter(Boolean).map((p) => resolve(p)) : defaultReports(stage);
-  if (stage !== 'review') {
-    if (reportFiles.length === 0) fail('正式交付必須附報告：deliver 要加 --reports "<報告1>|<報告2>"（唔可以只發 MP4）');
-    const missing = reportFiles.filter((f) => !existsSync(f));
-    if (missing.length) fail(`找不到報告（唔可以只發 MP4）：${missing.join('｜')}。Gate 報告唔存在就先寫好 T-008\\gate\\<stage>\\gateReport.md（T-009 就寫 T-009\\bgmCoverReport.md）再 deliver。`);
-  }
+  const missingReports = reportFiles.filter((f) => !existsSync(f));
+  if (missingReports.length) line(`[gate] ⚠ 提示：以下報告檔未找到，今次交付只記錄到母版（記得回覆正文補齊報告摘要）：${missingReports.join('｜')}`);
   reportFiles = reportFiles.filter((f) => existsSync(f));
   const d = loadDeliveries();
   let frames = null;
@@ -395,6 +393,7 @@ function cmdDeliver() {
     stage, label: DELIVER_LABEL[stage], file: master, bytes: fileSize(master), frames,
     sha256: sha, url, note,
     reports: reportFiles.map((f) => ({ file: f, bytes: fileSize(f) })),
+    reportsMissing: missingReports,
     deliveredAt: nowIso(), awaiting: 'user-reply',
   };
   d.updatedAt = nowIso();
@@ -403,6 +402,7 @@ function cmdDeliver() {
   if (reportFiles.length) line(`[gate] ✓ 已記錄報告 ${reportFiles.length} 份：${reportFiles.map((f) => f).join('｜')}`);
   line(`[gate] 寫入：${deliveryFile}`);
   line('[gate] ⚠ 交付即停：本回覆到此結束；等用戶在對話回覆（通過／修改）後先開始下一輪，未收到明確回覆前不得 --approve／record／下一階段。');
+  line('[gate] 若今次係定時任務／延長監控觸發：回覆要同「時限內完成」嘅正常回覆一樣——附母版（RichMediaCard）＋報告＋交付摘要，唔可以只報「已完成」或只貼路徑。');
 }
 
 if (cmd === 'status') { printStatus(); }

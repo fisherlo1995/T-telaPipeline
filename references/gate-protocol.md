@@ -140,12 +140,12 @@ G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都
 2. 最終回覆放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（只放媒體；唔可以 Markdown 連結／`present_files` 重複交付同一支 MP4）。
 3. **報告文件用 `present_files` 發**：Gate 階段必發 `T-008\gate\<stage>\gateReport.md` ＋代表 `T-008\shots\<code>\auditReport.html`（1–3 份）；Step 1Z 發逐鏡台詞表；完整成片發 `T-009\bgmCoverReport.md`＋`coverSheet.jpg`／主封面＋文案／Hashtag。
 4. **對話正文寫「交付摘要」**（手機直接睇到，唔使開檔都知發生咩事）：Gate 名／階段、N/N 鏡 PASS、逐鏡 verdict、發現與已修復問題（S0/S1/S2、重抽次數與原因）、遺留問題／限制如實寫（未跑 ASR／未做 OCR 等）、母版規格（檔名／幀數／秒數／MB／sha256 前 8 位）、下一步。
-5. 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<URL>" --reports "<gateReport.md>|<auditReport.html>…"` → 寫入 `T-007\deliveryState.json`（母版＋**報告檔清單**＋sha256＋時間）。正式階段（first／second／upscale／final）冇 `--reports` 或報告檔唔存在 → `deliver` 直接 fail（省略時自動用預設 `T-008\gate\<stage>\gateReport.md`／`T-009\bgmCoverReport.md`，唔存在同樣 fail）。**冇報告＝唔算交付。**
+5. 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<URL>" --reports "<gateReport.md>|<auditReport.html>…"` → 寫入 `T-007\deliveryState.json`（母版＋**報告檔清單**＋sha256＋時間）。省略 `--reports` 時自動用預設 `T-008\gate\<stage>\gateReport.md`／`T-009\bgmCoverReport.md`；報告檔缺失只會 ⚠ 警告並記入 `reportsMissing`（唔硬性卡死檔名），但回覆正文照樣要寫齊交付摘要——重點係用戶收到完整回覆，唔係形式主義。
 
 ### 4.1.2.1 兩小時內（同一對話）＝主路徑；定時任務＝延長機制
 
 - **預設**：生成喺兩小時內完成 → 每一階段通過，就喺**同一對話嘅回覆**發 MP4＋報告（上面四件事）→ 發完即停 → 用戶喺同一對話回覆「通過」／修改 → 下一輪 `gate.mjs status` 續跑。**同一對話內完成嘅正式任務一樣要發報告，唔係只發 MP4。**
-- **延長**：只有預期／已經超過豆包約 2 小時對話上限（排隊／生成仲未完成）時，才用**本地定時任務**（`runtime_type=2`）繼續盯 TELA 隊列；完成後第一時間發母版**＋報告**（同一套四件事），等用戶回覆。定時任務係 fallback，唔會取代同一對話內嘅正常交付。
+- **延長**：只有預期／已經超過豆包約 2 小時對話上限（排隊／生成仲未完成）時，才用**本地定時任務**（`runtime_type=2`）接手繼續盯 TELA 隊列；**完成後回覆要同「時限內完成」嘅正常回覆一模一樣**——母版（`RichMediaCard`）＋報告（`present_files`）＋正文交付摘要＋`gate.mjs deliver`，講清楚已發邊支母版、發生咩事、等用戶回覆咩。唔可以只報「已完成」、只貼路徑或只發 MP4 冇交代。定時任務係 fallback 延長機制，唔會取代同一對話內嘅正常交付。
 
 ### 4.1.3 發完即停（硬性）
 
