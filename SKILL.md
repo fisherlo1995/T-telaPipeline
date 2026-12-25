@@ -1,8 +1,8 @@
 ---
 name: T-telaPipeline
 display_name: "影片生成・審計・後期（T7→T8→T9 一鍵流水線）"
-version: 1.10.0
-description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）；**Z 系列（branch 有 Z-003/script.json 且 approval.status 未 approved）入口走 Step 1Z「首輪一采台詞審閱版」：一采完成後不做 T-008 審計，直接 shotConcat --stage first --segment all --skipAuditGate 合成 master_first.mp4，同一回覆發 MP4＋逐鏡台詞表（z-dialogue-list.mjs）等用戶看片回覆修改；用戶明確「通過」後寫 script.approval=approved 並回標準 T-008 審計 → Gate 1**；超分 Gate 通過後自動接續 T-009（BGM 先上網調研熱門且符合本片的候選＋原視頻／原音軌參考 → 為 ≥4 個候選準備完整 BGM MP3（長度≥影片長度、內容不重複）並用 present_files 把全部 B 候選 MP3 發給用戶試聽（先不理版權）→ 等用戶明確回覆選定 B# 後跑 bgmLibrary.py --stage selected-status：已確認版權（exit 0）直接 bgmResearch.py --stage approve 進入配樂總綱；有版權／未確認（exit 3 needsFallback）才先只針對 B# 在 10 個免費商用／CC 音樂素材庫搜同曲 exact／相似風格 similar（國內直連、海外經香港代理；bgmLibrary.py --candidate B# verify Gate）下載 L1..Ln，把 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才用 AI 生成同風格 R* 再發用戶選（選 L 先 apply-choice、選 AI 用 apply-ai）→ previews→approve → 才可電影級配樂總綱 bgmCompose（強制驗證調研，注入選定風格與 BPM））。**v1.9.0 新增跨鏡錨點矩陣與出片質檢修復閉環**：Step 1.5 鎖獲批錨點表與允許變化；T-008 步驟 3.8 做鏡頭×八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、同矩陣回歸，最終判定只可 PASS／CONDITIONAL PASS／FAIL（3 級必須清零，2 級遺留需具名批准）；Step 3 重抽前先過 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）；Gate 報告必須含錨點表、矩陣摘要與 finalVerdict。**v1.10.0 新增 T 入口生成前預檢與六雷區合規**：T-007 前必讀 `references/preflightAndCompliance.md`，對 T-005／Z-005 實際提示詞與 T-006／Z-005 TELA assets 跑 A–F＋十道硬門＋機械驗證＋六雷區，寫入 `<branch>/T-007/preflightAndCompliance.json／.md`；只有 `PASS`／`FIXED` 才可進 Step 1（含 Step 1Z），`FAIL` 不得生成；T 入口預檢與 R 的 Z-005 預檢各自執行、不互相取代。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。"
+version: 1.11.0
+description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）。**v1.11.0 交付即停・對話續跑（2026-12-25 用戶定）**：每個階段母版——一采母版 `master_first.mp4`、二采母版 `master_second.mp4`、超分母版 `master_upscale.mp4`、完整成片 `T-009\final_master.mp4`——合成後必須在同一回覆用 `FileBatchUpload`→`<RichMediaCard>` 發給用戶，再跑 `gate.mjs deliver --stage <first|second|upscale|final>` 寫交付記錄，然後**立即結束該回覆（交付即停）**，不得在同一輪繼續下一階段；用戶喺對話回覆「通過」／修改後才開始下一輪，而下一輪第一件事跑 `gate.mjs status` 由磁盤狀態續跑（因為豆包會話約 2 小時上限、TELA 本機隊列不限時，唔可以靠聊天記憶）。；**Z 系列（branch 有 Z-003/script.json 且 approval.status 未 approved）入口走 Step 1Z「首輪一采台詞審閱版」：一采完成後不做 T-008 審計，直接 shotConcat --stage first --segment all --skipAuditGate 合成 master_first.mp4，同一回覆發 MP4＋逐鏡台詞表（z-dialogue-list.mjs）等用戶看片回覆修改；用戶明確「通過」後寫 script.approval=approved 並回標準 T-008 審計 → Gate 1**；超分 Gate 通過後自動接續 T-009（BGM 先上網調研熱門且符合本片的候選＋原視頻／原音軌參考 → 為 ≥4 個候選準備完整 BGM MP3（長度≥影片長度、內容不重複）並用 present_files 把全部 B 候選 MP3 發給用戶試聽（先不理版權）→ 等用戶明確回覆選定 B# 後跑 bgmLibrary.py --stage selected-status：已確認版權（exit 0）直接 bgmResearch.py --stage approve 進入配樂總綱；有版權／未確認（exit 3 needsFallback）才先只針對 B# 在 10 個免費商用／CC 音樂素材庫搜同曲 exact／相似風格 similar（國內直連、海外經香港代理；bgmLibrary.py --candidate B# verify Gate）下載 L1..Ln，把 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才用 AI 生成同風格 R* 再發用戶選（選 L 先 apply-choice、選 AI 用 apply-ai）→ previews→approve → 才可電影級配樂總綱 bgmCompose（強制驗證調研，注入選定風格與 BPM））。**v1.9.0 新增跨鏡錨點矩陣與出片質檢修復閉環**：Step 1.5 鎖獲批錨點表與允許變化；T-008 步驟 3.8 做鏡頭×八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、同矩陣回歸，最終判定只可 PASS／CONDITIONAL PASS／FAIL（3 級必須清零，2 級遺留需具名批准）；Step 3 重抽前先過 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）；Gate 報告必須含錨點表、矩陣摘要與 finalVerdict。**v1.10.0 新增 T 入口生成前預檢與六雷區合規**：T-007 前必讀 `references/preflightAndCompliance.md`，對 T-005／Z-005 實際提示詞與 T-006／Z-005 TELA assets 跑 A–F＋十道硬門＋機械驗證＋六雷區，寫入 `<branch>/T-007/preflightAndCompliance.json／.md`；只有 `PASS`／`FIXED` 才可進 Step 1（含 Step 1Z），`FAIL` 不得生成；T 入口預檢與 R 的 Z-005 預檢各自執行、不互相取代。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。"
 allowed-tools:
   - Read
   - Write
@@ -51,21 +51,29 @@ metadata:
 3. **命令工作目錄**：cwd = `D:\Los-TELA-WebUI-Windows`，腳本用 `skills\videoSkills\...` 前綴（與原 SKILL.md 內省略前綴的相對路徑等價，已驗證可行）。
 4. **三個人工 Gate 是硬 Gate**：一采全過、二采全過、超分全過，三次都要**當次**發 MP4＋報告給用戶，**等用戶在對話中明確回覆「通過」**才可進入下一步。不得用先前概括授權、不得自行通過。詳見 `references/gate-protocol.md`。
    - **唯一前置例外（v1.5.0；G 系列同）＝G／Z 系列首輪一采台詞審閱版（Step 1Z）**：G 技能（`G-剧情带货15秒技能`，G-002／G-004）與 Z 技能（`R-remakeWorkflow`，Z-003／Z-005）都已把台詞審閱移到 T 一采之後，所以由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\Z-003\script.json`）進來的 branch 且 `approval.status !== "approved"` **第一步走 Step 1Z**：整段一采完成後**不做 T-008 審計**，用 `shotConcat --stage first --segment all --skipAuditGate` 合成 `master_first.mp4`，**同一回覆**發 MP4＋逐鏡台詞表（G：`G-剧情带货15秒技能\scripts\g-dialogue-list.mjs`；Z：`z-dialogue-list.mjs`）。呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采；用戶回覆修改就改 G-002／G-003／G-004（或 Z-003／Z-004／Z-005）→ 只重抽受影響鏡 → 重拼再發；**用戶明確回覆「通過」後**寫 `G-002`（或 `Z-003`）`/script.json.approval.status="approved"`（`g-check-script.mjs`／`z-check-script.mjs` PASS＋sync），然後先至返標準流程：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 Gate 1 → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → T-009。`--skipAuditGate` **只准**用於 Step 1Z 台詞審閱版，其他地方一律禁止。
-5. **全程監控**：生成／審計命令以背景方式執行並**持續輪詢到完成**（job 狀態、日誌、`--list`），不可只提交就回報。T-008 自動準備證據後，必須接著做逐鏡審計，不可只停在生成完成。
+5. **全程監控直到該階段完成**：生成／審計命令以背景方式執行並**持續輪詢到完成**（job 狀態、日誌、`--list`），不可只提交就回報。T-008 自動準備證據後，必須接著做逐鏡審計，不可只停在生成完成。**但每次母版交付後必須立即結束該回覆（見鐵則 12），不得在同一輪等下一階段。** 若輪詢途中豆包會話已到 2 小時上限而中斷：TELA 本機隊列唔受影響、照跑；用戶下一次喺對話回覆（例「繼續」）時，第一件事跑 `gate.mjs status` 由磁盤（`shotQueue.json`／`master_*.mp4`／`deliveryState.json`／`gateApprovals.json`）接續，唔靠聊天記憶、唔重做已完成階段。
 6. **每步 Projects 同步**：開始前 `pull`，每輪生成／審計／Gate／T-009 後立即 `sync`（`<productSlug>/<videoSlug>/T-00X`），`ok:true` 且 `pushed:true` 才算成功。
 7. **審計標準**：逐幀、不抽樣、產品道具必放大核對（漏檢＝審計失效）；每階段重做全套；Step 5 預設不做（`multiAngleOptimizations: []`）。
 8. **場景錨點與空間連續性（2026-12-24 新增鐵則）**：同一 scene 所有鏡必須共用同一組場景錨點圖（禁止「有櫃版／去櫃版」混用）；Space Map 世界坐標先寫死，機位用世界方位寫、畫面左右由機位推導；人物站位用世界座標、跨鏡不得瞬移；物理遵守真實世界。T-008 必做跨鏡並排核對（8 項勾核＋`T-008\shots\_scene\<scene>\compare.jpg`＋`auditFindings.json.sceneAnchorCheck`）。詳見 `references/scene-anchor-and-spatial-continuity.md`。
 9. **媒體交付**：MP4 一律用 `<RichMediaCard>{"refs":["<絕對路徑>"]}</RichMediaCard>`（只放媒體）；報告用 `present_files`。**用戶在移動端或在對話內看時**：先用 `FileBatchUpload` 上傳本機 MP4 取得 URL，再放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（移動端看不到本機絕對路徑）。
 10. **跨鏡錨點矩陣與質檢修復閉環（2026-12-25 新增鐵則）**：沒有獲批錨點（anchorSet／characterLock／sceneLock／視覺聖經）不得判 PASS，只可交差異清單；Step 1.5 先填錨點表與允許變化；T-008 必跑步驟 3.8 八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查與同矩陣回歸；3 級必須清零，2 級遺留需具名批准，最終判定只可 `PASS`／`CONDITIONAL PASS`／`FAIL`；重抽前先 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收。詳見 `references/cross-shot-audit-and-qc-repair.md`。
 11. **T 入口生成前預檢與六雷區合規（v1.10.0 新增鐵則）**：T-007（含 Step 1Z）提交生成前，必須讀 `references/preflightAndCompliance.md`，對實際會投餵的提示詞（T-005／Z-005）與 TELA assets（T-006／Z-005）跑一次 **Fast Preflight**（A–F 白話預檢＋包絡／模型可見載荷／冷啟動／2.5 段級執行合同／導演化／拓撲與 CUT／CUT 本體／容量因果／表演反轉／聲音衛生十道硬門）＋機械驗證＋六雷區合規；結果寫入 `<branch>\T-007\preflightAndCompliance.json` 與 `.md`。只有 `result` 為 `PASS` 或 `FIXED` 才可進 Step 1；`FAIL` 或記錄缺失一律不得提交 `shotQueue`。T 入口預檢與 R 技能 Z-005 的預檢各自執行，R 已 PASS 仍要由 T 按實際檔核對，不可互相取代；T 入口預檢亦不取代 T-008 生成後逐幀審計。詳見 `references/preflightAndCompliance.md`。
+12. **交付即停・對話續跑（v1.11.0，2026-12-25 用戶定，硬規則）**：使用 TELA 生成時，**每一支母版通過（該階段全鏡 T-008 審計 PASS）合成之後，都要當次發給用戶，發完即停、等用戶喺對話回覆再繼續**：
+    - **四支必發母版**：① 一采母版 `T-007\master_first.mp4`（Gate 1；G／Z 系列首輪台詞審閱版 Step 1Z 亦發同一支）；② 二采母版 `T-007\master_second.mp4`（Gate 2）；③ 超分母版 `T-007\master_upscale.mp4`（Gate 3）；④ 完整成片 `T-009\final_master.mp4`（T-009 後期完成）。缺任何一支＝交付未完成。
+    - **發送三件事（同一回覆、按次序）**：`FileBatchUpload` 上傳母版取 URL → 最終回覆放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（只放媒體）＋報告用 `present_files` → 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<URL>"` 寫入 `<branch>\T-007\deliveryState.json`（記檔名／大小／幀數／sha256／URL／deliveredAt，狀態＝等用戶回覆）。
+    - **然後立即結束回覆（交付即停）**：唔可以喺同一回覆／同一輪繼續輪詢下一階段、唔可以跟住做二采／超分／T-009、唔可以自己 `--approve`／`record`。回覆文案要寫明「已發送邊支母版、等你回覆『通過』或修改意見」。
+    - **下一輪由用戶回覆驅動**：用戶喺對話回覆「通過」／修改意見／「繼續」後先開新一輪；**每輪第一件事**跑 `node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"`，按磁盤狀態（`shotQueue.json`、`deliveryState.json`、`gateApprovals.json`）同「下一步建議」接續——因為豆包會話約 2 小時上限（可能已超時或開咗新會話），**一律唔靠聊天記憶**。
+    - **過期交付自動作廢**：母版內容一變（重新合成／重抽，SHA-256 不同）→ `deliveryState.json` 舊交付即失效（`gate.mjs status` 顯示「舊交付已失效」），必須重新發送＋重新 `gate.mjs deliver`；舊交付未重發不得當已交付。
+    - **未收到明確「通過」**：不得 `shotQueue --approve first|second`、不得 `gate.mjs record`、不得開始下一階段。用戶要求修改 → 按問題鏡重抽流程，重新合成母版、重新發同一支母版、重新等回覆。
 
 ## 三個人工 Gate 一覽
 
-| Gate | 觸發條件 | 要發給用戶 | 用戶明確回覆「通過」後（依序執行） | 然後進入 |
+| Gate | 觸發條件 | 要發給用戶（發完即停） | 用戶明確回覆「通過」後（下一輪先 `gate.mjs status`，依序執行） | 然後進入 |
 | --- | --- | --- | --- | --- |
-| **Gate 1 一采** | 一采全鏡 PASS → `shotConcat --stage first --segment all` → `master_first.mp4` | MP4＋`T-008\gate\first\gateReport.md`（＋各鏡 `auditReport.html`） | `shotQueue.mjs --approve first --note "<原文>"` → `gate.mjs record --gate first --note "<原文>"` | 二采 |
-| **Gate 2 二采** | 二采全鏡 PASS → `shotConcat --stage second --segment all` → `master_second.mp4` | MP4＋`T-008\gate\second\gateReport.md` | `shotQueue.mjs --approve second --note "<原文>"` → `gate.mjs record --gate second --note "<原文>"` | 超分 |
-| **Gate 3 超分** | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → `master_upscale.mp4` | MP4＋`T-008\gate\upscale\gateReport.md` | `gate.mjs record --gate upscale --note "<原文>"` → `gate.mjs verify --gate upscale` 必須 OK | T-009 後期（自動接續到 BGM 調研＋≥4 個完整 MP3 發送；**等用戶揀 BGM 並 approve 後才合成**） |
+| **Gate 1 一采** | 一采全鏡 PASS → `shotConcat --stage first --segment all` → `master_first.mp4` | MP4＋`T-008\gate\first\gateReport.md`（＋各鏡 `auditReport.html`）→ `gate.mjs deliver --stage first --url "<URL>"` | `shotQueue.mjs --approve first --note "<原文>"` → `gate.mjs record --gate first --note "<原文>"` | 二采 |
+| **Gate 2 二采** | 二采全鏡 PASS → `shotConcat --stage second --segment all` → `master_second.mp4` | MP4＋`T-008\gate\second\gateReport.md` → `gate.mjs deliver --stage second --url "<URL>"` | `shotQueue.mjs --approve second --note "<原文>"` → `gate.mjs record --gate second --note "<原文>"` | 超分 |
+| **Gate 3 超分** | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → `master_upscale.mp4` | MP4＋`T-008\gate\upscale\gateReport.md` → `gate.mjs deliver --stage upscale --url "<URL>"` | `gate.mjs record --gate upscale --note "<原文>"` → `gate.mjs verify --gate upscale` 必須 OK | T-009 後期（見 Step 7；做到 BGM 試聽 Gate 發 MP3 後同樣發完即停） |
+| **T-009 完整成片** | T-009 後期完成 → `T-009\final_master.mp4` | MP4＋`bgmCoverReport.md`／封面 → `gate.mjs deliver --stage final --url "<URL>"`（發完即停） | 用戶回覆修改 → 改後重發；無修改 → 完成（發布用 `S-socialPublish`） | — |
 
 - **Gate 報告必含（v1.9.0）**：錨點表＋允許變化、鏡頭×八維矩陣摘要（0–3 級數量）、L1–L4 修復路由、真人／AI 混合光照檢查（如適用）、回歸 `finalVerdict`。`3 級未清零` 不得送 Gate；`CONDITIONAL PASS` 必須在 Gate 發送文字明列 2 級遺留項與具名批准人；Gate 通過 `note` 引用批准原文與遺留清單。
 - 確認失效（**單鏡 lineage：單鏡重抽只清該鏡自己的下游，不清空全片下游**）：單鏡一采重抽（`--stage first --code X --force`）→ 只清該鏡的 second／upscale（**其他鏡已通過的二采／超分保留、不歸檔**），並撤銷一采／二采確認（母版會變，需重拼母版重新過 Gate）；單鏡二采重抽（`--stage second --code X --force`）→ 只清該鏡的 upscale（其他鏡超分保留），撤銷二采確認；超分單鏡重抽只替換該鏡。只有整段一采重跑（`--stage first --auto --force`）或整段二采重跑（`--stage second --auto --force`）才清空全片下游並撤銷相應確認。母版重合成內容一變（SHA-256 不同）→ 舊確認自動作廢。`gate.mjs status` 會直接顯示「驗證：OK／失效」。
@@ -83,11 +91,14 @@ metadata:
    node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs pull
    ```
    `ok:true` 才開始。
-3. 看現時進度（**續跑／收到新訊息時先跑這一步**）：
+3. 看現時進度（**續跑／收到用戶任何新訊息時，第一件事跑這一步**）：
    ```powershell
    node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
    ```
-   按「下一步建議」決定由哪一步接續，不重做已完成階段。
+   按「下一步建議」決定由哪一步接續，不重做已完成階段。輸出同時顯示每個階段母版的**交付記錄**（`deliveryState.json`：已發送時間／sha256／等用戶回覆；或「舊交付已失效，要重新發送」）。
+   - **對話續跑鐵則（見鐵則 12）**：豆包會話約 2 小時上限，上一個會話可能已超時或係新會話——**唔可以假設自己記得先前對話**，一律以 `gate.mjs status`＋磁盤檔案（`shotQueue.json`／`deliveryState.json`／`gateApprovals.json`／`master_*.mp4`／`T-009\final_master.mp4`）為準。
+   - `status` 顯示「已交付並等用戶回覆」→ 核對用戶今次訊息：係「通過」先做 `--approve`／`record` 再進下一階段；係修改意見就按問題鏡流程；係「繼續」就按下一步建議接續。
+   - `status` 顯示某階段母版存在但「尚未記錄發送」或「舊交付已失效」→ 先逐支發送（`FileBatchUpload`→`<RichMediaCard>`→`gate.mjs deliver`），發完即停。
 4. 查看 T 入口預檢：`<branch>\T-007\preflightAndCompliance.json` 是否存在且 `result` 為 `PASS`／`FIXED`。未做、缺失、`FAIL`，或提示詞／資產已改而 `promptSha256` 不符 → 先做 **Step 0.5**，未通過不得提交生成。
 
 ### Step 0.5 — T 入口生成前預檢與六雷區（必做，Step 1／Step 1Z 前）
@@ -135,6 +146,7 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
    ```
 4. **同一回覆立即發送（發完即停，等用戶回覆）**：
    - **MP4**：先 `FileBatchUpload` 上傳咗 `<branch>\T-007\master_first.mp4` 攞 URL，再放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（用戶用移動端 App 睇，唔可以用本機路徑代替）。
+   - **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage review --url "<URL>"`（寫 `T-007\deliveryState.json`；之後 `gate.mjs status` 會顯示「台詞審閱版已交付、等用戶回覆」）。
    - **逐鏡台詞表**：
      ```powershell
      node skills\R-remakeWorkflow\scripts\z-dialogue-list.mjs "<branch>"
@@ -150,7 +162,7 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
      node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code <codes> --force
      node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
      ```
-     （shotQueue 會讀 `Z-005/telaAssets/prompts/<code>.txt` 嘅最新提示詞；重抽成功後會自動清該鏡下游，唔影響其他鏡。）→ 同步 T-007 → 再次 `FileBatchUpload`＋`<RichMediaCard>` 發最新 `master_first.mp4`＋更新後逐鏡台詞表。循環直到用戶回覆「通過」。
+     （shotQueue 會讀 `Z-005/telaAssets/prompts/<code>.txt` 嘅最新提示詞；重抽成功後會自動清該鏡下游，唔影響其他鏡。）→ 同步 T-007 → 再次 `FileBatchUpload`＋`<RichMediaCard>` 發最新 `master_first.mp4`＋更新後逐鏡台詞表 → `gate.mjs deliver --stage review --url "<URL>"` → **發完即停、立即結束回覆**，等用戶回覆。循環直到用戶回覆「通過」。
 6. **用戶明確回覆「通過」後**：
    - 寫 `Z-003/script.json` 嘅 `approval`：`{ "status": "approved", "approvedAt": "<ISO>", "note": "用戶看一采台詞審閱版（MP4＋逐鏡台詞）後明確回覆：<原文>" }`；重跑 `z-check-script.mjs` PASS；sync Z-003。
    - **返標準 T 流程**：Step 2 **T-008 逐鏡逐幀審計**（全片每鏡都要做，唔因為台詞審閱版已看片而豁免）→ Step 3 問題鏡重抽 → Step 4 `shotConcat --stage first --segment all`（**今次唔加 `--skipAuditGate`**）→ Gate 1 發 MP4＋`T-008\gate\first\gateReport.md`，等用戶當次明確「通過」→ 才 `shotQueue --approve first`＋`gate.mjs record --gate first` → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → Step 7 T-009。
@@ -210,8 +222,12 @@ node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branc
 
 1. 寫 `T-008\gate\first\gateReport.md`（格式見 `references/gate-protocol.md`）。
 2. 同步：`t0-sync sync --path "<productSlug>/<videoSlug>/T-007"`、`…/T-008`。
-3. **發送並等待**（Gate 1）：回覆中放 MP4（`RichMediaCard`）＋報告（`present_files`：`gateReport.md`、主審計 `auditReport.html`），寫明「回覆『通過』才會執行 `--approve first` 並進二采」。
-4. 用戶明確回覆「通過」後：
+3. **發送並等待（Gate 1；交付即停）**：回覆中放 MP4（先用 `FileBatchUpload` 取 URL → `RichMediaCard`）＋報告（`present_files`：`gateReport.md`、主審計 `auditReport.html`），然後跑
+   ```powershell
+   node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage first --url "<FileBatchUpload URL>"
+   ```
+   寫明「已發送一采母版，等你回覆『通過』才會執行 `--approve first` 並進二采」→ **立即結束本回覆**（不得同一輪繼續二采或繼續等）。
+4. **下一輪**（用戶喺對話回覆後；先 `gate.mjs status`）：用戶明確回覆「通過」後：
    ```powershell
    node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
    node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
@@ -232,7 +248,7 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
   ```powershell
   node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage second --segment all
   ```
-  → `master_second.mp4` → 寫 `T-008\gate\second\gateReport.md` → sync T-007／T-008 → 發 MP4＋報告 → 用戶「通過」→
+  → `master_second.mp4` → 寫 `T-008\gate\second\gateReport.md` → sync T-007／T-008 → 發 MP4（`FileBatchUpload`→`RichMediaCard`）＋報告 → `gate.mjs deliver --folder "<branch>" --stage second --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶「通過」後 →
   ```powershell
   node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve second --note "<用戶原文>"
   node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate second --note "<用戶原文>"
@@ -250,12 +266,12 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
 ```powershell
 node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage upscale --segment all
 ```
-→ `master_upscale.mp4` → 寫 `T-008\gate\upscale\gateReport.md` → sync → **發 MP4＋報告** → 用戶明確回覆「通過」後：
+→ `master_upscale.mp4` → 寫 `T-008\gate\upscale\gateReport.md` → sync → **發 MP4（`FileBatchUpload`→`RichMediaCard`）＋報告** → `gate.mjs deliver --folder "<branch>" --stage upscale --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶明確回覆「通過」後：
 ```powershell
 node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate upscale --note "<用戶原文>"
 node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate upscale
 ```
-`verify` 必須 `OK`（否則確認無效，回上一步）。**然後不用再問，直接進入 Step 7（T-009）**。
+`verify` 必須 `OK`（否則確認無效，回上一步）。**然後不用再問，直接進入 Step 7（T-009）**（同一輪可做到下一個需用戶回覆的點：T-009 的 BGM 試聽 Gate 或完整成片交付）。
 
 ### Step 7 — T-009 後期（超分 Gate 通過後自動接續，做到 BGM MP3 試聽 Gate 等用戶選定）
 
@@ -366,11 +382,12 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
      → `copyBrief.json`（含 `research` 摘要）、`hashtags.json`、`caption.txt`、`caption_<lang>.txt`、`caption.md`、`copyResearch.md`；必須 exit 0 且 `qa.allOk=true`、`qa.researchOk=true`（已調研＋剛好 5 個＝3 trending＋2 owned；不合格 exit 2）。此文案包供 `S-socialPublish` 以 `preparePublish.py --copyBrief` 直接接入。
 10. **配音與聲音後期（有旁白／改配音／音效需求時）**：依 `t9-tela-sound-cover\references\voiceAndSoundPost.md` 寫角色聲線卡、對白配音表、固定四維配音提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、`subtitles\*.srt`，合成配音放 `T-009\voice\` 並以 ffmpeg 疊入後重跑 `masterAudio.py`；無需求時在報告寫「沿用 T-008 音軌／Tela 對白」。
 11. **寫 `T-009\bgmCoverReport.md`**：**熱門 BGM 網上調研摘要（實際查詢、候選數、原視頻參考路徑與 observations／howUsed、每段選定候選／平台／BPM／熱度證據／來源 URL／heatVerified／授權、合成路線、styleBrief／promptStyleEn、whyChosen／decisionRationale／否決備註、調研 Gate 結果）＋≥4 個完整 BGM MP3 試聽清單（檔名／時長／大小／sha256／previewNote）、已用 `present_files` 先發 B1..Bn 的紀錄與用戶選定候選 `approvedCandidateIds`／批准時間／回覆原文 `userReply`、selected-status 結果**；**如所選 B 有版權／未確認授權（needsFallback）才寫同風格替換摘要**（`bgmLibrarySearch.json` 所選 B#×10 庫覆蓋、exact／similar／none／blocked；`bgmLibraryManifest.json` 全部 L*.mp3 取代對象／來源庫／授權／attribution／時長／sha256；`verify --candidate B#` 結果；AI 替換 R* 生成方式／提示詞摘要／MP3 檔名；素材庫有 L* 時記錄先發全部 L*、用戶選 Lx 及 `apply-choice`；只有 AI 階段（素材庫 0 結果或用戶回覆 L* 唔合適後）才記錄 R* 已發用戶、用戶選 Rx 及 `apply-ai`），所選 B 已授權則寫「無需替換」；素材庫有 L* 時寫「先發 L* 等用戶選」；AI R* 只在素材庫 0 結果或用戶回覆 L* 唔合適後才寫入報告；配樂總綱摘要（含 `researchGate: PASS`）、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after、封面成品與縮圖檢查（版式對照 `faceoffLayout.md`）、**網上調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）＋發布文案與 5 個 Hashtag（3 蹭熱度＋2 自建；列理由與熱度證據／`heatVerified`）**、配音／音效／字幕（若有）、限制。
-12. **Projects 同步＋交付**：
+12. **Projects 同步＋交付完整成片（交付即停）**：
    ```powershell
    node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
+   node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage final --url "<FileBatchUpload URL>"
    ```
-   回傳 `ok:true` 且 `pushed:true` 才可回報成功。最終回覆用 `RichMediaCard` 發 `final_master.mp4`（移動端先 `FileBatchUpload` 取 URL）＋（可選）主封面圖；`present_files` 發 `bgmCoverReport.md`、`coverSheet.jpg` 或主封面；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。
+   回傳 `ok:true` 且 `pushed:true` 才可回報成功。最終回覆用 `FileBatchUpload` 上傳 `<branch>\T-009\final_master.mp4` 取 URL → `<RichMediaCard>` 發 `final_master.mp4` ＋（可選）主封面圖（`<RichMediaCard>` 或 `present_files`）；`present_files` 發 `bgmCoverReport.md`、`coverSheet.jpg` 或主封面；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。**發完立即結束回覆（交付即停），等用戶回覆（修改意見／通過）；不得同一輪再開其他生成任務。**
 
 ### Step 8 — 完成回報
 
@@ -382,8 +399,10 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
   `<RichMediaCard>{"refs":["E:\\projects\\<productSlug>\\<videoSlug>\\T-007\\master_first.mp4"]}</RichMediaCard>`
   （JSON 內 Windows 反斜線要寫成 `\\`；只放這一個媒體；不可與 present_files 重複交付同一檔。）
 - **報告**：用 `present_files` 工具，放 `gateReport.md` 與（可選）逐鏡 `auditReport.html`。
-- **Gate 話術**：講明 Gate 名稱、哪個階段、N/N 鏡 PASS、母版檔名／幀數／時長／大小、報告摘要（S0/S1 數、已修復問題）、以及「**回覆『通過』才會 `--approve`／`record` 並進入下一階段**」。
-- 發完即結束該回覆等待；**未收到明確「通過」前不得執行 approve／record，不得開始下一階段**。
+- **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<FileBatchUpload URL>"`（寫 `T-007\deliveryState.json`，記 sha256／時間／URL，狀態＝等用戶回覆）。
+- **Gate 話術**：講明 Gate 名稱、哪個階段、N/N 鏡 PASS、母版檔名／幀數／時長／大小、報告摘要（S0/S1 數、已修復問題）、以及「**已發送母版，等你回覆『通過』或修改意見；回覆『通過』才會 `--approve`／`record` 並進入下一階段**」。
+- **交付即停**：發完＋`gate.mjs deliver` 後立即結束該回覆等待；**未收到明確「通過」前不得執行 approve／record，不得開始下一階段，不得喺同一輪繼續輪詢或生成**。
+- **對話續跑**：下一輪（用戶回覆後）第一件事 `gate.mjs status --folder "<branch>"`，由磁盤狀態＋交付記錄接續；唔靠聊天記憶（豆包會話約 2 小時上限）。`status` 顯示「舊交付已失效」＝母版已變，要重新合成、重新發送、重新 `deliver`。
 
 ## 命令速查
 
@@ -404,6 +423,11 @@ node skills\videoSkills\t8-tela-audit\scripts\renderAuditReport.mjs --auditDir "
 node skills\videoSkills\t8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes A5 --reason "殘影/拖影"
 node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
 node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
+node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage first --url "<FileBatchUpload URL>"
+node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage second --url "<FileBatchUpload URL>"
+node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage upscale --url "<FileBatchUpload URL>"
+node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage final --url "<FileBatchUpload URL>"
+node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage review --url "<FileBatchUpload URL>"
 node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate all
 node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：…"
 py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\T-008" --eyebrow "<品類詞>" --title "<上行痛點>" --line2 "<下行後果>" --brand "<品牌原名>" --platform douyin

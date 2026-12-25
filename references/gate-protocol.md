@@ -1,6 +1,6 @@
 # Gate 協議（T-telaPipeline）
 
-三個人工 Gate 都必須：**該階段全部鏡 PASS → 合成母版 → 同步 Projects → 發 MP4＋報告 → 等用戶當次明確回覆「通過」→ 記錄確認 → 才進下一階段**。
+三個人工 Gate 都必須：**該階段全部鏡 PASS → 合成母版 → 同步 Projects → 發 MP4＋報告 → `gate.mjs deliver` 記錄交付 → 立即結束回覆（交付即停）→ 等用戶當次明確回覆「通過」→ 下一輪先 `gate.mjs status` → 記錄確認 → 才進下一階段**。完整成片 `T-009\final_master.mp4` 同樣要發＋`deliver --stage final`＋發完即停（見 §4.1）。
 
 ## 1. 確認的權威記錄
 
@@ -50,11 +50,14 @@
 ## 2. gate.mjs 指令（cwd = `D:\Los-TELA-WebUI-Windows`）
 
 ```powershell
-node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"          # 進度／確認狀態／下一步建議（唯讀）
+node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"          # 進度／確認狀態／交付狀態／下一步建議（唯讀）
 node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first|second|upscale --note "<用戶原文>"
 node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate first|second|upscale|all
 node skills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch>" --gate upscale
+node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage first|second|upscale|final|review --url "<FileBatchUpload URL>" [--note "…"]
 ```
+
+- `deliver`：把「該母版已用 `<RichMediaCard>` 發給用戶、等用戶回覆」寫入 `<branch>\T-007\deliveryState.json`（記 `file`／`bytes`／`frames`／`sha256`／`url`／`deliveredAt`／`awaiting:"user-reply"`）。`first`／`second`／`upscale` 對應 `master_<stage>.mp4`；`review` 對應 G／Z 系列 Step 1Z 台詞審閱版（同 `master_first.mp4`）；`final` 對應 `<branch>\T-009\final_master.mp4`。母版內容一變（sha256 不同）→ 舊交付自動作廢，`status` 顯示「舊交付已失效，要重新發送」。
 
 - `record` 必須帶 `--note`（非空）；`--gate upscale` 會驗：全部超分鏡 `done` 且 T-008 PASS、`approvals.second` 有效、`master_upscale.mp4` 存在，才寫入。
 - `verify` 失敗（exit code 1）＝確認已失效，需重新合成母版、重新發用戶確認。
@@ -118,6 +121,45 @@ G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都
 - 若 `present_files` 不可用，才退而用 `[Gate 報告](computer:///<絕對路徑>)` 連結。
 - 不可尚未收到明確「通過」就執行 `--approve`／`record`；「先做住」「應該可以」不算通過。
 
+## 4.1 交付即停・對話續跑（v1.11.0；2026-12-25 用戶定，硬規則）
+
+> 背景：豆包對話約有 2 小時時長上限，但 TELA 生成排隊／抽卡喺本機唔限時。所以流程改成「每支母版一通過就發、發完即停、等用戶喺對話回覆再開下一輪」；會話超時都唔會丟進度，因為狀態全部落盤。
+
+### 4.1.1 四支必發母版
+
+| 順序 | 母版 | 何時發 | `deliver --stage` | 發完之後 |
+| --- | --- | --- | --- | --- |
+| 1 | `T-007\master_first.mp4`（一采母版；G／Z 系列首輪台詞審閱版 Step 1Z 都係呢支） | 一采全鏡 PASS → `shotConcat --stage first --segment all` → sync → 寫報告 | `first`（Step 1Z 用 `review`） | 立即結束回覆，等用戶「通過」／修改／（Step 1Z）台詞意見 |
+| 2 | `T-007\master_second.mp4`（二采母版） | 二采全鏡 PASS → `shotConcat --stage second --segment all` → sync → 寫報告 | `second` | 立即結束回覆，等用戶「通過」 |
+| 3 | `T-007\master_upscale.mp4`（超分母版） | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → sync → 寫報告 | `upscale` | 立即結束回覆，等用戶「通過」 |
+| 4 | `T-009\final_master.mp4`（完整成片） | T-009 後期完成（配樂／混音／母帶）→ sync → 寫 `bgmCoverReport.md` | `final` | 立即結束回覆，等用戶回覆（修改／通過） |
+
+### 4.1.2 每次發送固定三件事（同一回覆、按次序）
+
+1. `FileBatchUpload` 上傳母版檔案（或整個 URL）→ 取得可喺移動端播放嘅 URL。
+2. 最終回覆放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（只放媒體；報告用 `present_files`；唔可以 Markdown 連結／`present_files` 重複交付同一支 MP4）。
+3. 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<URL>"` → 寫入 `T-007\deliveryState.json`。
+
+### 4.1.3 發完即停（硬性）
+
+- 發送＋`deliver` 之後**立即結束該回覆**：唔可以喺同一回覆／同一輪繼續輪詢下一階段、唔可以跟住做二采／超分／T-009、唔可以自己 `--approve`／`record`、唔可以自行宣稱「通過」。
+- 回覆文字要寫明：已發送邊支母版（檔名／幀數／秒數／MB／sha256 前 16 位）、等用戶回覆「通過」或修改意見、回覆之後嘅下一步（例：Gate 1 → 二采）。
+- 一輪只交付一支階段母版（用戶回覆驅動下一輪）。
+
+### 4.1.4 對話續跑（新一輪第一件事）
+
+- 用戶喺對話回覆（「通過」／修改意見／「繼續」）之後，**第一件事**跑 `node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"`，用磁盤狀態接續：
+  - `shotQueue.json`：逐鏡 done／審計 PASS
+  - `deliveryState.json`：邊支母版已交付（`deliveredAt`／`sha256`）、等緊用戶回覆；sha 唔同＝舊交付失效要重發
+  - `gateApprovals.json`／`approvals.*`：已記錄確認
+  - `T-009\final_master.mp4`：完整成片是否存在／已交付
+- **唔可以靠聊天記憶**（豆包會話可能已超時或係新會話）；唔可以重做已完成階段；`status` 的「下一步建議」已包含「已交付並等用戶回覆」分支，照住行。
+- 生成／審計輪詢途中會話到 2 小時上限而中斷：TELA 本機隊列照跑；用戶下次回覆時由 `gate.mjs status` 接返，唔使重抽。
+
+### 4.1.5 過期交付
+
+- 母版重新合成／問題鏡重抽令母版內容一變（SHA-256 不同）→ `deliveryState.json` 舊交付即失效（`gate.mjs status` 顯示「舊交付已失效」）；必須重新 `FileBatchUpload` → `<RichMediaCard>` → 重新 `gate.mjs deliver`，先算已交付。舊交付未重發不得當已交付、不得進下一階段（`verify` 亦會 FAIL）。
+
 ## 5. `gateReport.md` 模板
 
 路徑：`<branch>\T-008\gate\<first|second|upscale>\gateReport.md`（每個 Gate 一份）
@@ -175,3 +217,6 @@ G 技能（`G-剧情带货15秒技能`）與 Z 技能（`R-remakeWorkflow`）都
 - Gate 3 只做 `gate.mjs record` 但沒有重新 `verify` → 必須 verify OK 才進 T-009。
 - 用先前對話的概括授權（例如「之後直通」）代替當次 Gate → **禁止**，每個 Gate 都要當次明確回覆。
 - Gate 回覆只貼連結冇 `<RichMediaCard>` → 用戶在移動端看不到片。
+- 發完母版冇跑 `gate.mjs deliver --stage …` → 下次 `gate.mjs status` 唔知已交付，會重複發送或誤以為未發；亦唔可以口頭當已記錄。
+- 發完母版仲喺同一輪繼續輪詢／做二采／超分／T-009 → 違反「交付即停」；用戶未回覆前不得繼續。
+- 舊會話超時後憑記憶繼續、唔跑 `gate.mjs status` → 可能重做已完成階段或漏發母版；一律以磁盤狀態為準。

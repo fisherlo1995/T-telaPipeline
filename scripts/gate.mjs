@@ -8,6 +8,8 @@
 //   node skills/T-telaPipeline/scripts/gate.mjs record --folder "<分支目錄>" --gate first|second|upscale --note "<用戶確認原文>"
 //   node skills/T-telaPipeline/scripts/gate.mjs verify --folder "<分支目錄>" --gate first|second|upscale|all
 //   node skills/T-telaPipeline/scripts/gate.mjs revoke --folder "<分支目錄>" --gate upscale
+//   node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "<分支目錄>" --stage first|second|upscale|final|review --url "<FileBatchUpload URL>" [--note "…"]
+//   （deliver＝記錄「該母版已用 RichMediaCard 發給用戶、等用戶回覆」到 T-007/deliveryState.json；交付即停、等用戶回覆先繼續）
 //
 // 規則：
 //   - first／second 的權威記錄是 shotQueue.json 的 approvals.first／approvals.second（由 shotQueue.mjs --approve 寫入）；record 只是把其鏡像到 gateApprovals.json。
@@ -83,6 +85,47 @@ function loadGates() {
   g.branchDir = g.branchDir || branch;
   g.gates = g.gates || {};
   return g;
+}
+
+// ── 交付記錄（交付即停・對話續跑，2026-12-25 用戶定）──────────────────────
+// T-007/deliveryState.json：記錄每個母版已於哪個時間用 RichMediaCard 發給用戶、當時母版的 SHA-256，
+// 令新一輪對話（即使上一個豆包會話已超時）可以由 gate.mjs status 直接知道「已交付出、等用戶回覆」。
+const deliveryFile = join(t7, 'deliveryState.json');
+const DELIVER_STAGES = ['first', 'second', 'upscale', 'final', 'review'];
+const DELIVER_LABEL = { first: '一采母版', second: '二采母版', upscale: '超分母版', final: '完整成片', review: '首輪一采台詞審閱版' };
+
+function loadDeliveries() {
+  const d = readJson(deliveryFile) || {};
+  d.version = d.version || 1;
+  d.branchDir = d.branchDir || branch;
+  d.deliveries = d.deliveries || {};
+  return d;
+}
+
+function deliverTarget(stage) {
+  if (stage === 'final') return join(branch, 'T-009', 'final_master.mp4');
+  return fullMasterFile(t7, stage === 'review' ? 'first' : stage);
+}
+
+function deliveryState(stage) {
+  const d = loadDeliveries();
+  const rec = d.deliveries?.[stage];
+  if (!rec) return { state: 'none' };
+  const file = rec.file && existsSync(rec.file) ? rec.file : deliverTarget(stage);
+  if (!existsSync(file)) return { state: 'missing', rec };
+  let curSha = null;
+  try { curSha = fileSha256(file); } catch {}
+  if (!curSha) return { state: 'missing', rec };
+  if (rec.sha256 !== curSha) return { state: 'stale', rec, curSha };
+  return { state: 'delivered', rec, curSha };
+}
+
+function deliveryLine(stage) {
+  const dv = deliveryState(stage);
+  if (dv.state === 'delivered') return `交付：已發送 ${dv.rec.deliveredAt}｜sha256=${String(dv.rec.sha256).slice(0, 16)}…｜等用戶回覆`;
+  if (dv.state === 'stale') return '交付：舊交付已失效（母版內容已變，要重新發送＋gate.mjs deliver）';
+  if (dv.state === 'missing') return '交付：交付後母版檔案不見了（要重新合成＋發送）';
+  return '交付：尚未記錄發送（FileBatchUpload → RichMediaCard 後要跑 gate.mjs deliver）';
 }
 
 function stageCounts(state, stage) {
@@ -166,6 +209,15 @@ function printStatus() {
       const v = verifyGate(state, gates, 'upscale');
       line(`  Gate 3 確認（gateApprovals.json）：${g ? `已記錄 ${g.approvedAt}｜note="${String(g.note || '').slice(0, 60)}"` : '未記錄'}｜驗證：${v.ok ? 'OK' : `未通過（${v.reason}）`}`);
     }
+    if (existsSync(master)) line(`  ${deliveryLine(stage)}`);
+  }
+  {
+    const dvFinal = deliveryState('final');
+    const finalMaster = deliverTarget('final');
+    if (dvFinal.state !== 'none' || existsSync(finalMaster)) {
+      line(`\n[完整成片 T-009\\final_master.mp4] ${existsSync(finalMaster) ? `存在（${(fileSize(finalMaster) / 1048576).toFixed(1)} MB）` : '不存在'}`);
+      line(`  ${deliveryLine('final')}`);
+    }
   }
   // G／Z 系列首輪一采台詞審閱版（R／G 技能把台詞審閱移到 T 一采後）：
   // <branch>\G-002\script.json（G 系列）或 <branch>\Z-003\script.json（Z 系列）存在且 approval.status 未 approved
@@ -182,13 +234,18 @@ function printStatus() {
   if (seriesScript && String(seriesScript.approval?.status || 'pending') !== 'approved') {
     const c = stageCounts(state, 'first');
     line(`\n下一步建議（${series.label}首輪一采台詞審閱版 — 唔做 T-008 審計）：`);
+    const dvReview = deliveryState('review');
+    if (dvReview.state === 'delivered' && c.done === c.total && c.pass > 0) {
+      line(`  → 台詞審閱版已於 ${dvReview.rec.deliveredAt} 交付（master_first.mp4｜sha256=${String(dvReview.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆：修改 → 改劇本／分鏡／提示詞三層＋check PASS＋sync → 只重抽受影響鏡 → shotConcat --skipAuditGate → 再 FileBatchUpload／<RichMediaCard>／gate.mjs deliver --stage review；「通過」→ 寫 ${series.scriptStep}/script.json approval.status="approved" → T-008 逐鏡審計 → Gate 1`);
+      return;
+    }
     if (c.done === 0) {
-      line(`  → 一采：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ 等用戶回覆修改`);
+      line(`  → 一采：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改／通過`);
     } else if (c.done < c.total) {
       const missing = (state.items || []).filter((it) => { const info = it.stages?.first || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
-      line(`  → 一采只補做未完成鏡 ${missing.join(',')}：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 全片 done 後 shotConcat.mjs --stage first --segment all --skipAuditGate → 發 master_first.mp4＋逐鏡台詞表`);
+      line(`  → 一采只補做未完成鏡 ${missing.join(',')}：node skills\\videoSkills\\t7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 全片 done 後 shotConcat.mjs --stage first --segment all --skipAuditGate → 發 master_first.mp4＋逐鏡台詞表 → gate.mjs deliver --stage review --url "<URL>"`);
     } else {
-      line(`  → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ 等用戶回覆修改（可改台詞，亦可改劇本／分鏡：加減鏡、改鏡長、改切點 → 同步改 ${series.dirs} 及 script/storyboard，重算 17k+5、code、R 式分段 → ${series.check} PASS → sync → 只重抽受影響鏡；鏡數／時長／分段變就重建 shotQueue → shotConcat --skipAuditGate 重拼再發）；用戶明確「通過」後寫 ${series.scriptStep}/script.json approval.status="approved"（${series.check.replace('*', 'script')} PASS＋sync），之後才返 T-008 逐鏡審計 → Gate 1`);
+      line(`  → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改（可改台詞，亦可改劇本／分鏡：加減鏡、改鏡長、改切點 → 同步改 ${series.dirs} 及 script/storyboard，重算 17k+5、code、R 式分段 → ${series.check} PASS → sync → 只重抽受影響鏡；鏡數／時長／分段變就重建 shotQueue → shotConcat --skipAuditGate 重拼再發）；用戶明確「通過」後寫 ${series.scriptStep}/script.json approval.status="approved"（${series.check.replace('*', 'script')} PASS＋sync），之後才返 T-008 逐鏡審計 → Gate 1`);
     }
     return;
   }
@@ -206,15 +263,32 @@ function printStatus() {
     }
     const v = verifyGate(state, gates, stage);
     if (!v.ok) {
-      if (stage === 'first' || stage === 'second') {
-        line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage ${stage} --segment all → 發 master_${stage}.mp4＋報告給用戶 → 用戶明確回覆「通過」後執行 shotQueue.mjs --folder "${branch}" --approve ${stage} --note "<用戶原文>"，再 node .../gate.mjs record --folder "${branch}" --gate ${stage} --note "<用戶原文>"`);
+      const dv = deliveryState(stage);
+      const deliverCmd = `node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage ${stage} --url "<FileBatchUpload URL>"`;
+      if (dv.state === 'delivered') {
+        line(`  → 已交付並等用戶回覆：master_${stage}.mp4 已於 ${dv.rec.deliveredAt} 發送（sha256=${String(dv.rec.sha256).slice(0, 16)}…）→ 交付即停；收到用戶明確回覆「通過」後才執行 ${stage === 'upscale' ? `gate.mjs record --gate upscale --note "<用戶原文>"` : `shotQueue.mjs --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"`}，並立即進入下一輪（下一階段）`);
       } else {
-        line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage upscale --segment all → 發 master_upscale.mp4＋報告給用戶 → 用戶明確回覆「通過」後執行 node skills/T-telaPipeline/scripts/gate.mjs record --folder "${branch}" --gate upscale --note "<用戶原文>"`);
+        const redo = dv.state === 'stale' ? '（舊交付已失效，要重新發送）' : '';
+        if (stage === 'first' || stage === 'second') {
+          line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage ${stage} --segment all → FileBatchUpload → <RichMediaCard> 發 master_${stage}.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 shotQueue.mjs --folder "${branch}" --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"${redo}`);
+        } else {
+          line(`  → 合成 node skills/videoSkills/t7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage upscale --segment all → FileBatchUpload → <RichMediaCard> 發 master_upscale.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 gate.mjs record --gate upscale --note "<用戶原文>"${redo}`);
+        }
       }
       return;
     }
   }
-  line(`  → 三個 Gate 全部通過：進入 T-009（py -3 skills/videoSkills/t9-tela-sound-cover/scripts/prepareBgmCover.py --video "${join(t7, 'master_upscale.mp4')}" --folder "${branch}" --projectDir "${branch}" ...）`);
+  const finalMaster = deliverTarget('final');
+  if (!existsSync(finalMaster)) {
+    line(`  → 三個 Gate 全部通過：進入 T-009（py -3 skills/videoSkills/t9-tela-sound-cover/scripts/prepareBgmCover.py --video "${join(t7, 'master_upscale.mp4')}" --folder "${branch}" --projectDir "${branch}" ...）`);
+  } else {
+    const dvFinal = deliveryState('final');
+    if (dvFinal.state === 'delivered') {
+      line(`  → 完整成片 T-009\\final_master.mp4 已於 ${dvFinal.rec.deliveredAt} 交付（sha256=${String(dvFinal.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆；收到修改意見先改，否則流程完成（發布用 S-socialPublish）`);
+    } else {
+      line(`  → 完整成片 T-009\\final_master.mp4 已存在${dvFinal.state === 'stale' ? '（舊交付已失效，要重新發送）' : ''}：FileBatchUpload → <RichMediaCard> 發 final_master.mp4＋報告 → node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage final --url "<FileBatchUpload URL>" → 立即結束回覆（交付即停），等用戶回覆`);
+    }
+  }
 }
 
 function fileSize(file) {
@@ -286,8 +360,32 @@ function cmdRevoke() {
   else line(`[gate] gateApprovals.json 沒有 ${gate} 記錄（無需撤銷）`);
 }
 
+function cmdDeliver() {
+  const stage = String(args.stage || '').trim();
+  if (!DELIVER_STAGES.includes(stage)) fail('deliver --stage 必須是 first／second／upscale／final／review');
+  let master = deliverTarget(stage);
+  if (args.file) master = resolve(String(args.file));
+  if (!existsSync(master)) fail(`找不到要交付的母版 ${master}：請先 shotConcat / T-009 產出母版`);
+  const d = loadDeliveries();
+  let frames = null;
+  try { const n = probeFrameCount(master); if (Number.isFinite(n)) frames = n; } catch {}
+  const sha = fileSha256(master);
+  const url = args.url ? String(args.url) : '';
+  const note = args.note ? String(args.note) : '';
+  d.deliveries[stage] = {
+    stage, label: DELIVER_LABEL[stage], file: master, bytes: fileSize(master), frames,
+    sha256: sha, url, note, deliveredAt: nowIso(), awaiting: 'user-reply',
+  };
+  d.updatedAt = nowIso();
+  writeFileSync(deliveryFile, `${JSON.stringify(d, null, 2)}\n`, 'utf8');
+  line(`[gate] ✓ 已記錄交付 ${DELIVER_LABEL[stage]}（${stage}）：${master}｜${frames ?? '?'} 幀｜${(fileSize(master) / 1048576).toFixed(1)} MB｜sha256=${sha.slice(0, 16)}…${url ? `｜url=${url}` : ''}`);
+  line(`[gate] 寫入：${deliveryFile}`);
+  line('[gate] ⚠ 交付即停：本回覆到此結束；等用戶在對話回覆（通過／修改）後先開始下一輪，未收到明確回覆前不得 --approve／record／下一階段。');
+}
+
 if (cmd === 'status') { printStatus(); }
 else if (cmd === 'record') { cmdRecord(); }
 else if (cmd === 'verify') { cmdVerify(); }
 else if (cmd === 'revoke') { cmdRevoke(); }
-else { fail('用法：gate.mjs status|record|verify|revoke --folder "<分支目錄>" [--gate first|second|upscale] [--note "…"]'); }
+else if (cmd === 'deliver') { cmdDeliver(); }
+else { fail('用法：gate.mjs status|record|verify|revoke|deliver --folder "<分支目錄>" [--gate first|second|upscale] [--stage first|second|upscale|final|review] [--url "<URL>"] [--note "…"]'); }
