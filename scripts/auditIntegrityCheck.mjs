@@ -472,7 +472,11 @@ for (const it of selected) {
       const isOffSp = /(畫外|画外|旁白|off-screen)/i.test(spStr);
       if (isOffSp && /(→|->)/.test(spStr)) fails.push(`speaker 混用畫外音與在鏡角色（${spStr}）→ 必須拆成獨立鏡：主角在鏡台詞要有本人正面在鏡鏡頭`);
       if (isOffSp && /C0[12]/i.test(spStr) && mshot.voiceOverApproved !== true) fails.push(`主角畫外音台詞（${spStr}）未經 manifest voiceOverApproved:true 批准（主角金句須有本人銀幕在鏡鏡頭）`);
-      if (/C01/i.test(spStr) && !isOffSp) {
+      // R 系列商業短片（無 T-006 manifest／無銀幕場景）的 C01 是外景在鏡主持人，並無 SC02 銀幕參考；
+      // 僅在 manifest 明確列出 refs 且本鏡屬銀幕配置（screenContentAuditRequired 或 SC02 場）時套用銀幕三圖硬閘。
+      const refsKnown = Array.isArray(mshot.refs) && mshot.refs.length > 0;
+      const screenShot = mshot.screenContentAuditRequired === true || mrefs.some((r) => /^SC02(\.PNG|_WIDE)/i.test(r)) || /SC02/i.test(`${mshot.sceneId || ''} ${mshot.scene || ''} ${mshot.set || ''}`);
+      if (refsKnown && screenShot && /C01/i.test(spStr) && !isOffSp) {
         if (!mrefs.some((r) => /^C01\.PNG$/i.test(r)) || !mrefs.some((r) => /^C01_FACE/i.test(r)) || !mrefs.some((r) => /^SC02(\.PNG|_WIDE)/i.test(r))) {
           fails.push('C01 在鏡台詞鏡 refs 必須同時含 C01.PNG／C01_FACE.PNG／SC02 銀幕參考');
         }
