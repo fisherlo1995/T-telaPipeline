@@ -177,3 +177,64 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 - **二采／超分**：沿用 T 原流程（源＝上一階段母版），**不重複附白模**；只有一采（含一采單鏡重抽）帶 `<Video 1>`。
 - **缺白模**：`shotQueue --stage first` 會列出缺 clip 的鏡號並警告（舊項目／純文字路人鏡可照跑）；新項目依本規範必須全部補齊才可一采。
 - T-008 審計（`references/audit-guide.md`）：如成片機位／走位明顯偏離白模（`<Video 1>`），按「構圖／走位偏離」記問題並引導 `shotQueue --stage first --code <鏡> --force` 重抽（先確認 prompt 的白模參考句與 clip 正確）。
+
+---
+
+## 7. `--clay`：場景資產同源母版（2026-12-27 r15 用戶定；只 A／B 兩角位）
+
+> 背景：場景資產由五步改為「Blender `sets` 同源導出＋只 A／B 兩張寫實錨圖入 refs」。施工圖、標注圖、clay 幾何真值不再各自 AI 生成，全部由同一個 `previz.json` 的 `sets`（按 Space Map 建的真實尺寸 3D 盒模型）同源導出——幾何唯一來源，零漂移；再用 clay A／B 當第一參考圖渲寫實錨圖（image_edit），審計 PASS 才入 refs。場景資產規範全文見 `references/scene-anchor-and-spatial-continuity.md` §0。
+
+### 7.1 命令
+```powershell
+# R 系列（R-004 資產階段）
+node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.mjs" --spec "<branch>\R-004\whitebox\previz.json" --clay --out "<branch>\R-004\sceneAssets"
+# G 系列（G-003 資產階段）
+node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.mjs" --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-003\sceneAssets"
+```
+- 選項：`--scene SC01,SC03`（只出指定 scene）；`--width 2048 --height 1152`（默認）；`--samples 16`（AA，默認 16；草稿可 8）；`--dry-run`（只列將會輸出的 scene／檔案）；`--json`（機讀結果）。
+- `--clay` 只渲 4 張靜止 PNG／scene，不渲影片、不拼 master；每 scene 約 3 秒（RTX 3070 Ti 實測 4×2048×1152 房間場景共 3 秒內）。`--clay` 不影響 `--validate-only`／`--stills`／正常 clips 渲染。
+
+### 7.2 `clay` spec 塊（`previz.json` 可選鍵，全部有默認）
+```jsonc
+"clay": {
+  "width": 2048, "height": 1152,          // 默認 16:9 2048×1152
+  "eyeHeight": 1.5,                        // 相機高度（米，人眼）
+  "hfov": 84,                              // 水平視場（度）；默認 84 → 36mm 感光 ↔ lens≈20mm（tan(42°)*36/2≈16.2mm 取 18–20mm）
+  "inset": 0.35,                           // CAM_A／CAM_B 距場景 bbox 角落的內縮量（米）
+  "samples": 16,
+  "scenes": {
+    "SC01": {
+      "camA": [-1.65, 2.15], "lookA": [0, 0],   // 可選：覆蓋 CAM_A 座標／望向點（缺省＝bbox 左上角→中心）
+      "camB": [1.65, -2.15], "lookB": [0, 0],   // 可選：覆蓋 CAM_B
+      "lens": 20,                                // 可選：焦距 mm（缺省由 hfov 換算）
+      "marks": [                                 // 可選：站位標記；缺省＝自動取 shots[set==SCxx].cast 首幀 p／face
+        { "label": "C01", "p": [-0.6, 0.4], "face": 20, "c": [0.85, 0.55, 0.30] }
+      ],
+      "wallLabels": { "N": "床頭牆", "E": "窗牆" }, // 可選：俯視圖四邊標名
+      "world": [0.55, 0.57, 0.60]                // 可選：背景色
+    }
+  }
+}
+```
+- **CAM_A／CAM_B 定義（默認）**：`sets.SCxx` 全部 items 的世界座標 bbox（minX..maxX、minY..maxY；+Y＝北／上、+X＝東／右）；**CAM_A＝俯視圖左上角（西北角）＝[minX+inset, maxY−inset]，望向 bbox 中心；CAM_B＝俯視圖右下角（東南角）＝[maxX−inset, minY+inset]，望向 bbox 中心**；相機 z＝eyeHeight、目標 z＝eyeHeight（水平平視），焦距由 hfov 換算（默認 ≈20mm）。
+- 若人物站位命名要對調（例：男主身後＝A、女外星人身後＝B）→ 用 `clay.scenes.SCxx.camA／camB` 互換座標即可，圖檔名 `CAM_A`／`CAM_B` 不變。
+- `sets` 建議建法：地板 `plane`（大於房間）、牆 `box`（可控矮牆做剖切效果，但須保留清晰牆角線）、門窗位置用牆開洞或薄片表示、傢具 `box`（床／床頭櫃／桌／櫃）、壁燈 `sph`、牆插 `box`、桌面道具 `box`；**+Y＝北（床頭牆）、+X＝東（窗牆）**，不鏡像。
+
+### 7.3 產物（`<out>/`，默認 `<previz.json 目錄>\scene`；R/G 項目用 `R-004/sceneAssets`、`G-003/sceneAssets`）
+```
+<out>/
+├── SC01_PLAN_TOPDOWN.png     ← 正交俯視施工圖（90° 垂直向下、剖切矮牆、關陰影、+Y 上＝北、16:9 2048×1152、純空景無人）；只作布局母版，不入 refs
+├── SC01_PLAN_annot.png       ← 俯視圖疊 CAM_A（藍點，左上/西北）／CAM_B（橙點，右下/東南）＋標籤＋HFOV 楔線＋站位 marks（圓點＋面向箭頭）＋wallLabels；只作核對母版，不入 refs
+├── SC01_clay_CAM_A.png       ← CAM_A clay 幾何真值（左上/西北角望向東南；人眼 1.5m、水平、HFOV≈84°、16:9 2048×1152）；不入 refs
+├── SC01_clay_CAM_B.png       ← CAM_B clay 幾何真值（右下/東南角望向西北）；不入 refs
+└── clay_manifest.json        ← { schema:"whitebox-clay-manifest.v1", specSha256, generatedAt, blender, scenes:[{scene, camA, camB, lookA, lookB, inset, eyeHeight, hfov, lens, bbox, files:{topdown, annot, clayA, clayB}}] }
+```
+- 輸出 END 標記：stdout 每場景一行 `WB_CLAY_JSON {...}`，全部完成 `WB_CLAY_DONE`；Node 端會驗 4 張 PNG 存在、16:9、尺寸＝期望（不符即 exit 1）。
+
+### 7.4 場景資產新流程（`--clay` 在其中的位置）
+1. **Space Map 寫死**（R-004 場景卡／G-002 storyboard／T-003 分鏡 `sceneLock.spaceMap`）→ 在 `previz.json` 的 `sets` 建真實尺寸 3D 盒模型（一個 `SCxx` 一組 `sets`，相關鏡 `shots[].set` 指向同一個 `SCxx`，`marks` 可寫站位）。
+2. `whiteboxPreviz.mjs --clay --out …\sceneAssets` → 拿 `SCxx_PLAN_TOPDOWN.png`／`SCxx_PLAN_annot.png`／`SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png`。
+3. **image_edit 渲寫實空景錨圖**：以 clay A／B 為第一參考圖（俯視圖＋風格圖輔參），按場景提示詞渲 `refs/SCxx_CAM_A.png`／`SCxx_CAM_B.png`——16:9、2048×1152、純空景無人物、清晰豎直牆角線、窗只嵌轉角後側牆帶強斜透視、家具方位同俯視圖不鏡像、反打機位不畫鏡頭後方家具；`containsProduct:true` 用 `PR01` 產品圖輔參。
+4. **審計**：寫 `sceneAssetAudit.json`（R：`R-004/sceneAssetAudit.json`；G：`G-004/telaAssets/sceneAssetAudit.json`；T：`T-006/telaAssets/sceneAssetAudit.json`），逐張核 16:9、純空景無人物、與俯視圖家具一致、A／B 互為 180° 對角、無鏡像；跑 `node scripts\sceneAssetAuditCheck.mjs --folder "<branch>"` exit 0；全部 PASS → 只 `SCxx_CAM_A`／`SCxx_CAM_B` 兩張入 `refs/`。
+5. **`anchorSet.json`**：每 scene 記 `plan`／`annot`／`clayA`／`clayB`／`anchorA`／`anchorB`／`diagonalCheck`／`shots{code: 錨圖}`；施工圖／標注圖／clay 永不入 refs；一鏡只用自己機位那張；兩角位覆蓋不了 → 拆多個 `SCxx`（每個仍只兩張）。
+6. 場景錨圖齊備後才渲 `whitebox/clips`（分鏡白模影片）→ T-007 `<Video 1>`。
