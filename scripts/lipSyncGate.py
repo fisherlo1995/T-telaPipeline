@@ -173,7 +173,7 @@ def refine_segments_by_energy(video, segs):
     """Trim coarse ASR/VAD segment boundaries to the actual speech energy inside each segment.
     ASR segments often start ~0.3s before voicing and end after a cut; using raw VAD bounds would
     measure mouth/eye motion during silent head movement and miss the speaker after a cut.
-    Keeps each segment's text; only tightens start/end to -18 dB below the segment's speech peak."""
+    Keeps each segment's text; only tightens start/end to -12 dB below the segment's speech peak."""
     import subprocess
     import numpy as np
     SR = 16000
