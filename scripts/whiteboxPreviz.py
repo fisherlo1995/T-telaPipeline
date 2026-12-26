@@ -89,6 +89,7 @@ def clear_scene():
         bpy.data.meshes.remove(mesh, do_unlink=True)
     for mat in list(bpy.data.materials):
         bpy.data.materials.remove(mat, do_unlink=True)
+    _MAT_CACHE.clear()  # 同進程多場景（--clay 逐 scene）時，材質快取不能指向已移除的材質
 
 
 # ---------------------------------------------------------------- primitives
