@@ -169,6 +169,67 @@ def assign_line_segments(all_segs, spec):
             assigned[best_i].append(seg)
     return assigned, scores
 
+def refine_segments_by_energy(video, segs):
+    """Trim coarse ASR/VAD segment boundaries to the actual speech energy inside each segment.
+    ASR segments often start ~0.3s before voicing and end after a cut; using raw VAD bounds would
+    measure mouth/eye motion during silent head movement and miss the speaker after a cut.
+    Keeps each segment's text; only tightens start/end to -18 dB below the segment's speech peak."""
+    import subprocess
+    import numpy as np
+    SR = 16000
+    try:
+        raw = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", video, "-vn", "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    except Exception:
+        return segs
+    if len(pcm) < SR // 10:
+        return segs
+    hop = SR // 100  # 10 ms
+    nwin = len(pcm) // hop
+    env = np.sqrt(np.mean(pcm[: nwin * hop].reshape(nwin, hop) ** 2, axis=1) + 1e-12)
+    env_db = 20.0 * np.log10(env + 1e-9)
+    out = []
+    for s in segs:
+        a = max(0, int(round(s["start"] * 100)))
+        b = min(nwin, int(round(s["end"] * 100)))
+        if b - a < 3:
+            out.append(s)
+            continue
+        part = env_db[a:b]
+        peak = float(np.percentile(part, 95))
+        thr = peak - 18.0
+        active = np.where(part >= thr)[0]
+        if len(active) == 0:
+            out.append(s)
+            continue
+        # require >=2 consecutive active windows to ignore single clicks
+        mask = part >= thr
+        runs = []
+        st = None
+        for i, v in enumerate(mask):
+            if v and st is None:
+                st = i
+            if (not v or i == len(mask) - 1) and st is not None:
+                en = i if not v else i + 1
+                if en - st >= 2:
+                    runs.append((st, en))
+                st = None
+        if not runs:
+            out.append(s)
+            continue
+        first = a + runs[0][0]
+        last = a + runs[-1][1]
+        ns = dict(s)
+        ns["start"] = round(first * 0.01, 3)
+        ns["end"] = round(last * 0.01, 3)
+        ns["vadStart"] = s["start"]
+        ns["vadEnd"] = s["end"]
+        out.append(ns)
+    return out
+
+
 def analyze_video(video, transcript, line_spec=None):
     import cv2
     import numpy as np
