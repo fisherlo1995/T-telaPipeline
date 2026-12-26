@@ -225,7 +225,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 
 ### Step 2 — 逐鏡審計（T-008，每個未 PASS 的鏡）
 
-依 `references\audit-guide.md` 步驟 1–6 對 `T-008\shots\<code>` 每鏡完整做：
+依 `references\audit-guide.md` 步驟 1–6 與 `references\knownIssuesPrevention.md` §1（r44 已知退回問題逐項核）對 `T-008\shots\<code>` 每鏡完整做：
 
 1. 讀 `auditContext.md`、`complianceHits.json`、`machineFlags.json`、`faceScanAnalysis.json`、`dialogueReviewAnalysis.json`、`references\referenceSheet.jpg`。
 2. 用 Read **逐張看 `sheets\shotXX\sheet_XXX.jpg`**（每格都要看），需要時打開 `frames\shotXX\f_XXXXXX.jpg`。
