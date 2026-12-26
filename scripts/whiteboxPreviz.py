@@ -221,10 +221,10 @@ def build_figure(entry, defaults, frames):
     head = add_sphere("FIG_%s_HEAD" % cid, 0.082 * h, (0, 0, 0.935 * h), color)
     nose = add_sphere("FIG_%s_NOSE" % cid, 0.030 * h, (0, 0.082 * h, 0.94 * h), tuple(min(1.0, c * 0.55) for c in to_color(color)))
     # 双肩/双臂（细圆柱，方便读朝向与姿态）
-    arm_off = 0.135 * h
+    arm_off = 0.158 * h
     arm_len = 0.44 * h
-    arm_l = add_cyl("FIG_%s_ARML" % cid, 0.042 * h, arm_len, (-arm_off, 0, 0.70 * h), 0.0, color, verts=12)
-    arm_r = add_cyl("FIG_%s_ARMR" % cid, 0.042 * h, arm_len, (arm_off, 0, 0.70 * h), 0.0, color, verts=12)
+    arm_l = add_cyl("FIG_%s_ARML" % cid, 0.040 * h, arm_len, (-arm_off, 0, 0.62 * h), 0.0, color, verts=12)
+    arm_r = add_cyl("FIG_%s_ARMR" % cid, 0.040 * h, arm_len, (arm_off, 0, 0.62 * h), 0.0, color, verts=12)
     parts = [body, head, nose, arm_l, arm_r]
     for part in parts:
         part.parent = root
