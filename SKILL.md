@@ -225,7 +225,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 
 ### Step 2 — 逐鏡審計（T-008，每個未 PASS 的鏡）
 
-依 `references\audit-guide.md` 步驟 1–6 與 `references\knownIssuesPrevention.md` §1（r44 已知退回問題逐項核）對 `T-008\shots\<code>` 每鏡完整做：
+依 `references\audit-guide.md` 步驟 1–6 與 `references\knownIssuesPrevention.md` §1（r44＋r45 已知退回問題逐項核，含 §1.H）對 `T-008\shots\<code>` 每鏡完整做：
 
 1. 讀 `auditContext.md`、`complianceHits.json`、`machineFlags.json`、`faceScanAnalysis.json`、`dialogueReviewAnalysis.json`、`references\referenceSheet.jpg`。
 2. 用 Read **逐張看 `sheets\shotXX\sheet_XXX.jpg`**（每格都要看），需要時打開 `frames\shotXX\f_XXXXXX.jpg`。
@@ -553,4 +553,26 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 > 【分鏡套用】入 `refs/` 的場景資產圖**只有 A／B 兩張**（`SCxx_CAM_A`／`SCxx_CAM_B`）；一鏡只用自己機位嗰張（A 機位鏡用 CAM_A、B 機位鏡用 CAM_B，登記 `anchorSet.json` `shots{code:錨圖}`）；施工圖、標注圖、clay A／B 一律只作母版、**永不入 refs**；`anchorSet.json` 照記 `plan`／`annot`／`clayA`／`clayB`／`anchorA`／`anchorB`／`diagonalCheck`／`shots`（`anchorA`／`anchorB` 必須同一次 clay 導出後渲出）；16:9 錨圖只作 <Picture N> 參考（不加 --firstFrame），9:16 鏡頭不得用 9:16 裁切圖當錨圖；人物站位靠人物站位鎖＋Space Map 世界座標，場景靠場景鎖。空間大到 A／B 兩角位覆蓋不了（走廊兩端／多房間）→ 拆成多個 SCxx，每個 scene 仍只兩張；微觀／POV 段不算同空間，不需場景錨圖。
 > 【已廢止，不得再用】a) wide 主視角 `SCxx_BLOCKING` → 反打 `SCxx_OTS_A`／`SCxx_OTS_B` 的「同源錨圖鏈」派生寫法（不得由 wide 派生反打、不得獨立文生圖、不得由舊片抽格）；b) 逐分鏡角度逐張出圖（每 scene 只 A／B 兩張）；c) 斜視微縮模型當室內施工圖；d) 360° 白模環視視頻（固定中心機位原地旋轉）與 equirect 360° 全景圖；e) 施工圖／標注圖／clay 圖各自單獨 AI 生成、或把佢哋入 refs。
 
+---
 
+<!-- R45-KNOWN-ISSUES-UPGRADE -->
+## 2026-12-27 用戶鐵律｜r45 跨項目問題再蒸餾・R／T 前段前置硬規則（補 r44）
+
+> 全文與完整鎖句：`references/knownIssuesPrevention.md` v2.0（r44＋r45 合訂；§1.H 跨項目新增表、§2.3 牆插修正版、§2.9–2.14 新鎖句、§4.7 前段補強＋Step 1Z 20 項自检、§5.2 r45 避坑表、§6.1 追加 10 問）。來源＝`kuFeiShaCharger/g15sTest` G-15s 劇審版 v1–v5 用戶退回＋v5 抽帧、`alienScience60sV2`／`alienScience60s` T-008 auditFindings、`fullPowerCharger/douyin-7689800214299236303` T-008 auditReport、`auditFailureDigest.md` v1.1。**與 r44 並用；R／T 舊文若寫「bottom port／底部接口／orange port faces out」一律以 §2.3 新句為準。**
+
+**R-003／T-003 劇本分鏡前移**
+1. **名牌**：主角逐個首次登場、首登鏡單人主體；同鏡 ≤1 個角色名牌、只在該角色首登鏡出現一次；禁開場全員同框齊報名；`onScreenText` 逐字＝名牌；非首登鏡寫 `no character name labels`。
+2. **半句切鏡**：說話人講前半尾音未落即切**純聽者反應鏡**，後半由說話人畫外音補完；聽者鏡零說話人手指／衣袖／袍／道具／影子；聽者閉嘴。
+3. **口號 timing**：分拆口號由首字出口到收字全程 ≤5.0 秒；中間最多 1 個同氣勢鏈鏡；唔塞無關鏡、反應鏡、產品鏡、路人。
+4. **讀音**：對白含字母／數字／型號（3C、UL94-V0、PC/ABS、USB-C、5V3A）→ `script.json`／`storyboard` 必填 `pronunciation`（例 3C→san-C／三C）；`<d>` 保留原字。
+5. **產品三態連續**：每鏡標 `productState`＝`before_use`／`in_use`／`after_use`；插入動作鏡寫 `continuityFromPrev`：「上鏡尾幀手持（插腳可露）→ 轉向→對準插孔→推到底→咔→貼合→插腳全沒入不可見」；禁上鏡手持、下鏡第一句寫「已插實」。
+6. **牆插 in_use（r45 新句）**：機身背貼白面板零縫、機身垂直牆面向外伸出、可見只有白面板薄邊＋純黑機身、**朝外端面（USB-C 口面，即插腳正對面）**插白插頭零縫、白線由此朝外端面向外（與牆反方向）再向下彎、腳全沒入不可見、無燈無字無 logo、全畫面一部充電器；**正向唔寫橙紅舌片／orange-red tongue／red-orange dot／prongs／light strip（只放 np）**。
+7. **真人感／非人材質**：所有含人類鏡（含背景路人）寫 `LIVE-ACTION REALISM LOCK`＋逐鏡 `REALISM (CODE)`；路人逐人獨立具體特徵、不套主角臉、不望鏡頭；外星人等非人角色寫自身材質（天然皮紋／細絨毛／啞光非瓷器／濕潤真眼），不套人類毛孔；`costumeLock`（高領／披風花紋／髮冠）＋`handOwner`（邊個嘅手＋膚色＋袖口）逐鏡寫。
+8. **空間／觀眾／主角**：家具落地貼牆有影、唔畫到床上；反打唔畫鏡後家具；場景只用 `SCxx_CAM_A/B` 寫實空景（微縮模型／白模／施工圖／equirect 永不入 refs）；有銀幕寫 `SCREEN-SIDE LOCK`＋`AUDIENCE DENSITY LOCK`（觀眾背影朝頂部大銀幕，全片一致）；關鍵台詞鏡眼平、面順光、臉夠大、2–3 個識別錨點。
+9. **節奏／尾幀**：每鏡 ≥1.0 秒；動作鏡只留必要節拍；最後 0.3–0.5 秒仍有呼吸／眨眼／指節／衣角／重心微動；震驚寫身體反應，唔寫 `frozen`；刪 0.17s 閃切／轉場中間地板鏡。
+
+**R-005／T-005 提示詞前移**
+10. **正向只寫要什麼（粉紅象）**：禁色禁物名只入 negative／np（orange-red tongue、prongs、red-orange dot、light strip、fire、flame、smoke、warning triangle、data cards、arrows、infinity symbol、blue glow ring、notification pill、shrunk、miniature people、cloned faces、frozen frame…）。發熱／升溫／阻燃只寫「均勻橙紅白熾輝光＋熱浪折射／熱流粒子＋表面變軟下垂滴落」，正向禁 fire/flame/smoke/arc，熱效果只限芯片局部。
+11. **微觀比例／屏幕 UI**：微觀只寫 POV 推近／放大內部結構，主角維持正常比例（前景手肩或畫外音）；禁 shrunk／miniature people／tiny version of hero；同鏡同角色只一次。所有屏幕 UI 一套固定圖示、逐字同款句子（例白電池框＋綠閃電、無藍光環／∞／數據卡／警示三角）；除指定字幕／名牌外零字零 logo。
+12. **字幕／名牌／音頻**：名牌在頭頂上方留白、唔遮頭飾／臉／產品；字幕／名牌寫明由 0.2s 起保持到鏡尾，逐字＝`onScreenText`；每鏡 `overall_soundscape` 寫近／中／遠三層，**無台詞鏡也要環境底噪**，不寫 N/A／靜音；音效寫觸發點（推入「咔」、合蓋「啪」、爆炸 F<onset> BOOM 不蓋台詞）；全片 −14 LUFS、≤−1.0 dBTP、無削波、無 >0.3s 非刻意靜音、無突跳。
+13. **T-008／R-005 驗收**：T-008 逐鏡按 `knownIssuesPrevention.md` §1.H（G15-01..10、AL-01..22、FP-01..06）＋§2.3／§2.9–2.14 核；T-005 Step 0.5 自检須加 r45 項；R-005 按 `knownIssuesPrevention.md` §4.7 r45 前段補強逐鏡核。**Step 1Z 跳 T-008 Gate 不等於唔检：交付前必跑 20 項抽帧＋聽看自检並留檔。**
