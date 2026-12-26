@@ -94,6 +94,8 @@ metadata:
 
 17. **審計失敗蒸餾・生成前陷阱預檢鐵則（v2.2.0，2026-12-27 用戶定）**：把歷史 T-008 FAIL（alienScience60sV2 r1–r13）與用戶反饋蒸餾成上游防呆規則，全文在 `references\auditFailureDigest.md`（v1.0.0）。所有經本技能入口的生成，**Step 0.5 入口預檢必須加跑 §7 Pitfall Gate 16 條（P01–P16）**，結果寫入 `<branch>\T-007\preflightAndCompliance.json` 的 `pitfallGate`（`items[]`／`result`），`PASS` 或 `FIXED` 才可提交 `shotQueue`；與 A–F／十道硬門／六雷區／白模檢查並列，不可互相取代。寫分鏡看 §3（S1–S12）、資產看 §4（A1–A7）、逐鏡提示詞看 §5（H1–H8 鎖句）與 §6（grep 清單）、審計對賬看 §8。任何 T-008 FAIL 修復時，先改上游對應欄位／鎖句再重抽，不得只重抽同一句撞運氣。
 
+18. **已知退回問題前置避坑（r44，2026-12-27 用戶定；G／R／T 全技能適用）**：本專案（`douyin-7720481542534991138` 9:16 充電器短片）T-008 曾退回問題＋用戶指出的問題（T2VA 路人假、爆炸星芒／時序早／殘留／混色、插牆外露／第二件／展示座多件、台詞讀音、畫面文字、場景錨等）已蒸餾為 `references\knownIssuesPrevention.md`。**這不是事後審計清單，是上游生成前必須內化的規則**：分鏡階段（R-004／G-002／V-003）先填 §5「r44 前置避坑表」；提示詞（R-005／G-004／V-005）逐鏡照 §2 八組鎖模板寫齊——所有含人類鏡（含路人／群演）必寫 `LIVE-ACTION REALISM LOCK`＋逐鏡 `REALISM (CODE)`（無人類鏡不套人類規則）；爆炸鏡寫積雲形狀／每人單一純色／身體中心／幀級時序／頭到鞋吞沒／延續殘霧；產品鏡三態鎖＋插腳全沒入／單件／無手機／展示座空（如適用）；台詞易混字拼音＋speech window；smoothness；no-text；scene geometry。正面禁用 §3 黑名單詞（`radial fan, radially, starburst, spiky, petals, pinwheel, bright core, seed core, glowing core, fireball, freeze, frozen, exact synchrony` 等，只准放 negative）；正面不寫否定句（`no phone / no second charger` 放 negative）。T 入口 Step 0.5 必按 §4.5 逐鏡核並記入 `pitfallGate.r44KnownIssues`；未 PASS 不得提交生成。每次新退回先入本文件、再改技能、再生成。
+
 ## 三個人工 Gate 一覽
 
 | Gate | 觸發條件 | 要發給用戶（發完即停） | 用戶明確回覆「通過」後（下一輪先 `gate.mjs status`，依序執行） | 然後進入 |
