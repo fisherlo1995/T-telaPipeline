@@ -91,7 +91,7 @@
 
 - **A1 可變狀態不進全局卡**：手機卡片只寫機型外觀；**不寫死「屏幕亮／充電圖標」**（要寫就寫「屏幕狀態見各鏡狀態鎖」）。舊白方糖、PR01 同理：`plugged` 狀態由每鏡 refs／狀態鎖決定。
 - **A2 手機參考圖**：`dark-screen` 為預設；若全片需要 `charging_icon` 鏡，另存一張獨立參考（命名帶狀態）並在鏡內只給對應那張；不得同一鏡同時給兩張不同狀態的屏。
-- **A3 PR01 兩態兩圖**：`PR01_clean.png`（未插牆本體）＋`PR01_plugged_outward.png`（插牆後：插腳全沒入、外露橙色 USB-C 口、白接頭在口上、線垂直向下）；插牆鏡 refs **只給 `plugged_outward`**，未插鏡只給 `clean`。
+- **A3 PR01 兩態兩圖（r45 修正）**：`PR01_clean.png`（未插牆本體）＋`PR01_plugged_outward.png`（插牆後：插腳全沒入、機身背貼面板零縫、機身垂直牆面向外、朝外端面（USB-C 口面，插腳正對面）插白插頭、白線離牆反方向向外下彎、只見白面板薄邊＋純黑機身、無燈無字）；插牆鏡 refs **只給 `plugged_outward`**，未插鏡只給 `clean`。**舊寫法「外露橙色 USB-C 口／底部接口」作廢。**
 - **A4 舊白方糖卡**：正面句寫「smooth matte-white cube, blank flat top, no coil, no bump, no button, no cable, no LED, no print」；np 加 `bump on top, charging coil, white cylinder on top, LED ring`。
 - **A5 場景卡家具正面句**：床頭櫃「front face completely plain, flat panel, no handle, no knob, no drawer seam」；壁燈「a single small brass-arm wall sconce with one small white globe」並在 np 列 `pendant lamp, ceiling lamp, chandelier, second lamp`；拖板「only one tiny red indicator at the right end, socket holes dark」。
 - **A6 角色卡只採臉型五官（既有鐵律）**；另外**每鏡 refs 不放不在鏡角色**（A7）。
@@ -110,9 +110,9 @@
 - **H3 產品／道具狀態鎖句（每鏡照抄對應句，再按鏡微調）**：
   - 新白方糖（一體）：`a single one-piece compact white rounded cube, as wide as it is tall, one seamless matte-white body from top to bottom, completely plain flat top, its bottom edge resting flush on <surface>`
   - 舊白方糖：`a small smooth plain matte-white cube with a perfectly flat blank top — no coil, no bump, no cylinder, no button, no cable, no LED, no print`
-  - PR01 插牆：`its flat metal prongs are fully buried in the wall socket, prong face flat against the wall plate, the body sits flush on the wall, the single orange USB-C port faces straight out into the room, one white connector is plugged into that outward port and its white cable hangs straight down; no metal prong is visible; the charger covers the outlet so the wall plate shows only a thin white rim and no empty socket holes`
+  - PR01 插牆（r45 修正句）：`the back of the charger body sits completely flush against the white wall plate with zero gap; the body projects perpendicular to the wall horizontally outward; the outer end face pointing away from the wall (the USB-C port face) faces the camera; the single white USB-C plug is seated flush in that outer end face with zero gap; the white cable leaves this outer end face — the exact opposite direction from the wall — outward, then curves naturally downward; no metal prong or coloured port interior is visible anywhere; the whole body is plain matte black with no indicator light, no logo and no text; only the white wall plate rim and the black body are visible`
   - PR01 黑色亮面：`glossy piano-black body, deep dark reflections that stay dark and soft — no large white or silver highlight, no silver top panel`
-  - 線材（單線）：`exactly one thin white cable: it leaves the charger's outward port and runs in one smooth curve to the phone's bottom port. No second cable; no cable plugged into the strip or wall outlet.`
+  - 線材（單線）：`exactly one thin white cable: it leaves the outer end face of the charger (the face opposite the wall) and runs in one smooth curve to the phone's bottom port. No second cable; no cable plugged into the strip or wall outlet.`
   - 拖板：`white power strip with only one tiny red indicator at its right end; the socket holes are dark and not glowing`
   - 手機屏（暗）：`the phone screen stays completely black and off from the first frame to the last — no glow, no battery icon, no notification pill, no blue or green light`
   - 手機屏（充電圖標）：`the phone screen is black except for one crisp white battery outline with a small charging lightning bolt in its centre, sharp and clear — no other icons, no blue tint, no blur, no notification`
