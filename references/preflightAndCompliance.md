@@ -1,34 +1,34 @@
 # T 入口 Fast Preflight 生成前預檢＋六雷區合規審核（v1.10.0）
 
 > 蒸餾自 `参考SKILLS\4-提示词库\導演Seedance提示詞\knowledge\08_FAST_PREFLIGHT.md` 與 `参考SKILLS\1-剧本\taishang-laojun\skills\taishang-laojun\references\compliance-check.md`。
-> 定位：**T 技能（T-telaPipeline）的生成前入口門**。在 T-007 提交生成前，對實際會投餵的提示詞（T-005 逐鏡 H3／Z-005 提示詞）與 TELA assets（T-006／Z-005）跑一次；**唔係 T-005 的報告欄位，亦唔係 R 技能 Z-005 預檢的複製品**。R 的預檢在 Z-005 做，T 的預檢在 T-007 前做；兩邊都要過，一邊 PASS 唔可以代替另一邊。
+> 定位：**V 技能（T-telaPipeline）的生成前入口門**。在 V-007 提交生成前，對實際會投餵的提示詞（V-005 逐鏡 H3／R-005 提示詞）與 TELA assets（V-006／R-005）跑一次；**唔係 V-005 的報告欄位，亦唔係 R 技能 R-005 預檢的複製品**。R 的預檢在 R-005 做，T 的預檢在 V-007 前做；兩邊都要過，一邊 PASS 唔可以代替另一邊。
 
 ## 0. 何時跑、讀什麼、寫到哪
 
 | 情境 | 跑什麼 | 輸出 |
 | --- | --- | --- |
-| 首次入 T（Step 1／Step 1Z 前，未有 `T-007\preflightAndCompliance.json`） | **完整跑本文件**：A–F → 十道硬門 → 機械驗證 → 六雷區 | `<branch>\T-007\preflightAndCompliance.json`＋`.md` |
+| 首次入 T（Step 1／Step 1Z 前，未有 `V-007\preflightAndCompliance.json`） | **完整跑本文件**：A–F → 十道硬門 → 機械驗證 → 六雷區 | `<branch>\V-007\preflightAndCompliance.json`＋`.md` |
 | 已有生成物、但預檢記錄缺失 | 先補跑完整預檢；結果只寫記錄，不因此重生成已存在成品 | 同上 |
 | 提示詞／資產有改動（重抽前） | `local`：只查受影響項＋包絡硬門；若改動涉及全局風格／角色鎖／產品鎖，當作完整重跑 | 更新同一記錄（記新 `promptSha256`、`checkedAt`、`fixes`） |
 | 只改一個字／一個錯別字（`micro`） | 只查入口差異與受影響鏡；包絡有變才重驗 | 更新同一記錄 |
 | 恢復執行（已有 PASS 記錄且來源未變） | 核對 `promptSha256`／來源路徑一致即可沿用，不重跑 | 原記錄 |
 
 **輸入優先序**：
-1. 優先讀 `<branch>\T-005\videoPrompts*.json`、`.md`、`<branch>\T-006\telaAssets\`（`prompts\*.txt`、`refs\anchorSet.json`、manifest）。
-2. 若 branch 是 G 系列（存在 `G-004\`）而無 T-005：讀 `<branch>\G-004\videoPrompts.json`、`h3Prompts.md`、`telaAssets\prompts\*.txt`、`telaAssets\refs\`，以及 `<branch>\G-002\script.json`、`G-002\storyboard.*`、`G-003\assets.json` 作對照。
-3. 若 branch 是 R 系列（存在 `Z-005\`）而無 T-005：讀 `<branch>\Z-005\videoPrompts.json`、`h3Prompts.md`、`telaAssets\prompts\*.txt`、`telaAssets\refs\anchorSet.json`，以及 `<branch>\Z-003\script.json`、`Z-004\storyboard.*` 作對照。
-4. 三套都無提示詞 → **STOP**，不可進 Step 1；如實報告缺 T-005、G-004 或 Z-005，交回提示詞階段補齊，不得即場自創提示詞充當已通過。
+1. 優先讀 `<branch>\V-005\videoPrompts*.json`、`.md`、`<branch>\V-006\telaAssets\`（`prompts\*.txt`、`refs\anchorSet.json`、manifest）。
+2. 若 branch 是 G 系列（存在 `G-004\`）而無 V-005：讀 `<branch>\G-004\videoPrompts.json`、`h3Prompts.md`、`telaAssets\prompts\*.txt`、`telaAssets\refs\`，以及 `<branch>\G-002\script.json`、`G-002\storyboard.*`、`G-003\assets.json` 作對照。
+3. 若 branch 是 R 系列（存在 `R-005\`）而無 V-005：讀 `<branch>\R-005\videoPrompts.json`、`h3Prompts.md`、`telaAssets\prompts\*.txt`、`telaAssets\refs\anchorSet.json`，以及 `<branch>\R-003\script.json`、`R-004\storyboard.*` 作對照。
+4. 三套都無提示詞 → **STOP**，不可進 Step 1；如實報告缺 V-005、G-004 或 R-005，交回提示詞階段補齊，不得即場自創提示詞充當已通過。
 
-**輸出位置**：`<branch>\T-007\preflightAndCompliance.json` 與 `.md`（`T-007` 目錄未存在時建立；只寫這兩個預檢檔，不碰既有生成檔）。`promptSource` 要寫實際讀取的檔案路徑清單；`promptSha256` 為所有讀取提示詞檔內容串接後的 SHA-256（可用 PowerShell `Get-FileHash` 逐檔記，串接列表即可；無需另寫腳本）。
+**輸出位置**：`<branch>\V-007\preflightAndCompliance.json` 與 `.md`（`V-007` 目錄未存在時建立；只寫這兩個預檢檔，不碰既有生成檔）。`promptSource` 要寫實際讀取的檔案路徑清單；`promptSha256` 為所有讀取提示詞檔內容串接後的 SHA-256（可用 PowerShell `Get-FileHash` 逐檔記，串接列表即可；無需另寫腳本）。
 
 ## 1. A–F 白話預檢（對照實際提示詞／分鏡／TELA assets；不適用寫明原因）
 
 - **A 銜接**：上一鏡實際結尾（人數、位置、手持物、朝向、狀態）與本鏡開場一致；新段／新場景用畫面重錨，不用「繼續／同上」代替；每鏡 `OUT` 與下一鏡 `IN` 對得上，R 系列逐鏡台詞／演出改動後亦已同步。
 - **B 空間**：每鏡／每 CUT 有機位、畫面左右、前中後景；提示詞唔寫世界方位詞（世界方位只留策劃，提示詞只寫畫面投影）；機位在人物正前方時，他面對的東西不在身後；相鄰鏡／CUT 不越軸，連續移動同方向；視線按當前機位重算；同 scene 共用同一組場景錨點，站位／家具／光源方向一致。
 - **C 人和物**：每個人、關鍵道具、場景都有實際參考圖或文字錨點；動作用到的東西有著落；匿名群演寫五官隨機／各不相同、人數寫死；場景圖朝向與使用鏡頭一致；每鏡 `refs` 只列本鏡實際使用（TELA 0–9 張），不四圖池、不列未用圖；含 `Cxx` 角色鏡必有 `Cxx.PNG`＋`Cxx_FACE.PNG`；產品只一件、包裝／接口／文字不被改動。
-- **D 動作**：動作寫成可拍過程，停只因被擋／被抓／落空；每人開始體態＝上一鏡結束體態，體態變化在鏡頭內完成；出鏡的人有反應表演；打鬥／特效有物理因果與接觸點；唔把多步動作塞入短鏡；爆炸／粉霧吞沒鏡要符合 T-007 五鎖（起爆中心／時序／消失／音效／延續）。
+- **D 動作**：動作寫成可拍過程，停只因被擋／被抓／落空；每人開始體態＝上一鏡結束體態，體態變化在鏡頭內完成；出鏡的人有反應表演；打鬥／特效有物理因果與接觸點；唔把多步動作塞入短鏡；爆炸／粉霧吞沒鏡要符合 V-007 五鎖（起爆中心／時序／消失／音效／延續）。
 - **E 戲**：群演反應前有看得見的原因；台詞照最新劇本（R 系列照已通過 `script.json`／`dialogueMap.to`），逐字不重複、不漏字、不改序；情緒／表演唔靠抽象形容詞堆砌。
-- **F 技術**：T-005 存在時跑 `segmentCheck.mjs`（T5-G1–G18）並 PASS；TELA 逐鏡 `alignedFrames = 5 + 17k`、每段 `<60 秒` 且切在分鏡邊界、H3 六段齊、每鏡只有 `[Shot 1]`、無時碼、`<d>[Mandarin]` 台詞原文成對、CN／EN 台詞逐字一致、無字幕／水印／Logo／UI 衛生句在、負面詞不與正文打架；參考圖符合 TELA 限制。
+- **F 技術**：V-005 存在時跑 `segmentCheck.mjs`（T5-G1–G18）並 PASS；TELA 逐鏡 `alignedFrames = 5 + 17k`、每段 `<60 秒` 且切在分鏡邊界、H3 六段齊、每鏡只有 `[Shot 1]`、無時碼、`<d>[Mandarin]` 台詞原文成對、CN／EN 台詞逐字一致、無字幕／水印／Logo／UI 衛生句在、負面詞不與正文打架；參考圖符合 TELA 限制。
 
 ## 2. 十道硬門（任一 FAIL 即不得進 Step 1；不適用寫 `N/A`＋原因）
 
@@ -75,18 +75,18 @@
 
 ### 2.10 聲音衛生門
 - 台詞／OS／旁白位於對應鏡並指明說話者／對象／表演；環境／動作／生理聲音可歸因；保留無 BGM、無字幕／水印／亂碼、人物結構／身份穩定等技術衛生（項目另有 BGM 規格時以項目正史為準；生成提示詞唔寫後期 BGM 母帶掛接）。
-- 台詞逐字對照 T-003／Z-003（R 系列對照已通過 `script.json`）；不自行加旁白、不加畫外音、不改語序；ASR 通過不代表口型同步，有出鏡說話人仍要逐幀對位（後續 T-008 再審）。
+- 台詞逐字對照 V-003／R-003（R 系列對照已通過 `script.json`）；不自行加旁白、不加畫外音、不改語序；ASR 通過不代表口型同步，有出鏡說話人仍要逐幀對位（後續 V-008 再審）。
 
 ## 3. 機械驗證入口（本機無腳本時如實記錄，不得聲稱腳本通過）
 
-- T-005 存在：`node skills\videoSkills\t5-videoPrompts\scripts\segmentCheck.mjs check <T-005\videoPrompts...json>`；全部 T5-G1–G18 PASS 才算機械項 PASS。
-- Z-005 來源：`node skills\R-remakeWorkflow\scripts\r-check-prompts.mjs "<branch>\Z-005"`（如存在）；G 系列來源：`node "skills\剧本生成技能\G-剧情带货15秒技能\scripts\g-check-prompts.mjs" "<branch>\G-004"`；若已跑過，只核對結果與檔案未變，不重複跑同一驗證器。
+- V-005 存在：`node skills\videoSkills\v5-videoPrompts\scripts\segmentCheck.mjs check <V-005\videoPrompts...json>`；全部 T5-G1–G18 PASS 才算機械項 PASS。
+- R-005 來源：`node skills\R-remakeWorkflow\scripts\r-check-prompts.mjs "<branch>\R-005"`（如存在）；G 系列來源：`node "skills\剧本生成技能\G-剧情带货15秒技能\scripts\g-check-prompts.mjs" "<branch>\G-004"`；若已跑過，只核對結果與檔案未變，不重複跑同一驗證器。
 - Seedance 2.5 段級稿（如有）：`python scripts/validate_prompt.py <提示詞.md> --version 2.5 --duration <n> --timeline timed|untimed --json`；交鋒稿 `validate_combat_prompt.py`；2.0 用 `--timeline untimed`。本機若無這些腳本，人工做同結構檢查並記「未提供腳本，人工檢查」，不得寫腳本 PASS。
 - 腳本只檢機械項；空間、因果、表演、對白可讀性、素材控制、載荷污染仍按本文件人工核對。機械項任何 FAIL／未跑未記原因 → `preflight.result` 不得 PASS。
 
 ## 4. 六雷區合規審核（與 R 技能 R-remakeWorkflow 同一套判據）
 
-邊界：只把話說準確、避開常見大雷，**不提供繞平台規則、打擦邊球或暗示違禁功效的改法**；平台細則會變，不保證 100% 過審，不替代官方規則或法務。覆蓋：T-005／Z-005 的逐鏡提示詞、`<d>` 台詞、`onScreenText`、產品賣點、負面詞中的品牌／字幕描述、Z-005 `telaAssets\prompts\*.txt` 的畫面文字與資產提示詞；T-002／T-003／Z-003 劇本作對照。
+邊界：只把話說準確、避開常見大雷，**不提供繞平台規則、打擦邊球或暗示違禁功效的改法**；平台細則會變，不保證 100% 過審，不替代官方規則或法務。覆蓋：V-005／R-005 的逐鏡提示詞、`<d>` 台詞、`onScreenText`、產品賣點、負面詞中的品牌／字幕描述、R-005 `telaAssets\prompts\*.txt` 的畫面文字與資產提示詞；V-002／V-003／R-003 劇本作對照。
 
 1. **極限詞與絕對化承諾**：最（最好、最大、最強、最有效、全網最低）、第一、頂級、首選、絕對、100%、徹底、永久、萬能、一定有效、包過 → 收回有真實證據的範圍，講清適用條件或個人真實體驗。
 2. **高危行業越界／超範圍功效**：普通食品、膳食營養、普通化妝品不得講醫療作用或超出類目功效（減肥、減脂、美白、祛斑、治病、預防、抗炎、助眠、調理代謝）；健康／醫療／金融理財／法律／考證不得刪必要限定與風險提示，不得承諾「穩賺不賠」「零風險」「躺賺」或下絕對化專業結論。
@@ -95,11 +95,11 @@
 5. **畫面、字幕、隱私與 AI 標識盲區**：字幕與封面同樣被機審，字幕不得比口播多寫敏感詞或誇大詞；避免缺乏依據的前後對比圖；拍攝／剪輯掃背景，避開國旗、敏感機構招牌、未授權商標、雜亂二維碼；非公眾人物不直接露真名、正面清晰照或聊天隱私，必要打碼脫敏；用了 AI 生成畫面／聲音／數字人，按平台要求勾選「AI 生成」聲明。
 6. **搬運、未核實數據與爭議引戰**：不搬運他人視頻或裁剪影視綜藝而無實質二次創作；新聞事件、法案條款、金額與比例要核實並標出處，查不到數字不上口播也不上字幕；不借敏感社會事件蹭流，或刻意製造性別／地域／群體對立。
 
-做法：先跑機械初篩（T-005 用 `segmentCheck.mjs` 的 T5-G10 `bannedWords`；Z-005 用 `r-check-prompts.mjs` 可用則跑；`python scripts/compliance_linter.py 稿子.txt` 可用則跑；無則用人工詞表），再人工複核六雷區（含畫面、字幕、人設裝扮、前後語境與負面詞）。只列真有問題的地方：「原句或畫面 → 踩哪類雷 → 合規改法（保留原有信息，收回誇大與越界）」；整條方向撞死線（普通食品硬講療效、教人繞審核、虛構專家背書）→ 提醒換角度重寫，不做繞審核改法。官方來源：《廣告法》、市監總局《互聯網廣告管理辦法》、七部門《網絡直播營銷管理辦法》；抖音安全與信任中心 `https://95152.douyin.com`、巨量引擎／巨量學行業審核規則；微信視頻號創作者中心規則中心；小紅書創作服務中心規則中心／社區公約及蒲公英規範。
+做法：先跑機械初篩（V-005 用 `segmentCheck.mjs` 的 T5-G10 `bannedWords`；R-005 用 `r-check-prompts.mjs` 可用則跑；`python scripts/compliance_linter.py 稿子.txt` 可用則跑；無則用人工詞表），再人工複核六雷區（含畫面、字幕、人設裝扮、前後語境與負面詞）。只列真有問題的地方：「原句或畫面 → 踩哪類雷 → 合規改法（保留原有信息，收回誇大與越界）」；整條方向撞死線（普通食品硬講療效、教人繞審核、虛構專家背書）→ 提醒換角度重寫，不做繞審核改法。官方來源：《廣告法》、市監總局《互聯網廣告管理辦法》、七部門《網絡直播營銷管理辦法》；抖音安全與信任中心 `https://95152.douyin.com`、巨量引擎／巨量學行業審核規則；微信視頻號創作者中心規則中心；小紅書創作服務中心規則中心／社區公約及蒲公英規範。
 
 ## 5. 預檢輸出與停止規則
 
-寫入 `<branch>\T-007\preflightAndCompliance.json`（同步 `.md` 摘要）：
+寫入 `<branch>\V-007\preflightAndCompliance.json`（同步 `.md` 摘要）：
 - `stage`: `"T-entry-preflight"`、`checkedAt`、`promptSource[]`、`promptSha256`、`promptFormat`: `"tela-h3-per-shot"｜"seedance-2.5-segment"｜"mixed"`；
 - `a_f`：A–F 各項 `PASS｜FAIL｜N-A`＋原因；
 - `hardGates`：包絡／載荷／冷啟動／2.5 合同／導演化／拓撲／CUT 本體／容量因果／表演反轉／聲音衛生逐項 `PASS｜FAIL｜N-A`＋原因；
@@ -109,7 +109,7 @@
 
 停止與復跑：
 - 第一次 PASS 即記錄並停止，不線性重掃；`FIXED`＝有 FAIL／命中已修正並復檢 PASS，方可進 Step 1。
-- FAIL → 集中修一次，只復跑失敗項＋包絡硬門；候選未改不得重跑同一驗證器；修完仍有 P0／P1 → `result: "FAIL"`，停止，不得提交 `shotQueue`，交回 T-005／T-006（或 Z-005）修正後再驗。
-- T 入口預檢 PASS 唔等於 T-008 審計；T-008 是生成後逐幀審計，兩者都要做，不可互相替代。
+- FAIL → 集中修一次，只復跑失敗項＋包絡硬門；候選未改不得重跑同一驗證器；修完仍有 P0／P1 → `result: "FAIL"`，停止，不得提交 `shotQueue`，交回 V-005／V-006（或 R-005）修正後再驗。
+- T 入口預檢 PASS 唔等於 V-008 審計；V-008 是生成後逐幀審計，兩者都要做，不可互相替代。
 - PASS 後如改動提示詞／資產，更新 `promptSha256` 並按 §0 的 `local`／`micro` 規則重驗，不沿用舊 PASS。
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // continueWatch.mjs — TELA 對話時限「繼續」監控（2026-12-26 用戶定）
 //
-// 用途：TELA 影片生成（T-007 一采／二采／超分）可能超過豆包對話約 2 小時的時限。
-// 每個生成對話（分支）配一個自己的監控腳本（<分支>/T-007/continue-watch.cmd）＋設定（T-007/continueWatch.json）：
+// 用途：TELA 影片生成（V-007 一采／二采／超分）可能超過豆包對話約 2 小時的時限。
+// 每個生成對話（分支）配一個自己的監控腳本（<分支>/V-007/continue-watch.cmd）＋設定（V-007/continueWatch.json）：
 //   1) 對話開始生成時 register：綁定 分支目錄 ↔ 原對話 conversationId，記錄 startedAt（該輪對話起點）。
 //   2) Windows 計劃任務每 1 小時跑 `run --all`（只讀檢查）：
-//        - 由 register／touch 起（進入 T 技能建立生成任務即登記），不需要等滿 2 小時；
+//        - 由 register／touch 起（進入 V 技能建立生成任務即登記），不需要等滿 2 小時；
 //        - 只檢查母版是否完成（某階段 first/second/upscale 全部鏡頭 done 且 master_<階段>.mp4 已重拼 mtime ≥ 最後鏡頭；
-//          T-009\final_master.mp4 存在亦算完成），**母版未完成 → 不發任何訊息**；
-//        - **每完成一個階段母版（一采／二采／超分）或完整成片 T-009\final_master.mp4 → 第一次被發現時於原對話發一次「继续」**；
+//          V-009\final_master.mp4 存在亦算完成），**母版未完成 → 不發任何訊息**；
+//        - **每完成一個階段母版（一采／二采／超分）或完整成片 V-009\final_master.mp4 → 第一次被發現時於原對話發一次「继续」**；
 //          每個階段母版（階段＋母版 sha）只發一次，不重發、不因母版未完成而發。
 //      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "继续"
 //        在原對話以「用戶訊息：继续」續跑，讓原對話裡的豆包自己繼續審計／拼接／交付。
@@ -24,9 +24,9 @@
 //   node continueWatch.mjs reset-sent --folder "<分支>"                         # 清 sent 記錄（同一 signature 可再發）
 //
 // 狀態／日誌：
-//   <分支>/T-007/continueWatch.json    該對話的監控設定、sent 記錄、lastCheck
-//   <分支>/T-007/continue-watch.cmd    該對話專屬監控腳本（run --folder）
-//   <分支>/T-007/continueWatch.log     CLI 續跑的 stdout/stderr
+//   <分支>/V-007/continueWatch.json    該對話的監控設定、sent 記錄、lastCheck
+//   <分支>/V-007/continue-watch.cmd    該對話專屬監控腳本（run --folder）
+//   <分支>/V-007/continueWatch.log     CLI 續跑的 stdout/stderr
 //   <TELA_HOME>/state/continueWatch/registry.json   全域登記表（run --all 用）
 //   <TELA_HOME>/state/continueWatch/watch.log       每輪 run 摘要
 
@@ -92,18 +92,18 @@ function cliEntry() {
 let lib = null;
 try {
   const libCandidates = [
-    resolve(here, '..', '..', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
-    resolve(here, '..', '..', 'videoSkills', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
-    resolve(here, '..', '..', '..', 'videoSkills', 't7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+    resolve(here, '..', '..', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+    resolve(here, '..', '..', 'videoSkills', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+    resolve(here, '..', '..', '..', 'videoSkills', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
   ];
   const libPath = libCandidates.find((p) => existsSync(p));
   if (libPath) lib = await import(pathToFileURL(libPath).href);
 } catch { lib = null; }
 
 function stageLabel(s) { return s === 'final' ? '完整成片' : (lib?.STAGE_LABEL?.[s] || s); }
-function cfgFile(branch) { return join(branch, 'T-007', 'continueWatch.json'); }
-function cmdFile(branch) { return join(branch, 'T-007', 'continue-watch.cmd'); }
-function branchLog(branch) { return join(branch, 'T-007', 'continueWatch.log'); }
+function cfgFile(branch) { return join(branch, 'V-007', 'continueWatch.json'); }
+function cmdFile(branch) { return join(branch, 'V-007', 'continue-watch.cmd'); }
+function branchLog(branch) { return join(branch, 'V-007', 'continueWatch.log'); }
 
 function loadRegistry() {
   const r = readJson(REGISTRY_FILE) || {};
@@ -144,7 +144,7 @@ function latestActivityMs(branch) {
       try { const m = statSync(p).mtimeMs; if (m > latest) latest = m; } catch {}
     }
   };
-  for (const sub of ['T-007', 'T-008', 'T-009']) walk(join(branch, sub), 0);
+  for (const sub of ['V-007', 'V-008', 'V-009']) walk(join(branch, sub), 0);
   return latest;
 }
 
@@ -170,13 +170,13 @@ function evaluateStage(branch, state, stage) {
   }
   const base = { stage, total, done, pass };
   if (done !== total) return { ...base, complete: false, reason: `鏡頭 ${done}/${total} done` };
-  const master = join(branch, 'T-007', `master_${stage}.mp4`);
+  const master = join(branch, 'V-007', `master_${stage}.mp4`);
   if (!existsSync(master)) return { ...base, complete: false, reason: '母版未重拼（master 不存在）' };
   let masterMtime = 0, sha = '';
   try { masterMtime = statSync(master).mtimeMs; sha = sha256File(master); } catch { return { ...base, complete: false, reason: '母版讀取失敗' }; }
   if (masterMtime + 3000 < latestShotMs) return { ...base, complete: false, reason: '母版早於最後鏡頭（未重拼）' };
   const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}-${sha.slice(0, 10)}`;
-  const ds = readJson(join(branch, 'T-007', 'deliveryState.json'));
+  const ds = readJson(join(branch, 'V-007', 'deliveryState.json'));
   const rec = ds?.deliveries?.[stage];
   if (rec && rec.sha256 === sha) {
     return { ...base, complete: true, delivered: true, stage, master, sha, masterMtime, signature: sig };
@@ -185,17 +185,17 @@ function evaluateStage(branch, state, stage) {
 }
 
 function evaluateBranch(branch, cfg) {
-  const queueFile = join(branch, 'T-007', 'shotQueue.json');
+  const queueFile = join(branch, 'V-007', 'shotQueue.json');
   const state = readJson(queueFile);
   const res = { branch, title: cfg.title || '', conversationId: cfg.conversationId, stages: {}, candidate: null, reason: '' };
   if (!state) { res.reason = 'shotQueue.json 不存在'; return res; }
   for (const st of STAGES_WATCH) res.stages[st] = evaluateStage(branch, state, st);
   // 候選（僅供狀態顯示）：最低階段中尚未完成的階段
   res.candidate = STAGES_WATCH.map((s) => res.stages[s]).find((x) => x && !x.complete) || null;
-  const finalDone = existsSync(join(branch, 'T-009', 'final_master.mp4'));
+  const finalDone = existsSync(join(branch, 'V-009', 'final_master.mp4'));
   if (finalDone) {
     try {
-      const fsha = sha256File(join(branch, 'T-009', 'final_master.mp4'));
+      const fsha = sha256File(join(branch, 'V-009', 'final_master.mp4'));
       res.stages.final = { stage: 'final', total: 1, done: 1, pass: 1, complete: true, delivered: false, sha: fsha, signature: `final-${fsha.slice(0, 10)}` };
     } catch { res.stages.final = null; }
   }
@@ -245,7 +245,7 @@ function decide(branch, cfg, ev) {
   out.action = 'send';
   out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass}/${pending.total}` };
   out.reason = pending.stage === 'final'
-    ? `完整成片 T-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`
+    ? `完整成片 V-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`
     : `${stageLabel(pending.stage)}母版已完成（${pending.done}/${pending.total} done、master_${pending.stage}.mp4 sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`;
   return out;
 }
@@ -286,7 +286,7 @@ function logWatch(line) { try { ensureDir(STATE_DIR); appendFileSync(WATCH_LOG, 
 function cmdRegister() {
   if (!args.folder) { console.error('缺少 --folder "<分支目錄>"'); process.exit(1); }
   const branch = resolve(String(args.folder));
-  if (!existsSync(join(branch, 'T-007'))) { console.error(`找不到 ${join(branch, 'T-007')}`); process.exit(1); }
+  if (!existsSync(join(branch, 'V-007'))) { console.error(`找不到 ${join(branch, 'V-007')}`); process.exit(1); }
   const prev = readJson(cfgFile(branch)) || {};
   const conv = args.conv ? String(args.conv) : (process.env.MCP_VM_CONVERSATION_ID || prev.conversationId);
   if (!conv) { console.error('缺少 --conv <conversationId>（原豆包對話 ID；亦可由環境變數 MCP_VM_CONVERSATION_ID 取得）'); process.exit(1); }
@@ -316,7 +316,7 @@ function cmdRegister() {
     '@echo off',
     'chcp 65001 >nul',
     `rem TELA 母版完成監控腳本 — 原對話 ${conv}（${cfg.title}）`,
-    `rem 每 1 小時檢查：母版未完成不發；一采／二采／超分母版及 T-009 完整成片各自完成後，各在原對話發一次「${cfg.prompt}」`,
+    `rem 每 1 小時檢查：母版未完成不發；一采／二采／超分母版及 V-009 完整成片各自完成後，各在原對話發一次「${cfg.prompt}」`,
     `"${node}" "${engine}" run --folder "${branch}" %*`,
     '',
   ].join('\r\n');

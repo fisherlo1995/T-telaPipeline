@@ -2,11 +2,11 @@
 name: T-telaPipeline
 display_name: "影片生成・審計・後期（T7→T8→T9 一鍵流水線）"
 version: 1.14.0
-description: "T-007＋T-008＋T-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/T-007、T-008、T-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（T-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → T-009 後期）。**v1.11.0 交付即停・對話續跑（2026-12-25 用戶定）**：每個階段母版——一采母版 `master_first.mp4`、二采母版 `master_second.mp4`、超分母版 `master_upscale.mp4`、完整成片 `T-009\final_master.mp4`——合成後必須在同一回覆用 `FileBatchUpload`→`<RichMediaCard>` 發給用戶，**並且同時用 `present_files` 發報告（`gateReport.md`／T-009 `bgmCoverReport.md`）＋正文寫「交付摘要」——唔可以只發 MP4（同一對話兩小時內完成都一樣）**，再跑 `gate.mjs deliver --stage <first|second|upscale|final> --reports "<報告1>|<報告2>"` 寫交付記錄（缺報告即 fail），然後**立即結束該回覆（交付即停）**，不得在同一輪繼續下一階段；用戶喺對話回覆「通過」／修改後才開始下一輪，而下一輪第一件事跑 `gate.mjs status` 由磁盤狀態續跑（因為豆包會話約 2 小時上限、TELA 本機隊列不限時，唔可以靠聊天記憶；本地定時任務只係超過 2 小時時嘅延長機制，唔係主路徑）。；**R 系列（branch 有 Z-003/script.json 且 approval.status 未 approved）入口走 Step 1Z「首輪一采台詞審閱版」：一采完成後不做 T-008 審計，直接 shotConcat --stage first --segment all --skipAuditGate 合成 master_first.mp4，同一回覆發 MP4＋逐鏡台詞表（r-dialogue-list.mjs）等用戶看片回覆修改；用戶明確「通過」後寫 script.approval=approved 並回標準 T-008 審計 → Gate 1**；超分 Gate 通過後自動接續 T-009（BGM 先上網調研熱門且符合本片的候選＋原視頻／原音軌參考 → 為 ≥4 個候選準備完整 BGM MP3（長度≥影片長度、內容不重複）並用 present_files 把全部 B 候選 MP3 發給用戶試聽（先不理版權）→ 等用戶明確回覆選定 B# 後跑 bgmLibrary.py --stage selected-status：已確認版權（exit 0）直接 bgmResearch.py --stage approve 進入配樂總綱；有版權／未確認（exit 3 needsFallback）才先只針對 B# 在 10 個免費商用／CC 音樂素材庫搜同曲 exact／相似風格 similar（國內直連、海外經香港代理；bgmLibrary.py --candidate B# verify Gate）下載 L1..Ln，把 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才用 AI 生成同風格 R* 再發用戶選（選 L 先 apply-choice、選 AI 用 apply-ai）→ previews→approve → 才可電影級配樂總綱 bgmCompose（強制驗證調研，注入選定風格與 BPM））。**v1.9.0 新增跨鏡錨點矩陣與出片質檢修復閉環**：Step 1.5 鎖獲批錨點表與允許變化；T-008 步驟 3.8 做鏡頭×八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、同矩陣回歸，最終判定只可 PASS／CONDITIONAL PASS／FAIL（3 級必須清零，2 級遺留需具名批准）；Step 3 重抽前先過 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）；Gate 報告必須含錨點表、矩陣摘要與 finalVerdict。**v1.10.0 新增 T 入口生成前預檢與六雷區合規**：T-007 前必讀 `references/preflightAndCompliance.md`，對 T-005／Z-005 實際提示詞與 T-006／Z-005 TELA assets 跑 A–F＋十道硬門＋機械驗證＋六雷區，寫入 `<branch>/T-007/preflightAndCompliance.json／.md`；只有 `PASS`／`FIXED` 才可進 Step 1（含 Step 1Z），`FAIL` 不得生成；T 入口預檢與 R 的 Z-005 預檢各自執行、不互相取代。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。**v1.13.0 每小時檢查母版 → 未完成就在原對話發「继续」鐵則 13（取代 v1.12.0 的 2 小時制）**：每次生成開始（Step 0）必須為本對話登記 `continueWatch.mjs register`（分支 ↔ 當前對話 ID，建立該對話專屬監控腳本 `<branch>\\T-007\\continue-watch.cmd`）；由登記起就開始監控、不需要等滿 2 小時；Windows 計劃任務 TELA-ContinueWatch 每 1 小時跑 `continueWatch.mjs run --all`，**母版已完成（全鏡 done + 母版已重拼／final_master 存在）→ 不發**；**母版未完成 → 不發**；**一采／二采／超分母版及 T-009 完整成片各自完成後，用官方豆包 CLI `doubao --resume <對話ID> -p "继续"` 各發一次「继续」**（同一母版只發一次），由原對話豆包自己續跑；只發「继续」兩個字，不殺進程、不重抽、不改提示詞、不 approve。
+description: "V-007＋V-008＋V-009 合併的單一入口技能（程序不變、產物仍分開保存在 <分支目錄>/V-007、V-008、V-009）：由一個技能依序執行 Tela 分段 storyboard 生成（一采）→ 逐鏡逐幀審計（V-008）→ 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告給用戶，用戶明確回覆「通過」才進下一階段（一采全過 → 二采、二采全過 → 超分、超分全過 → V-009 後期）。**v1.11.0 交付即停・對話續跑（2026-12-25 用戶定）**：每個階段母版——一采母版 `master_first.mp4`、二采母版 `master_second.mp4`、超分母版 `master_upscale.mp4`、完整成片 `V-009\final_master.mp4`——合成後必須在同一回覆用 `FileBatchUpload`→`<RichMediaCard>` 發給用戶，**並且同時用 `present_files` 發報告（`gateReport.md`／V-009 `bgmCoverReport.md`）＋正文寫「交付摘要」——唔可以只發 MP4（同一對話兩小時內完成都一樣）**，再跑 `gate.mjs deliver --stage <first|second|upscale|final> --reports "<報告1>|<報告2>"` 寫交付記錄（缺報告即 fail），然後**立即結束該回覆（交付即停）**，不得在同一輪繼續下一階段；用戶喺對話回覆「通過」／修改後才開始下一輪，而下一輪第一件事跑 `gate.mjs status` 由磁盤狀態續跑（因為豆包會話約 2 小時上限、TELA 本機隊列不限時，唔可以靠聊天記憶；本地定時任務只係超過 2 小時時嘅延長機制，唔係主路徑）。；**R 系列（branch 有 R-003/script.json 且 approval.status 未 approved）入口走 Step 1Z「首輪一采台詞審閱版」：一采完成後不做 V-008 審計，直接 shotConcat --stage first --segment all --skipAuditGate 合成 master_first.mp4，同一回覆發 MP4＋逐鏡台詞表（r-dialogue-list.mjs）等用戶看片回覆修改；用戶明確「通過」後寫 script.approval=approved 並回標準 V-008 審計 → Gate 1**；超分 Gate 通過後自動接續 V-009（BGM 先上網調研熱門且符合本片的候選＋原視頻／原音軌參考 → 為 ≥4 個候選準備完整 BGM MP3（長度≥影片長度、內容不重複）並用 present_files 把全部 B 候選 MP3 發給用戶試聽（先不理版權）→ 等用戶明確回覆選定 B# 後跑 bgmLibrary.py --stage selected-status：已確認版權（exit 0）直接 bgmResearch.py --stage approve 進入配樂總綱；有版權／未確認（exit 3 needsFallback）才先只針對 B# 在 10 個免費商用／CC 音樂素材庫搜同曲 exact／相似風格 similar（國內直連、海外經香港代理；bgmLibrary.py --candidate B# verify Gate）下載 L1..Ln，把 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才用 AI 生成同風格 R* 再發用戶選（選 L 先 apply-choice、選 AI 用 apply-ai）→ previews→approve → 才可電影級配樂總綱 bgmCompose（強制驗證調研，注入選定風格與 BPM））。**v1.9.0 新增跨鏡錨點矩陣與出片質檢修復閉環**：Step 1.5 鎖獲批錨點表與允許變化；V-008 步驟 3.8 做鏡頭×八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、同矩陣回歸，最終判定只可 PASS／CONDITIONAL PASS／FAIL（3 級必須清零，2 級遺留需具名批准）；Step 3 重抽前先過 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）；Gate 報告必須含錨點表、矩陣摘要與 finalVerdict。**v1.10.0 新增 T 入口生成前預檢與六雷區合規**：V-007 前必讀 `references/preflightAndCompliance.md`，對 V-005／R-005 實際提示詞與 V-006／R-005 TELA assets 跑 A–F＋十道硬門＋機械驗證＋六雷區，寫入 `<branch>/V-007/preflightAndCompliance.json／.md`；只有 `PASS`／`FIXED` 才可進 Step 1（含 Step 1Z），`FAIL` 不得生成；T 入口預檢與 R 的 R-005 預檢各自執行、不互相取代。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、V-007、V-008、V-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。**v1.13.0 每小時檢查母版 → 未完成就在原對話發「继续」鐵則 13（取代 v1.12.0 的 2 小時制）**：每次生成開始（Step 0）必須為本對話登記 `continueWatch.mjs register`（分支 ↔ 當前對話 ID，建立該對話專屬監控腳本 `<branch>\\V-007\\continue-watch.cmd`）；由登記起就開始監控、不需要等滿 2 小時；Windows 計劃任務 TELA-ContinueWatch 每 1 小時跑 `continueWatch.mjs run --all`，**母版已完成（全鏡 done + 母版已重拼／final_master 存在）→ 不發**；**母版未完成 → 不發**；**一采／二采／超分母版及 V-009 完整成片各自完成後，用官方豆包 CLI `doubao --resume <對話ID> -p "继续"` 各發一次「继续」**（同一母版只發一次），由原對話豆包自己續跑；只發「继续」兩個字，不殺進程、不重抽、不改提示詞、不 approve。
 
-14. **TELA 生成必須隱藏背景啟動，任何時候不得顯示命令行窗口（v1.14.0，2026-12-26 用戶定）**：**新項目啟動、每一輪生成、單鏡重抽、二采、超分、Tela server／watchdog 一律用隱藏背景方式啟動**——禁止直接開可見 `cmd.exe`／`start`／前景 `node` 視窗跑 `shotQueue.mjs`、`telaGenerate.mjs` 或 Tela 服務（用戶關窗口會連帶殺死子進程、打斷生成，2026-12-26 已發生過）。做法同 t7-tela-generate 技能：寫 `.cmd` 包裝（`cd /d D:\Los-TELA-WebUI-Windows`＋`set PATH=D:\Los-TELA-WebUI-Windows\bin\ffmpeg;%PATH%`＋實際 node 指令＋`>> 日誌 2>&1`），再用
-    `wscript.exe //B //Nologo "D:\Los-TELA-WebUI-Windows\skills\videoSkills\t7-tela-generate\scripts\launchHidden.vbs" "<包裝.cmd絕對路徑>"`
-    啟動（window style 0，不彈窗、脫離會話、關其他窗口都不影響）。之後以讀日誌／查 `node` 進程確認進度，不可靠前景標準輸出等待。所有 T／Z／G 分支的生成啟動都遵守這條。**v1.14.0 硬規則 鐵則 14**：所有 TELA 生成（shotQueue／telaGenerate／server／watchdog，新項目及每一輪、單鏡重抽、二采、超分）必須用 `t7-tela-generate\scripts\launchHidden.vbs` 經 `wscript.exe //B //Nologo` 隱藏背景啟動，任何時候不得顯示命令行彈窗，見 t7-tela-generate 技能「執行方式」。"
+14. **TELA 生成必須隱藏背景啟動，任何時候不得顯示命令行窗口（v1.14.0，2026-12-26 用戶定）**：**新項目啟動、每一輪生成、單鏡重抽、二采、超分、Tela server／watchdog 一律用隱藏背景方式啟動**——禁止直接開可見 `cmd.exe`／`start`／前景 `node` 視窗跑 `shotQueue.mjs`、`telaGenerate.mjs` 或 Tela 服務（用戶關窗口會連帶殺死子進程、打斷生成，2026-12-26 已發生過）。做法同 v7-tela-generate 技能：寫 `.cmd` 包裝（`cd /d D:\Los-TELA-WebUI-Windows`＋`set PATH=D:\Los-TELA-WebUI-Windows\bin\ffmpeg;%PATH%`＋實際 node 指令＋`>> 日誌 2>&1`），再用
+    `wscript.exe //B //Nologo "D:\Los-TELA-WebUI-Windows\skills\videoSkills\v7-tela-generate\scripts\launchHidden.vbs" "<包裝.cmd絕對路徑>"`
+    啟動（window style 0，不彈窗、脫離會話、關其他窗口都不影響）。之後以讀日誌／查 `node` 進程確認進度，不可靠前景標準輸出等待。所有 T／Z／G 分支的生成啟動都遵守這條。**v1.14.0 硬規則 鐵則 14**：所有 TELA 生成（shotQueue／telaGenerate／server／watchdog，新項目及每一輪、單鏡重抽、二采、超分）必須用 `v7-tela-generate\scripts\launchHidden.vbs` 經 `wscript.exe //B //Nologo` 隱藏背景啟動，任何時候不得顯示命令行彈窗，見 v7-tela-generate 技能「執行方式」。"
 allowed-tools:
   - Read
   - Write
@@ -24,9 +24,9 @@ triggers:
   - 超分
   - Tela 生成
   - 逐幀審計
-  - T-007
-  - T-008
-  - T-009
+  - V-007
+  - V-008
+  - V-009
   - 發布文案
   - Hashtag
   - 標籤
@@ -36,73 +36,73 @@ metadata:
   steps: "7-9"
 ---
 
-# T-telaPipeline — T-007 → T-008 → T-009 一鍵流水線
+# T-telaPipeline — V-007 → V-008 → V-009 一鍵流水線
 
-**唯一入口**：使用者只需叫用本技能一次，就按順序跑 **T-007 生成 → T-008 逐鏡審計 → 全部 PASS → 人工 Gate → T-009 後期**。
+**唯一入口**：使用者只需叫用本技能一次，就按順序跑 **V-007 生成 → V-008 逐鏡審計 → 全部 PASS → 人工 Gate → V-009 後期**。
 
 ## 不變原則（鐵則）
 
-1. **原有技能與程式完全不變**：`t7-tela-generate`、`t8-tela-audit` 兩個原技能**原封不動**（SKILL.md、agents、scripts、references 全部未改名、未改內容、未搬移）；本技能是合併入口，直接呼叫它們既有的腳本，不修改、不搬移。`t9-tela-sound-cover` 與本技能共用同一份（v2.5.0 升級版：BGM 先上網調研熱門且符合本片的候選＋原視頻參考／≥4 個完整 BGM MP3 用 present_files 發給用戶試聽／等用戶明確選定並 approve 後才可 bgmCompose 合成／配樂總綱／素材網授權獲取／配音與聲音後期／faceoff 封面版式／先調研再寫發布文案與 Hashtag），T-009 階段直接依其 SKILL.md 步驟 1–4.7、5–8 執行：
-   - `skills\videoSkills\t7-tela-generate\scripts\`（shotQueue.mjs、shotConcat.mjs、telaGenerate.mjs、shotPlanLib.mjs）
-   - `skills\videoSkills\t8-tela-audit\scripts\`（prepareAudit.py、renderAuditReport.mjs、temporalRepair.mjs、subShotPlan.mjs、…）
-   - `skills\videoSkills\t9-tela-sound-cover\scripts\`（prepareBgmCover.py、bgmResearch.py、bgmLibrary.py、bgmCompose.py、synthBgm.py、bgmAcquire.py、prepareBgmMix.py、mixBgm.py、masterAudio.py、makeCover.py、makeCopyHashtags.py，以及發布用的 preparePublish.py／uploadSocial.py／hkProxy.py／uploadGithub.py）
-   - 本技能只新增編排用的 `T-telaPipeline\scripts\gate.mjs`（Gate 記錄／驗證，寫 `<分支>\T-007\gateApprovals.json`，不碰原腳本與輸出目錄）。
-   - 細節規則以三個原技能的 SKILL.md 為準：`..\t7-tela-generate\SKILL.md`、`..\t8-tela-audit\SKILL.md`、`..\t9-tela-sound-cover\SKILL.md`。T-009 原技能仍保留其社媒發布段落，但本流水線的 T-009 階段**只做後期**；發布／分發用獨立技能 `S-socialPublish`（鏡像目錄 `s-socialpublish`）。
+1. **原有技能與程式完全不變**：`v7-tela-generate`、`v8-tela-audit` 兩個原技能**原封不動**（SKILL.md、agents、scripts、references 全部未改名、未改內容、未搬移）；本技能是合併入口，直接呼叫它們既有的腳本，不修改、不搬移。`v9-tela-sound-cover` 與本技能共用同一份（v2.5.0 升級版：BGM 先上網調研熱門且符合本片的候選＋原視頻參考／≥4 個完整 BGM MP3 用 present_files 發給用戶試聽／等用戶明確選定並 approve 後才可 bgmCompose 合成／配樂總綱／素材網授權獲取／配音與聲音後期／faceoff 封面版式／先調研再寫發布文案與 Hashtag），V-009 階段直接依其 SKILL.md 步驟 1–4.7、5–8 執行：
+   - `skills\videoSkills\v7-tela-generate\scripts\`（shotQueue.mjs、shotConcat.mjs、telaGenerate.mjs、shotPlanLib.mjs）
+   - `skills\videoSkills\v8-tela-audit\scripts\`（prepareAudit.py、renderAuditReport.mjs、temporalRepair.mjs、subShotPlan.mjs、…）
+   - `skills\videoSkills\v9-tela-sound-cover\scripts\`（prepareBgmCover.py、bgmResearch.py、bgmLibrary.py、bgmCompose.py、synthBgm.py、bgmAcquire.py、prepareBgmMix.py、mixBgm.py、masterAudio.py、makeCover.py、makeCopyHashtags.py，以及發布用的 preparePublish.py／uploadSocial.py／hkProxy.py／uploadGithub.py）
+   - 本技能只新增編排用的 `T-telaPipeline\scripts\gate.mjs`（Gate 記錄／驗證，寫 `<分支>\V-007\gateApprovals.json`，不碰原腳本與輸出目錄）。
+   - 細節規則以三個原技能的 SKILL.md 為準：`..\v7-tela-generate\SKILL.md`、`..\v8-tela-audit\SKILL.md`、`..\v9-tela-sound-cover\SKILL.md`。V-009 原技能仍保留其社媒發布段落，但本流水線的 V-009 階段**只做後期**；發布／分發用獨立技能 `S-socialPublish`（鏡像目錄 `s-socialpublish`）。
 2. **產物分開保存**（照舊）：
-   - `<分支目錄>\T-007\`：逐鏡成片 `A1.mp4`／`A1_second.mp4`／`A1_upscale.mp4`、`shotQueue.json`、`master_first.mp4`／`master_second.mp4`／`master_upscale.mp4`、`gateApprovals.json`、`T-007-report-*.html`
-   - `<分支目錄>\T-008\`：`shots\<code>[_second|_upscale]\`（逐鏡審計）、`shots\boundaries\<stage>\`、`gate\<stage>\gateReport.md`（本流水線 Gate 報告）
-   - `<分支目錄>\T-009\`：`bgmBrief.json`／`bgmResearch.json`／`bgmResearch.md`（BGM 網上調研與選用 Gate）／`bgmLibrarySearch.json`／`bgmLibrarySearch.md`／`bgmLibraryManual.json`／`bgmLibraryManifest.json`／`bgm\library\L*.mp3`（素材庫替換候選）／`bgmPreviewManifest.json`／`bgm\previews\B*.mp3`（≥4 個完整 BGM MP3 試聽候選）／`bgmScorePlan.json`／`bgmScoreBible.md`／`bgm\`（合成或下載的 BGM）／`bgmProvenance.json`、`bgmRecommendations*.json`、`bgmMixPlan.json`、`final_bgm.mp4`／`final_master.mp4`、`covers\`（viral／punch／suspense 等＋`coverSheet.jpg`）、`subtitles\`（可選）、`bgmCoverReport.md`
+   - `<分支目錄>\V-007\`：逐鏡成片 `A1.mp4`／`A1_second.mp4`／`A1_upscale.mp4`、`shotQueue.json`、`master_first.mp4`／`master_second.mp4`／`master_upscale.mp4`、`gateApprovals.json`、`V-007-report-*.html`
+   - `<分支目錄>\V-008\`：`shots\<code>[_second|_upscale]\`（逐鏡審計）、`shots\boundaries\<stage>\`、`gate\<stage>\gateReport.md`（本流水線 Gate 報告）
+   - `<分支目錄>\V-009\`：`bgmBrief.json`／`bgmResearch.json`／`bgmResearch.md`（BGM 網上調研與選用 Gate）／`bgmLibrarySearch.json`／`bgmLibrarySearch.md`／`bgmLibraryManual.json`／`bgmLibraryManifest.json`／`bgm\library\L*.mp3`（素材庫替換候選）／`bgmPreviewManifest.json`／`bgm\previews\B*.mp3`（≥4 個完整 BGM MP3 試聽候選）／`bgmScorePlan.json`／`bgmScoreBible.md`／`bgm\`（合成或下載的 BGM）／`bgmProvenance.json`、`bgmRecommendations*.json`、`bgmMixPlan.json`、`final_bgm.mp4`／`final_master.mp4`、`covers\`（viral／punch／suspense 等＋`coverSheet.jpg`）、`subtitles\`（可選）、`bgmCoverReport.md`
 3. **命令工作目錄**：cwd = `D:\Los-TELA-WebUI-Windows`，腳本用 `skills\videoSkills\...` 前綴（與原 SKILL.md 內省略前綴的相對路徑等價，已驗證可行）。
 4. **三個人工 Gate 是硬 Gate**：一采全過、二采全過、超分全過，三次都要**當次**發 MP4＋報告給用戶，**等用戶在對話中明確回覆「通過」**才可進入下一步。不得用先前概括授權、不得自行通過。詳見 `references/gate-protocol.md`。
-   - **唯一前置例外（v1.5.0；G 系列同）＝G／R 系列首輪一采台詞審閱版（Step 1Z）**：G 技能（`G-剧情带货15秒技能`，G-002／G-004）與 R 技能（`R-remakeWorkflow`，Z-003／Z-005）都已把台詞審閱移到 T 一采之後，所以由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\Z-003\script.json`）進來的 branch 且 `approval.status !== "approved"` **第一步走 Step 1Z**：整段一采完成後**不做 T-008 審計**，用 `shotConcat --stage first --segment all --skipAuditGate` 合成 `master_first.mp4`，**同一回覆**發 MP4＋逐鏡台詞表（G：`G-剧情带货15秒技能\scripts\g-dialogue-list.mjs`；Z：`r-dialogue-list.mjs`）。呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采；用戶回覆修改就改 G-002／G-003／G-004（或 Z-003／Z-004／Z-005）→ 只重抽受影響鏡 → 重拼再發；**用戶明確回覆「通過」後**寫 `G-002`（或 `Z-003`）`/script.json.approval.status="approved"`（`g-check-script.mjs`／`r-check-script.mjs` PASS＋sync），然後先至返標準流程：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 Gate 1 → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → T-009。`--skipAuditGate` **只准**用於 Step 1Z 台詞審閱版，其他地方一律禁止。
-5. **全程監控直到該階段完成**：生成／審計命令以背景方式執行並**持續輪詢到完成**（job 狀態、日誌、`--list`），不可只提交就回報。T-008 自動準備證據後，必須接著做逐鏡審計，不可只停在生成完成。**但每次母版交付後必須立即結束該回覆（見鐵則 12），不得在同一輪等下一階段。** 若輪詢途中豆包會話已到 2 小時上限而中斷：TELA 本機隊列唔受影響、照跑；用戶下一次喺對話回覆（例「繼續」）時，第一件事跑 `gate.mjs status` 由磁盤（`shotQueue.json`／`master_*.mp4`／`deliveryState.json`／`gateApprovals.json`）接續，唔靠聊天記憶、唔重做已完成階段。
-6. **每步 Projects 同步**：開始前 `pull`，每輪生成／審計／Gate／T-009 後立即 `sync`（`<productSlug>/<videoSlug>/T-00X`），`ok:true` 且 `pushed:true` 才算成功。
+   - **唯一前置例外（v1.5.0；G 系列同）＝G／R 系列首輪一采台詞審閱版（Step 1Z）**：G 技能（`G-剧情带货15秒技能`，G-002／G-004）與 R 技能（`R-remakeWorkflow`，R-003／R-005）都已把台詞審閱移到 T 一采之後，所以由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\R-003\script.json`）進來的 branch 且 `approval.status !== "approved"` **第一步走 Step 1Z**：整段一采完成後**不做 V-008 審計**，用 `shotConcat --stage first --segment all --skipAuditGate` 合成 `master_first.mp4`，**同一回覆**發 MP4＋逐鏡台詞表（G：`G-剧情带货15秒技能\scripts\g-dialogue-list.mjs`；Z：`r-dialogue-list.mjs`）。呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采；用戶回覆修改就改 G-002／G-003／G-004（或 R-003／R-004／R-005）→ 只重抽受影響鏡 → 重拼再發；**用戶明確回覆「通過」後**寫 `G-002`（或 `R-003`）`/script.json.approval.status="approved"`（`g-check-script.mjs`／`r-check-script.mjs` PASS＋sync），然後先至返標準流程：Step 2 V-008 逐鏡審計 → Step 3 修 → Step 4 Gate 1 → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → V-009。`--skipAuditGate` **只准**用於 Step 1Z 台詞審閱版，其他地方一律禁止。
+5. **全程監控直到該階段完成**：生成／審計命令以背景方式執行並**持續輪詢到完成**（job 狀態、日誌、`--list`），不可只提交就回報。V-008 自動準備證據後，必須接著做逐鏡審計，不可只停在生成完成。**但每次母版交付後必須立即結束該回覆（見鐵則 12），不得在同一輪等下一階段。** 若輪詢途中豆包會話已到 2 小時上限而中斷：TELA 本機隊列唔受影響、照跑；用戶下一次喺對話回覆（例「繼續」）時，第一件事跑 `gate.mjs status` 由磁盤（`shotQueue.json`／`master_*.mp4`／`deliveryState.json`／`gateApprovals.json`）接續，唔靠聊天記憶、唔重做已完成階段。
+6. **每步 Projects 同步**：開始前 `pull`，每輪生成／審計／Gate／V-009 後立即 `sync`（`<productSlug>/<videoSlug>/T-00X`），`ok:true` 且 `pushed:true` 才算成功。
 7. **審計標準**：逐幀、不抽樣、產品道具必放大核對（漏檢＝審計失效）；每階段重做全套；Step 5 預設不做（`multiAngleOptimizations: []`）。
-8. **場景錨點與空間連續性（2026-12-24 新增鐵則；2026-12-26 r13 更新）**：同一 scene 所有鏡必須共用同一組場景錨點圖（禁止「有櫃版／去櫃版」混用）；Space Map 世界坐標先寫死，機位用世界方位寫、畫面左右由機位推導；人物站位用世界座標、跨鏡不得瞬移；物理遵守真實世界。T-008 必做跨鏡並排核對（8 項勾核＋`T-008\shots\_scene\<scene>\compare.jpg`＋`auditFindings.json.sceneAnchorCheck`）。**場景資產五步流程（2026-12-26 r13 用戶定）**：① 施工圖 `SCxx_PLAN`（室內＝鳥瞰俯視圖、戶外＝微縮模型圖，只作布局母版，不入 refs）→ ② 標注圖（在俯視圖上標 A／B 機位＋人物站位：A＝俯視圖左上角面向右下角，B＝右下角面向左上角）→ ③ A／B 白模圖（按俯視圖尺寸 3D 光線投射，人眼 1.5m、約 84°、16:9）→ ④ 渲染寫實空景錨圖 `SCxx_CAM_A`／`SCxx_CAM_B`（16:9、純空景無人物、豎直牆角線、窗只嵌在轉角後側牆）→ ⑤ 場景資產審計 PASS 才入 refs。每鏡一角度錨圖（按機位 A 用 CAM_A、B 用 CAM_B）；施工圖／標注圖／白模圖不入任何 refs；wide 主視角→反打 OTS 派生鏈、逐分鏡角度圖、360° 白模視頻與 equirect 全景一律已廢止。詳見 `references/scene-anchor-and-spatial-continuity.md`。
+8. **場景錨點與空間連續性（2026-12-24 新增鐵則；2026-12-26 r13 更新）**：同一 scene 所有鏡必須共用同一組場景錨點圖（禁止「有櫃版／去櫃版」混用）；Space Map 世界坐標先寫死，機位用世界方位寫、畫面左右由機位推導；人物站位用世界座標、跨鏡不得瞬移；物理遵守真實世界。V-008 必做跨鏡並排核對（8 項勾核＋`V-008\shots\_scene\<scene>\compare.jpg`＋`auditFindings.json.sceneAnchorCheck`）。**場景資產五步流程（2026-12-26 r13 用戶定）**：① 施工圖 `SCxx_PLAN`（室內＝鳥瞰俯視圖、戶外＝微縮模型圖，只作布局母版，不入 refs）→ ② 標注圖（在俯視圖上標 A／B 機位＋人物站位：A＝俯視圖左上角面向右下角，B＝右下角面向左上角）→ ③ A／B 白模圖（按俯視圖尺寸 3D 光線投射，人眼 1.5m、約 84°、16:9）→ ④ 渲染寫實空景錨圖 `SCxx_CAM_A`／`SCxx_CAM_B`（16:9、純空景無人物、豎直牆角線、窗只嵌在轉角後側牆）→ ⑤ 場景資產審計 PASS 才入 refs。每鏡一角度錨圖（按機位 A 用 CAM_A、B 用 CAM_B）；施工圖／標注圖／白模圖不入任何 refs；wide 主視角→反打 OTS 派生鏈、逐分鏡角度圖、360° 白模視頻與 equirect 全景一律已廢止。詳見 `references/scene-anchor-and-spatial-continuity.md`。
 9. **媒體交付**：MP4 一律用 `<RichMediaCard>{"refs":["<絕對路徑>"]}</RichMediaCard>`（只放媒體）；報告用 `present_files`。**用戶在移動端或在對話內看時**：先用 `FileBatchUpload` 上傳本機 MP4 取得 URL，再放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（移動端看不到本機絕對路徑）。
-10. **跨鏡錨點矩陣與質檢修復閉環（2026-12-25 新增鐵則）**：沒有獲批錨點（anchorSet／characterLock／sceneLock／視覺聖經）不得判 PASS，只可交差異清單；Step 1.5 先填錨點表與允許變化；T-008 必跑步驟 3.8 八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查與同矩陣回歸；3 級必須清零，2 級遺留需具名批准，最終判定只可 `PASS`／`CONDITIONAL PASS`／`FAIL`；重抽前先 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收。詳見 `references/cross-shot-audit-and-qc-repair.md`。
-11. **T 入口生成前預檢與六雷區合規（v1.10.0 新增鐵則）**：T-007（含 Step 1Z）提交生成前，必須讀 `references/preflightAndCompliance.md`，對實際會投餵的提示詞（T-005／Z-005）與 TELA assets（T-006／Z-005）跑一次 **Fast Preflight**（A–F 白話預檢＋包絡／模型可見載荷／冷啟動／2.5 段級執行合同／導演化／拓撲與 CUT／CUT 本體／容量因果／表演反轉／聲音衛生十道硬門）＋機械驗證＋六雷區合規；結果寫入 `<branch>\T-007\preflightAndCompliance.json` 與 `.md`。只有 `result` 為 `PASS` 或 `FIXED` 才可進 Step 1；`FAIL` 或記錄缺失一律不得提交 `shotQueue`。T 入口預檢與 R 技能 Z-005 的預檢各自執行，R 已 PASS 仍要由 T 按實際檔核對，不可互相取代；T 入口預檢亦不取代 T-008 生成後逐幀審計。詳見 `references/preflightAndCompliance.md`。
-12. **交付即停・對話續跑（v1.11.0／1.11.2，2026-12-25 用戶定）**：使用 TELA 生成時，**每一支母版通過（該階段全鏡 T-008 審計 PASS）合成之後，都要當次發給用戶，發完即停、等用戶喺對話回覆再繼續**：
-    - **四支必發母版**：① 一采母版 `T-007\master_first.mp4`（Gate 1；G／R 系列首輪台詞審閱版 Step 1Z 亦發同一支）；② 二采母版 `T-007\master_second.mp4`（Gate 2）；③ 超分母版 `T-007\master_upscale.mp4`（Gate 3）；④ 完整成片 `T-009\final_master.mp4`（T-009 後期完成）。缺任何一支＝交付未完成。
+10. **跨鏡錨點矩陣與質檢修復閉環（2026-12-25 新增鐵則）**：沒有獲批錨點（anchorSet／characterLock／sceneLock／視覺聖經）不得判 PASS，只可交差異清單；Step 1.5 先填錨點表與允許變化；V-008 必跑步驟 3.8 八維矩陣（每格證據＋0–3 級）、L1–L4 修復路由、真人／AI 混合 8 項光照檢查與同矩陣回歸；3 級必須清零，2 級遺留需具名批准，最終判定只可 `PASS`／`CONDITIONAL PASS`／`FAIL`；重抽前先 Retake 五判、一次只改一個變量、同類失敗 2 次先診斷、動作鏡三通道驗收。詳見 `references/cross-shot-audit-and-qc-repair.md`。
+11. **T 入口生成前預檢與六雷區合規（v1.10.0 新增鐵則）**：V-007（含 Step 1Z）提交生成前，必須讀 `references/preflightAndCompliance.md`，對實際會投餵的提示詞（V-005／R-005）與 TELA assets（V-006／R-005）跑一次 **Fast Preflight**（A–F 白話預檢＋包絡／模型可見載荷／冷啟動／2.5 段級執行合同／導演化／拓撲與 CUT／CUT 本體／容量因果／表演反轉／聲音衛生十道硬門）＋機械驗證＋六雷區合規；結果寫入 `<branch>\V-007\preflightAndCompliance.json` 與 `.md`。只有 `result` 為 `PASS` 或 `FIXED` 才可進 Step 1；`FAIL` 或記錄缺失一律不得提交 `shotQueue`。T 入口預檢與 R 技能 R-005 的預檢各自執行，R 已 PASS 仍要由 T 按實際檔核對，不可互相取代；T 入口預檢亦不取代 V-008 生成後逐幀審計。詳見 `references/preflightAndCompliance.md`。
+12. **交付即停・對話續跑（v1.11.0／1.11.2，2026-12-25 用戶定）**：使用 TELA 生成時，**每一支母版通過（該階段全鏡 V-008 審計 PASS）合成之後，都要當次發給用戶，發完即停、等用戶喺對話回覆再繼續**：
+    - **四支必發母版**：① 一采母版 `V-007\master_first.mp4`（Gate 1；G／R 系列首輪台詞審閱版 Step 1Z 亦發同一支）；② 二采母版 `V-007\master_second.mp4`（Gate 2）；③ 超分母版 `V-007\master_upscale.mp4`（Gate 3）；④ 完整成片 `V-009\final_master.mp4`（V-009 後期完成）。缺任何一支＝交付未完成。
     - **發送四件事（同一回覆、按次序；MP4 同報告必須一齊發，唔可以只發 MP4——同一對話兩小時內完成都一樣，唔係只有跨會話才要做）**：
       1. `FileBatchUpload` 上傳母版取 URL → 最終回覆放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（只放媒體）。
-      2. **報告文件用 `present_files` 發**：Gate 階段必發 `T-008\gate\<stage>\gateReport.md` ＋主審計 `T-008\shots\<code>\auditReport.html`（1–3 份代表）；Step 1Z 發逐鏡台詞表；完整成片發 `T-009\bgmCoverReport.md`＋`coverSheet.jpg`／主封面（＋文案／Hashtag 如有）。**每次完成回覆都要講清楚發生咩事（唔係硬性卡檔名，而係回覆要完整）。**
+      2. **報告文件用 `present_files` 發**：Gate 階段必發 `V-008\gate\<stage>\gateReport.md` ＋主審計 `V-008\shots\<code>\auditReport.html`（1–3 份代表）；Step 1Z 發逐鏡台詞表；完整成片發 `V-009\bgmCoverReport.md`＋`coverSheet.jpg`／主封面（＋文案／Hashtag 如有）。**每次完成回覆都要講清楚發生咩事（唔係硬性卡檔名，而係回覆要完整）。**
       3. **對話正文寫「交付摘要」**（用戶喺手機直接睇到，唔使開檔都知發生咩事）：Gate 名／階段、N/N 鏡 PASS、逐鏡 verdict（例 `A1 PASS、A2 PASS（曾 FAIL：台詞重複，已重抽 1 次）…`）、發現與已修復問題（S0/S1/S2 數、重抽次數與原因）、遺留問題／限制如實寫（未跑 ASR、未做 OCR 等）、母版規格（檔名／幀數／秒數／MB／sha256 前 8 位）、下一步（回覆「通過」會做咩）。
-      4. 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<URL>" --reports "<gateReport.md>|<auditReport.html>…"` 寫入 `<branch>\T-007\deliveryState.json`（記母版檔名／大小／幀數／sha256／URL／**報告檔清單**／deliveredAt，狀態＝等用戶回覆）。正式階段（first／second／upscale／final）冇畀 `--reports` 時自動用預設 `T-008\gate\<stage>\gateReport.md`／`T-009\bgmCoverReport.md`；報告檔缺失只會 ⚠ 警告（唔硬性卡死），但回覆正文照樣要寫齊交付摘要。
-    - **然後立即結束回覆（交付即停）**：唔可以喺同一回覆／同一輪繼續輪詢下一階段、唔可以跟住做二采／超分／T-009、唔可以自己 `--approve`／`record`。回覆文案要寫明「已發送邊支母版、等你回覆『通過』或修改意見」。
+      4. 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<URL>" --reports "<gateReport.md>|<auditReport.html>…"` 寫入 `<branch>\V-007\deliveryState.json`（記母版檔名／大小／幀數／sha256／URL／**報告檔清單**／deliveredAt，狀態＝等用戶回覆）。正式階段（first／second／upscale／final）冇畀 `--reports` 時自動用預設 `V-008\gate\<stage>\gateReport.md`／`V-009\bgmCoverReport.md`；報告檔缺失只會 ⚠ 警告（唔硬性卡死），但回覆正文照樣要寫齊交付摘要。
+    - **然後立即結束回覆（交付即停）**：唔可以喺同一回覆／同一輪繼續輪詢下一階段、唔可以跟住做二采／超分／V-009、唔可以自己 `--approve`／`record`。回覆文案要寫明「已發送邊支母版、等你回覆『通過』或修改意見」。
     - **下一輪由用戶回覆驅動**：用戶喺對話回覆「通過」／修改意見／「繼續」後先開新一輪；**每輪第一件事**跑 `node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"`，按磁盤狀態（`shotQueue.json`、`deliveryState.json`、`gateApprovals.json`）同「下一步建議」接續——因為豆包會話約 2 小時上限（可能已超時或開咗新會話），**一律唔靠聊天記憶**。
     - **過期交付自動作廢**：母版內容一變（重新合成／重抽，SHA-256 不同）→ `deliveryState.json` 舊交付即失效（`gate.mjs status` 顯示「舊交付已失效」），必須重新發送＋重新 `gate.mjs deliver`；舊交付未重發不得當已交付。
     - **未收到明確「通過」**：不得 `shotQueue --approve first|second`、不得 `gate.mjs record`、不得開始下一階段。用戶要求修改 → 按問題鏡重抽流程，重新合成母版、重新發同一支母版、重新等回覆。
     - **正常路徑 vs 定時任務延長（2026-12-25 用戶定）**：預設係**兩小時內喺同一對話完成**——每階段通過就喺同一回覆「好似平時完工咁」發母版＋報告＋交付摘要（見上面四件事），發完即停，用戶回覆後下一輪 `gate.mjs status` 續跑。**本地定時任務只係「兩小時／對話時限內完成唔到」時嘅延長機制**：佢接手繼續盯 TELA 隊列，**完成後要以「時限內完成時完全相同嘅回覆」回覆用戶**——母版（`RichMediaCard`）＋報告（`present_files`）＋正文交付摘要＋`gate.mjs deliver` 記錄，並明確講已發邊支母版、發生咗咩事、等用戶回覆咩；**唔可以只報「已完成」、只貼路徑或只發 MP4 冇交代**。呢個唔係硬性檔名規矩，核心係：無論同一對話完成定定時任務延長完成，用戶收到嘅都係同樣完整嘅回覆。
 
-13. **每小時檢查母版：未完成不發；每完成一個階段母版／完整成片才在原對話發一次「继续」（v1.13.0，2026-12-26 用戶定；取代 v1.12.0 的 2 小時制）**：豆包對話有時限，但 TELA 本機生成／審計隊列可一直跑。所以**每一次生成（每一個對話）**一進入 T 技能建立生成任務就要登記監控，由**監控起點（register／touch 時間）**開始計，**不需要等滿 2 小時**：
-    - **生成開始即登記（Step 0 第 5 步，必做）**：`node skills\T-telaPipeline\scripts\continueWatch.mjs register --folder "<branch>" --title "<片名>"`（不給 `--conv` 時自動取 `$env:MCP_VM_CONVERSATION_ID`＝當前對話 ID；亦可用 `--conv <對話ID>` 指定）。這會寫 `<branch>\T-007\continueWatch.json`、生成該對話專屬腳本 `<branch>\T-007\continue-watch.cmd`，並把分支登入全域 `state\continueWatch\registry.json`。**每一輪新對話（用戶回覆開始的新一輪生成）第一件事要 `continueWatch.mjs touch --folder "<branch>"` 或重新 `register`。**
+13. **每小時檢查母版：未完成不發；每完成一個階段母版／完整成片才在原對話發一次「继续」（v1.13.0，2026-12-26 用戶定；取代 v1.12.0 的 2 小時制）**：豆包對話有時限，但 TELA 本機生成／審計隊列可一直跑。所以**每一次生成（每一個對話）**一進入 V 技能建立生成任務就要登記監控，由**監控起點（register／touch 時間）**開始計，**不需要等滿 2 小時**：
+    - **生成開始即登記（Step 0 第 5 步，必做）**：`node skills\T-telaPipeline\scripts\continueWatch.mjs register --folder "<branch>" --title "<片名>"`（不給 `--conv` 時自動取 `$env:MCP_VM_CONVERSATION_ID`＝當前對話 ID；亦可用 `--conv <對話ID>` 指定）。這會寫 `<branch>\V-007\continueWatch.json`、生成該對話專屬腳本 `<branch>\V-007\continue-watch.cmd`，並把分支登入全域 `state\continueWatch\registry.json`。**每一輪新對話（用戶回覆開始的新一輪生成）第一件事要 `continueWatch.mjs touch --folder "<branch>"` 或重新 `register`。**
     - **監控進程**：Windows 計劃任務 `TELA-ContinueWatch` **每 1 小時**執行 `continueWatch.mjs run --all`（只讀檢查，隱藏無窗口）。亦可手動：`node skills\T-telaPipeline\scripts\continueWatch.mjs run --all --dry-run`（只看判斷不發送）／`run --folder "<branch>"`（立即跑一次該對話腳本，等同執行 `continue-watch.cmd`）。
     - **觸發條件**：
       1. **母版未完成 → 不發任何訊息**（不再因逾時或未完成而發）。
-      2. **母版已完成（第一次被發現）→ 在該母版對應的原對話發一次「继续」**，一采 `master_first.mp4` 完成發一次、二采 `master_second.mp4` 完成發一次、超分 `master_upscale.mp4` 完成發一次、T-009 完整成片 `final_master.mp4` 完成發一次（共最多 4 次）。
-      3. 「完成」＝該階段全部鏡頭 `status=done` 且檔案存在、`T-007\master_<stage>.mp4` 存在且 mtime 不早於最後鏡頭；完整成片＝`T-009\final_master.mp4` 存在。
+      2. **母版已完成（第一次被發現）→ 在該母版對應的原對話發一次「继续」**，一采 `master_first.mp4` 完成發一次、二采 `master_second.mp4` 完成發一次、超分 `master_upscale.mp4` 完成發一次、V-009 完整成片 `final_master.mp4` 完成發一次（共最多 4 次）。
+      3. 「完成」＝該階段全部鏡頭 `status=done` 且檔案存在、`V-007\master_<stage>.mp4` 存在且 mtime 不早於最後鏡頭；完整成片＝`V-009\final_master.mp4` 存在。
       4. 每個母版以「階段＋母版 sha 前 10 位」signature 記在 `continueWatch.json` 的 `sent`，同一母版只發一次、不重發；新母版（重拼後 sha 變了）才會再發一次。監控只讀檔、不殺進程、不動 `shotQueue.json`、不 approve、不重抽。
-    - **觸發動作**：`doubao --resume <conversationId> -p "继续" --output-format json --permission-mode always_allow`（官方豆包 CLI，已登入同一豆包帳號；在原對話中以「用戶訊息：继续」出現），**只發「继续」兩個字**，唔上傳、唔改檔、唔審批、唔重抽、唔刪檔；之後由原對話裡的豆包自己按磁盤狀態續跑（例如母版完成時回原對話做交付回覆）。stdout/stderr 寫 `<branch>\T-007\continueWatch.log`；每輪判斷寫 `state\continueWatch\watch.log`。
+    - **觸發動作**：`doubao --resume <conversationId> -p "继续" --output-format json --permission-mode always_allow`（官方豆包 CLI，已登入同一豆包帳號；在原對話中以「用戶訊息：继续」出現），**只發「继续」兩個字**，唔上傳、唔改檔、唔審批、唔重抽、唔刪檔；之後由原對話裡的豆包自己按磁盤狀態續跑（例如母版完成時回原對話做交付回覆）。stdout/stderr 寫 `<branch>\V-007\continueWatch.log`；每輪判斷寫 `state\continueWatch\watch.log`。
     - **常用指令**：`continueWatch.mjs status --all`（看每個對話監控狀態／判斷原因／已發次數）、`touch`（新一輪重設計時）、`unregister --folder "<branch>"`（除下登記）、`reset-sent --folder "<branch>"`（清已發記錄）。
     - **與鐵則 12 的關係**：鐵則 12 講同一對話內完成時要發母版＋報告＋摘要、發完即停；本條講每小時檢查，母版未完成時不發，母版（一采／二采／超分／完整成片）完成后由本機監控在原對話發一次「继续」，讓原對話豆包接續交付／下一階段。
 
-15. **共用 TELA 隊列鐵則（2026-12-26 用戶定，不可違反）**：TELA WebUI（127.0.0.1:3002）係全機所有項目／session 共用嘅唯一隊列；所有 TELA 生成（一采、單鏡重抽、二采、超分）只准經正常渠道 `POST /api/jobs` 排隊（`shotQueue.mjs`／`telaGenerate.mjs`／`generateRefAsset.mjs` 已係正常渠道），只可輪詢自己提交嘅 job。**禁止**：① 呼叫 `/api/jobs/:id/cancel` 取消任何 running／queued job（包括自己嘅排隊 job）；② `DELETE /api/jobs/:id` 或改寫 TELA `server\data`／`outputs`；③ 直連常駐 `tela serve` 8765（`/v1/videos`、`/free` 等）繞過 3002 隊列插隊；④ `taskkill`／`Stop-Process`／`pkill`／重啟 TELA server 或 serve 進程（維護重啟只可等隊列完全空檔）；⑤ 改 TELA 設定（`/api/system/*`、`/api/config`、`/api/models/init-dir`）。隊列被佔用只可以等，唔可以清隊。技能腳本改動後必須跑 `node skills\videoSkills\t7-tela-generate\scripts\telaQueueGuard.mjs` PASS（掃描整個 skills 目錄確認冇上述危險呼叫）才可交付。
+15. **共用 TELA 隊列鐵則（2026-12-26 用戶定，不可違反）**：TELA WebUI（127.0.0.1:3002）係全機所有項目／session 共用嘅唯一隊列；所有 TELA 生成（一采、單鏡重抽、二采、超分）只准經正常渠道 `POST /api/jobs` 排隊（`shotQueue.mjs`／`telaGenerate.mjs`／`generateRefAsset.mjs` 已係正常渠道），只可輪詢自己提交嘅 job。**禁止**：① 呼叫 `/api/jobs/:id/cancel` 取消任何 running／queued job（包括自己嘅排隊 job）；② `DELETE /api/jobs/:id` 或改寫 TELA `server\data`／`outputs`；③ 直連常駐 `tela serve` 8765（`/v1/videos`、`/free` 等）繞過 3002 隊列插隊；④ `taskkill`／`Stop-Process`／`pkill`／重啟 TELA server 或 serve 進程（維護重啟只可等隊列完全空檔）；⑤ 改 TELA 設定（`/api/system/*`、`/api/config`、`/api/models/init-dir`）。隊列被佔用只可以等，唔可以清隊。技能腳本改動後必須跑 `node skills\videoSkills\v7-tela-generate\scripts\telaQueueGuard.mjs` PASS（掃描整個 skills 目錄確認冇上述危險呼叫）才可交付。
 
 ## 三個人工 Gate 一覽
 
 | Gate | 觸發條件 | 要發給用戶（發完即停） | 用戶明確回覆「通過」後（下一輪先 `gate.mjs status`，依序執行） | 然後進入 |
 | --- | --- | --- | --- | --- |
-| **Gate 1 一采** | 一采全鏡 PASS → `shotConcat --stage first --segment all` → `master_first.mp4` | MP4＋`T-008\gate\first\gateReport.md`（＋各鏡 `auditReport.html`）→ `gate.mjs deliver --stage first --url "<URL>" --reports "<gateReport.md|auditReport.html>"`（並發報告＋正文摘要） | `shotQueue.mjs --approve first --note "<原文>"` → `gate.mjs record --gate first --note "<原文>"` | 二采 |
-| **Gate 2 二采** | 二采全鏡 PASS → `shotConcat --stage second --segment all` → `master_second.mp4` | MP4＋`T-008\gate\second\gateReport.md` → `gate.mjs deliver --stage second --url "<URL>" --reports "<gateReport.md|auditReport.html>"`（並發報告＋正文摘要） | `shotQueue.mjs --approve second --note "<原文>"` → `gate.mjs record --gate second --note "<原文>"` | 超分 |
-| **Gate 3 超分** | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → `master_upscale.mp4` | MP4＋`T-008\gate\upscale\gateReport.md` → `gate.mjs deliver --stage upscale --url "<URL>" --reports "<gateReport.md|auditReport.html>"`（並發報告＋正文摘要） | `gate.mjs record --gate upscale --note "<原文>"` → `gate.mjs verify --gate upscale` 必須 OK | T-009 後期（見 Step 7；做到 BGM 試聽 Gate 發 MP3 後同樣發完即停） |
-| **T-009 完整成片** | T-009 後期完成 → `T-009\final_master.mp4` | MP4＋`bgmCoverReport.md`／封面 → `gate.mjs deliver --stage final --url "<URL>" --reports "<bgmCoverReport.md|封面>"`（發報告＋正文摘要，發完即停） | 用戶回覆修改 → 改後重發；無修改 → 完成（發布用 `S-socialPublish`） | — |
+| **Gate 1 一采** | 一采全鏡 PASS → `shotConcat --stage first --segment all` → `master_first.mp4` | MP4＋`V-008\gate\first\gateReport.md`（＋各鏡 `auditReport.html`）→ `gate.mjs deliver --stage first --url "<URL>" --reports "<gateReport.md|auditReport.html>"`（並發報告＋正文摘要） | `shotQueue.mjs --approve first --note "<原文>"` → `gate.mjs record --gate first --note "<原文>"` | 二采 |
+| **Gate 2 二采** | 二采全鏡 PASS → `shotConcat --stage second --segment all` → `master_second.mp4` | MP4＋`V-008\gate\second\gateReport.md` → `gate.mjs deliver --stage second --url "<URL>" --reports "<gateReport.md|auditReport.html>"`（並發報告＋正文摘要） | `shotQueue.mjs --approve second --note "<原文>"` → `gate.mjs record --gate second --note "<原文>"` | 超分 |
+| **Gate 3 超分** | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → `master_upscale.mp4` | MP4＋`V-008\gate\upscale\gateReport.md` → `gate.mjs deliver --stage upscale --url "<URL>" --reports "<gateReport.md|auditReport.html>"`（並發報告＋正文摘要） | `gate.mjs record --gate upscale --note "<原文>"` → `gate.mjs verify --gate upscale` 必須 OK | V-009 後期（見 Step 7；做到 BGM 試聽 Gate 發 MP3 後同樣發完即停） |
+| **V-009 完整成片** | V-009 後期完成 → `V-009\final_master.mp4` | MP4＋`bgmCoverReport.md`／封面 → `gate.mjs deliver --stage final --url "<URL>" --reports "<bgmCoverReport.md|封面>"`（發報告＋正文摘要，發完即停） | 用戶回覆修改 → 改後重發；無修改 → 完成（發布用 `S-socialPublish`） | — |
 
 - **Gate 報告必含（v1.9.0）**：錨點表＋允許變化、鏡頭×八維矩陣摘要（0–3 級數量）、L1–L4 修復路由、真人／AI 混合光照檢查（如適用）、回歸 `finalVerdict`。`3 級未清零` 不得送 Gate；`CONDITIONAL PASS` 必須在 Gate 發送文字明列 2 級遺留項與具名批准人；Gate 通過 `note` 引用批准原文與遺留清單。
 - **報告必發（唔可以只發 MP4）**：每次交付＝① `<RichMediaCard>` 母版 MP4；② `present_files` 報告檔（`gateReport.md` 必發＋代表 `auditReport.html`；Step 1Z＝逐鏡台詞表；完整成片＝`bgmCoverReport.md`＋封面）；③ 對話正文「交付摘要」（N/N PASS、逐鏡 verdict、已修／遺留問題、限制、母版規格、下一步）。三者齊＝交付完成；同一對話兩小時內完成嘅正式任務同樣要做。
 - 確認失效（**單鏡 lineage：單鏡重抽只清該鏡自己的下游，不清空全片下游**）：單鏡一采重抽（`--stage first --code X --force`）→ 只清該鏡的 second／upscale（**其他鏡已通過的二采／超分保留、不歸檔**），並撤銷一采／二采確認（母版會變，需重拼母版重新過 Gate）；單鏡二采重抽（`--stage second --code X --force`）→ 只清該鏡的 upscale（其他鏡超分保留），撤銷二采確認；超分單鏡重抽只替換該鏡。只有整段一采重跑（`--stage first --auto --force`）或整段二采重跑（`--stage second --auto --force`）才清空全片下游並撤銷相應確認。母版重合成內容一變（SHA-256 不同）→ 舊確認自動作廢。`gate.mjs status` 會直接顯示「驗證：OK／失效」。
-- 用戶在 Gate 說「要改／再抽」→ 按 T-008 問題鏡重抽流程處理，重新全 PASS、重新合成母版、重新發同一 Gate。
-- **T-009 BGM 試聽批准 Gate（不是 T-007/T-008 那三個影片 Gate，但同樣不可跳）**：超分 Gate 通過後自動完成熱門 BGM 網上調研，為 ≥4 個候選各準備一條完整 BGM MP3，跑 `bgmResearch.py --stage previews` 後**必須用 `present_files` 把全部 ≥4 個 MP3 發給用戶試聽**，然後停止等待；用戶明確回覆選定哪個（原文寫入 `--userReply`）並跑 `bgmResearch.py --stage approve --choice <ID> --userReply "<原文>"` exit 0 後，才可 `bgmCompose.py` 與任何合成／混音。用戶未回覆前不得合成。
+- 用戶在 Gate 說「要改／再抽」→ 按 V-008 問題鏡重抽流程處理，重新全 PASS、重新合成母版、重新發同一 Gate。
+- **V-009 BGM 試聽批准 Gate（不是 V-007/V-008 那三個影片 Gate，但同樣不可跳）**：超分 Gate 通過後自動完成熱門 BGM 網上調研，為 ≥4 個候選各準備一條完整 BGM MP3，跑 `bgmResearch.py --stage previews` 後**必須用 `present_files` 把全部 ≥4 個 MP3 發給用戶試聽**，然後停止等待；用戶明確回覆選定哪個（原文寫入 `--userReply`）並跑 `bgmResearch.py --stage approve --choice <ID> --userReply "<原文>"` exit 0 後，才可 `bgmCompose.py` 與任何合成／混音。用戶未回覆前不得合成。
 
 ## 流程（Step 0 → Step 8）
 
@@ -120,10 +120,10 @@ metadata:
    node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
    ```
    按「下一步建議」決定由哪一步接續，不重做已完成階段。輸出同時顯示每個階段母版的**交付記錄**（`deliveryState.json`：已發送時間／sha256／等用戶回覆；或「舊交付已失效，要重新發送」）。
-   - **對話續跑鐵則（見鐵則 12）**：豆包會話約 2 小時上限，上一個會話可能已超時或係新會話——**唔可以假設自己記得先前對話**，一律以 `gate.mjs status`＋磁盤檔案（`shotQueue.json`／`deliveryState.json`／`gateApprovals.json`／`master_*.mp4`／`T-009\final_master.mp4`）為準。
+   - **對話續跑鐵則（見鐵則 12）**：豆包會話約 2 小時上限，上一個會話可能已超時或係新會話——**唔可以假設自己記得先前對話**，一律以 `gate.mjs status`＋磁盤檔案（`shotQueue.json`／`deliveryState.json`／`gateApprovals.json`／`master_*.mp4`／`V-009\final_master.mp4`）為準。
    - `status` 顯示「已交付並等用戶回覆」→ 核對用戶今次訊息：係「通過」先做 `--approve`／`record` 再進下一階段；係修改意見就按問題鏡流程；係「繼續」就按下一步建議接續。
    - `status` 顯示某階段母版存在但「尚未記錄發送」或「舊交付已失效」→ 先逐支發送（`FileBatchUpload`→`<RichMediaCard>`→`gate.mjs deliver`），發完即停。
-4. 查看 T 入口預檢：`<branch>\T-007\preflightAndCompliance.json` 是否存在且 `result` 為 `PASS`／`FIXED`。未做、缺失、`FAIL`，或提示詞／資產已改而 `promptSha256` 不符 → 先做 **Step 0.5**，未通過不得提交生成。
+4. 查看 T 入口預檢：`<branch>\V-007\preflightAndCompliance.json` 是否存在且 `result` 為 `PASS`／`FIXED`。未做、缺失、`FAIL`，或提示詞／資產已改而 `promptSha256` 不符 → 先做 **Step 0.5**，未通過不得提交生成。
 5. **登記「每小時檢查母版：完成才發继续」監控（v1.13.0 鐵則 13，必做）**：本次生成所屬的對話一開跑就登記，這是該對話的專屬監控腳本：
    ```powershell
    # 首次：綁定 分支 ↔ 當前對話（--conv 省略時自動用 $env:MCP_VM_CONVERSATION_ID；亦可明示 --conv <對話ID>）
@@ -131,116 +131,116 @@ metadata:
    # 同一對話之後每一輪（用戶回覆後再生成）：重算 1 小時計時
    node skills\T-telaPipeline\scripts\continueWatch.mjs touch --folder "<branch>"
    ```
-   會建立 `<branch>\T-007\continueWatch.json` 與該對話專屬腳本 `<branch>\T-007\continue-watch.cmd`。由登記起就開始監控，**不需要等 2 小時**；Windows 計劃任務 `TELA-ContinueWatch` 每 1 小時跑 `continueWatch.mjs run --all`：**母版未完成 → 不發任何訊息**；**一采／二采／超分母版或 T-009 完整成片一完成（第一次被發現）→ 用豆包 CLI 在原對話發一次「继续」**，同一母版只發一次（見鐵則 13）。
-6. **啟動 TELA 生成必須隱藏（v1.14.0 鐵則 14，必做）**：本輪任何 `shotQueue.mjs`／`telaGenerate.mjs`／Tela server／watchdog 的啟動，都要用 `t7-tela-generate\scripts\launchHidden.vbs` 經 `wscript.exe //B //Nologo` 隱藏背景啟動（做法見鐵則 14／t7 技能「執行方式」第 2 條），**任何時候都不得開可見命令行窗口**。
+   會建立 `<branch>\V-007\continueWatch.json` 與該對話專屬腳本 `<branch>\V-007\continue-watch.cmd`。由登記起就開始監控，**不需要等 2 小時**；Windows 計劃任務 `TELA-ContinueWatch` 每 1 小時跑 `continueWatch.mjs run --all`：**母版未完成 → 不發任何訊息**；**一采／二采／超分母版或 V-009 完整成片一完成（第一次被發現）→ 用豆包 CLI 在原對話發一次「继续」**，同一母版只發一次（見鐵則 13）。
+6. **啟動 TELA 生成必須隱藏（v1.14.0 鐵則 14，必做）**：本輪任何 `shotQueue.mjs`／`telaGenerate.mjs`／Tela server／watchdog 的啟動，都要用 `v7-tela-generate\scripts\launchHidden.vbs` 經 `wscript.exe //B //Nologo` 隱藏背景啟動（做法見鐵則 14／t7 技能「執行方式」第 2 條），**任何時候都不得開可見命令行窗口**。
 
 ### Step 0.5 — T 入口生成前預檢與六雷區（必做，Step 1／Step 1Z 前）
 
-依 `references/preflightAndCompliance.md` 對實際提示詞與 TELA assets 跑一次，**不是只抄 R 的 Z-005 或 G 的 G-004 結果**：
+依 `references/preflightAndCompliance.md` 對實際提示詞與 TELA assets 跑一次，**不是只抄 R 的 R-005 或 G 的 G-004 結果**：
 
-1. **讀實際輸入**：`T-005\videoPrompts*.json／.md`＋`T-006\telaAssets\`；G 系列（`G-剧情带货15秒技能`，四步流程）無 T-005 時讀 `G-004\videoPrompts.json`／`h3Prompts.md`／`telaAssets\`，並對照 `G-002\script.json`、`G-002\storyboard.*`、`G-003\assets.json`；R 系列無 T-005 時讀 `Z-005\...`，對照 `Z-003`／`Z-004`。兩者皆無 → STOP 交回提示詞階段，不得自創。
-2. **跑 Fast Preflight**：A–F 白話預檢 → 十道硬門（逐鏡 H3 的 2.4／2.7 等不適用項寫 `N/A`＋原因；多 CUT 稿按實際核對）→ 機械驗證（T-005 跑 `segmentCheck.mjs`；G-004 核 `g-check-prompts.mjs`；Z-005 核 `r-check-prompts.mjs`；2.5 段級稿可用 `validate_prompt.py`／`validate_combat_prompt.py`，本機無腳本如實記「未提供腳本，人工檢查」，不得冒稱 PASS）→ 六雷區合規（提示詞、`<d>` 台詞、畫面文字、產品賣點、負面詞與資產提示詞；官方細則不保證 100% 過審）。
-3. **寫記錄**：`<branch>\T-007\preflightAndCompliance.json`＋`.md`，欄位含 `stage`、`checkedAt`、`promptSource[]`、`promptSha256`、`promptFormat`、`a_f`、`hardGates`、`mechanical`、`complianceReview`（`sixAreas`／`hits`／`result`）、`fixes[]`、`result`。`PASS` 或 `FIXED` 才可進 Step 1；`FAIL` 停止，交回 T-005／T-006 或 G-004／Z-005 修正後再驗。
+1. **讀實際輸入**：`V-005\videoPrompts*.json／.md`＋`V-006\telaAssets\`；G 系列（`G-剧情带货15秒技能`，四步流程）無 V-005 時讀 `G-004\videoPrompts.json`／`h3Prompts.md`／`telaAssets\`，並對照 `G-002\script.json`、`G-002\storyboard.*`、`G-003\assets.json`；R 系列無 V-005 時讀 `R-005\...`，對照 `R-003`／`R-004`。兩者皆無 → STOP 交回提示詞階段，不得自創。
+2. **跑 Fast Preflight**：A–F 白話預檢 → 十道硬門（逐鏡 H3 的 2.4／2.7 等不適用項寫 `N/A`＋原因；多 CUT 稿按實際核對）→ 機械驗證（V-005 跑 `segmentCheck.mjs`；G-004 核 `g-check-prompts.mjs`；R-005 核 `r-check-prompts.mjs`；2.5 段級稿可用 `validate_prompt.py`／`validate_combat_prompt.py`，本機無腳本如實記「未提供腳本，人工檢查」，不得冒稱 PASS）→ 六雷區合規（提示詞、`<d>` 台詞、畫面文字、產品賣點、負面詞與資產提示詞；官方細則不保證 100% 過審）。
+3. **寫記錄**：`<branch>\V-007\preflightAndCompliance.json`＋`.md`，欄位含 `stage`、`checkedAt`、`promptSource[]`、`promptSha256`、`promptFormat`、`a_f`、`hardGates`、`mechanical`、`complianceReview`（`sixAreas`／`hits`／`result`）、`fixes[]`、`result`。`PASS` 或 `FIXED` 才可進 Step 1；`FAIL` 停止，交回 V-005／V-006 或 G-004／R-005 修正後再驗。
 4. **停止規則**：第一次 PASS 即記錄停止；FAIL 集中修一次，只復跑失敗項＋包絡硬門；未改候選不得重跑同一驗證器。PASS 後提示詞／資產有改，更新 `promptSha256` 並按 `local`（受影響項＋包絡）或 `micro`（只查入口差異）重驗，不沿用舊 PASS。
-5. **與其他 Gate 的關係**：R 的 Z-005 預檢或 G 的 G-004 預檢已 PASS 仍要做本步；本步 PASS 亦不取代 T-008 生成後逐幀審計或三個人工 Gate。
+5. **與其他 Gate 的關係**：R 的 R-005 預檢或 G 的 G-004 預檢已 PASS 仍要做本步；本步 PASS 亦不取代 V-008 生成後逐幀審計或三個人工 Gate。
 
-### Step 1 — 一采（T-007 first，整段 1 個 storyboard job）
+### Step 1 — 一采（V-007 first，整段 1 個 storyboard job）
 
-> 前置：Step 0.5 已寫 `T-007\preflightAndCompliance.json` 且 `result` 為 `PASS`／`FIXED`；否則不得提交 `shotQueue`。
+> 前置：Step 0.5 已寫 `V-007\preflightAndCompliance.json` 且 `result` 為 `PASS`／`FIXED`；否則不得提交 `shotQueue`。
 
 ```powershell
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
 ```
 
-- 背景執行，**一直輪詢到完成**；每段一個 TELA storyboard job（A1→分鏡1、A2→分鏡2…），完成後按 frames 切回逐鏡 `A1.mp4…`，自動準備 T-008 單鏡證據（`T-008\shots\<code>\`）。
+- 背景執行，**一直輪詢到完成**；每段一個 TELA storyboard job（A1→分鏡1、A2→分鏡2…），完成後按 frames 切回逐鏡 `A1.mp4…`，自動準備 V-008 單鏡證據（`V-008\shots\<code>\`）。
 - 首次無 `shotQueue.json` 時同一命令會建立分段計畫。
-- 完成後立即 `t0-sync sync --path "<productSlug>/<videoSlug>/T-007"`，然後進 Step 2。
+- 完成後立即 `t0-sync sync --path "<productSlug>/<videoSlug>/V-007"`，然後進 Step 2。
 
-### Step 1Z — G／R 系列首輪一采台詞審閱版（唔做 T-008 審計）★ 只在 G／R 系列入口用
+### Step 1Z — G／R 系列首輪一采台詞審閱版（唔做 V-008 審計）★ 只在 G／R 系列入口用
 
-> **適用**：由 G 技能（`G-剧情带货15秒技能`，G-002／G-004）或 R 技能（`R-remakeWorkflow`，Z-003／Z-005）進來的 branch：`<branch>\G-002\script.json` 或 `<branch>\Z-003\script.json` 存在且 `approval.status !== "approved"`。兩者都已把台詞審閱移到呢一步：**先出片、後審台詞**。
-> **G 系列對照**：G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets。下文 R 系列路徑／腳本換成 G：`Z-003 script→G-002/script.json`、`Z-004 storyboard→G-002/storyboard.*`、`Z-004 assets→G-003/assets.json`、`Z-005→G-004`；`z-check-*→G-剧情带货15秒技能\scripts\g-check-*`、`r-dialogue-list.mjs→G-剧情带货15秒技能\scripts\g-dialogue-list.mjs`、`r-sync→t0-sync`；G 沒有 `Z-001` 原片，T-009 引用原片時如實標「無原片」。
-> 呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采。用戶回覆修改就按指示改 `G-002／G-003／G-004`（或 `Z-003／Z-004／Z-005`）——**G 系列看片審台詞後除改台詞外，亦可按用戶要求修改劇本／分鏡（加減鏡、改鏡長、改切點、改劇情）：同步改 G-002 `script.json`／`storyboard.json` 同 G-004 `videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`（重算 17k+5、code、R 式分鏡邊界平均分段每段 <60s）→ 重跑 `g-check-script`／`g-check-storyboard`／`g-check-prompts`（涉及資產或人聲 sampleLine 就加跑 `g-check-assets`）PASS → sync → 只重抽受影響鏡（鏡數／時長／分段變就按新 G-004 重建 shotQueue 分段計畫）→ 重拼再發**；**用戶明確回覆「通過」後**寫 `G-002/script.json`（Z 為 `Z-003`）`approval.status="approved"`，才返 Step 2 標準流程（T-008 審計 → Gate 1 → 二采 → Gate 2 → 超分 → Gate 3 → T-009）。
-> **Step 1Z 前同樣必過 Step 0.5**：以 `G-004`（或 `Z-005`）實際提示詞與 `telaAssets` 核對；G／R 的預檢記錄可作輸入證據，但 T 仍要寫自己的 `T-007\preflightAndCompliance.json`（`PASS`／`FIXED`）才可提交 `shotQueue`。
+> **適用**：由 G 技能（`G-剧情带货15秒技能`，G-002／G-004）或 R 技能（`R-remakeWorkflow`，R-003／R-005）進來的 branch：`<branch>\G-002\script.json` 或 `<branch>\R-003\script.json` 存在且 `approval.status !== "approved"`。兩者都已把台詞審閱移到呢一步：**先出片、後審台詞**。
+> **G 系列對照**：G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets。下文 R 系列路徑／腳本換成 G：`R-003 script→G-002/script.json`、`R-004 storyboard→G-002/storyboard.*`、`R-004 assets→G-003/assets.json`、`R-005→G-004`；`z-check-*→G-剧情带货15秒技能\scripts\g-check-*`、`r-dialogue-list.mjs→G-剧情带货15秒技能\scripts\g-dialogue-list.mjs`、`r-sync→t0-sync`；G 沒有 `R-001` 原片，V-009 引用原片時如實標「無原片」。
+> 呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采。用戶回覆修改就按指示改 `G-002／G-003／G-004`（或 `R-003／R-004／R-005`）——**G 系列看片審台詞後除改台詞外，亦可按用戶要求修改劇本／分鏡（加減鏡、改鏡長、改切點、改劇情）：同步改 G-002 `script.json`／`storyboard.json` 同 G-004 `videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`（重算 17k+5、code、R 式分鏡邊界平均分段每段 <60s）→ 重跑 `g-check-script`／`g-check-storyboard`／`g-check-prompts`（涉及資產或人聲 sampleLine 就加跑 `g-check-assets`）PASS → sync → 只重抽受影響鏡（鏡數／時長／分段變就按新 G-004 重建 shotQueue 分段計畫）→ 重拼再發**；**用戶明確回覆「通過」後**寫 `G-002/script.json`（Z 為 `R-003`）`approval.status="approved"`，才返 Step 2 標準流程（V-008 審計 → Gate 1 → 二采 → Gate 2 → 超分 → Gate 3 → V-009）。
+> **Step 1Z 前同樣必過 Step 0.5**：以 `G-004`（或 `R-005`）實際提示詞與 `telaAssets` 核對；G／R 的預檢記錄可作輸入證據，但 T 仍要寫自己的 `V-007\preflightAndCompliance.json`（`PASS`／`FIXED`）才可提交 `shotQueue`。
 
 1. **整段一采**（同 Step 1）：
    ```powershell
-   node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
+   node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
    ```
    背景執行，**一直輪詢到完成**，唔可以只報「進行中」；完成後逐鏡 `A1.mp4…` 出齊。
-2. **唔做 T-008 逐鏡審計**。直接合成**唯一允許 `--skipAuditGate` 的地方**：
+2. **唔做 V-008 逐鏡審計**。直接合成**唯一允許 `--skipAuditGate` 的地方**：
    ```powershell
-   node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
+   node skills\videoSkills\v7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
    ```
-   → `<branch>\T-007\master_first.mp4`（frame-exact；預設自動去首錨／尾錨跳幀）。
+   → `<branch>\V-007\master_first.mp4`（frame-exact；預設自動去首錨／尾錨跳幀）。
 3. **sync**：
    ```powershell
-   node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：Z 首輪一采台詞審閱版"
+   node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/V-007" --message "V-007：Z 首輪一采台詞審閱版"
    ```
 4. **同一回覆立即發送（發完即停，等用戶回覆）**：
-   - **MP4**：先 `FileBatchUpload` 上傳咗 `<branch>\T-007\master_first.mp4` 攞 URL，再放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（用戶用移動端 App 睇，唔可以用本機路徑代替）。
-   - **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage review --url "<URL>"`（寫 `T-007\deliveryState.json`；之後 `gate.mjs status` 會顯示「台詞審閱版已交付、等用戶回覆」）。
+   - **MP4**：先 `FileBatchUpload` 上傳咗 `<branch>\V-007\master_first.mp4` 攞 URL，再放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（用戶用移動端 App 睇，唔可以用本機路徑代替）。
+   - **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage review --url "<URL>"`（寫 `V-007\deliveryState.json`；之後 `gate.mjs status` 會顯示「台詞審閱版已交付、等用戶回覆」）。
    - **逐鏡台詞表**：
      ```powershell
      node skills\R-remakeWorkflow\scripts\r-dialogue-list.mjs "<branch>"
      ```
      把輸出嘅精簡 Markdown 表（只有兩欄：`鏡號｜台詞`，鏡號用 code 如 A1、A2；無台詞標「（無台詞）」；**唔好加時間碼、角色、shotId**）**原文貼在回覆中**，唔好只給檔案路徑。
-   - **話術**：講明「**Z 首輪一采台詞審閱版（唔係 Gate、未做 T-008 審計）**｜N 鏡｜X 幀／X 秒」＋「睇完片直接回覆點改（例：A12 台詞改為……；A5 畫面要……）；冇問題就回覆『通過』」。**呢個回覆唔可以寫 approvals／gateApprovals、唔可以開始二采。**
+   - **話術**：講明「**Z 首輪一采台詞審閱版（唔係 Gate、未做 V-008 審計）**｜N 鏡｜X 幀／X 秒」＋「睇完片直接回覆點改（例：A12 台詞改為……；A5 畫面要……）；冇問題就回覆『通過』」。**呢個回覆唔可以寫 approvals／gateApprovals、唔可以開始二采。**
 5. **用戶回覆修改（台詞／演出／畫面）——必須三層全部改齊才可重新一采**（唔可以只改劇本或只改提示詞）：
-   - 改 `Z-003/script.json` 對應鏡：`dialogue`／`speaker`／`onScreenText`，同步調整 `performance`／`tone`（保持鏡號／時間碼／鏡長不變；超時先標明）＋更新 `script.md／html`；同步改 `Z-004/storyboard.*` 同鏡 `dialogue`／`action`。
-   - 改 `Z-005/videoPrompts.json`（同鏡 `dialogueFlow`／`h3`）、`Z-005/telaAssets/prompts/<code>.txt`（`summary`／`detailed_description` 內 `<d>[Mandarin] …</d>` 台詞逐字；對應 speaker／voice assignment；無台詞鏡刪對白句）、`Z-005/h3Prompts.md／html`（必要時 `optimizationLog.*`、`promptDiff.md`）。
-   - 重跑 `node skills\R-remakeWorkflow\scripts\r-check-script.mjs "<branch>\Z-003"`、`r-check-storyboard.mjs "<branch>\Z-004"`、`r-check-prompts.mjs "<branch>\Z-005"` 全部 PASS；`r-sync.mjs sync --path "<productSlug>/<videoSlug>/Z-00x"` 同步 Z-003／Z-004／Z-005。（G 系列：**若看片審台詞後改咗劇本／分鏡（加減鏡、改鏡長、改切點），必須同步改齊 G-002 `script.json`／`storyboard.json`＋G-004 `videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`，按 17k+5 重算 frames、code、R 式分段**；重跑 `g-check-script.mjs "<branch>\G-002"`、`g-check-storyboard.mjs "<branch>\G-002"`、`g-check-assets.mjs "<branch>\G-003"`（涉及資產／sampleLine 先跑）、`g-check-prompts.mjs "<branch>\G-004"` 全部 PASS；`t0-sync.mjs sync --path "<productSlug>/<videoSlug>/G-00x"` 同步 G-002／G-003／G-004；鏡數／時長／分段變就重建 `T-007\shotQueue.json` 分段計畫，只重抽受影響鏡。）
+   - 改 `R-003/script.json` 對應鏡：`dialogue`／`speaker`／`onScreenText`，同步調整 `performance`／`tone`（保持鏡號／時間碼／鏡長不變；超時先標明）＋更新 `script.md／html`；同步改 `R-004/storyboard.*` 同鏡 `dialogue`／`action`。
+   - 改 `R-005/videoPrompts.json`（同鏡 `dialogueFlow`／`h3`）、`R-005/telaAssets/prompts/<code>.txt`（`summary`／`detailed_description` 內 `<d>[Mandarin] …</d>` 台詞逐字；對應 speaker／voice assignment；無台詞鏡刪對白句）、`R-005/h3Prompts.md／html`（必要時 `optimizationLog.*`、`promptDiff.md`）。
+   - 重跑 `node skills\R-remakeWorkflow\scripts\r-check-script.mjs "<branch>\R-003"`、`r-check-storyboard.mjs "<branch>\R-004"`、`r-check-prompts.mjs "<branch>\R-005"` 全部 PASS；`r-sync.mjs sync --path "<productSlug>/<videoSlug>/Z-00x"` 同步 R-003／R-004／R-005。（G 系列：**若看片審台詞後改咗劇本／分鏡（加減鏡、改鏡長、改切點），必須同步改齊 G-002 `script.json`／`storyboard.json`＋G-004 `videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`，按 17k+5 重算 frames、code、R 式分段**；重跑 `g-check-script.mjs "<branch>\G-002"`、`g-check-storyboard.mjs "<branch>\G-002"`、`g-check-assets.mjs "<branch>\G-003"`（涉及資產／sampleLine 先跑）、`g-check-prompts.mjs "<branch>\G-004"` 全部 PASS；`t0-sync.mjs sync --path "<productSlug>/<videoSlug>/G-00x"` 同步 G-002／G-003／G-004；鏡數／時長／分段變就重建 `V-007\shotQueue.json` 分段計畫，只重抽受影響鏡。）
    - **只重抽受影響鏡**（單鏡 lineage，其他鏡保留）：
      ```powershell
-     node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code <codes> --force
-     node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
+     node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code <codes> --force
+     node skills\videoSkills\v7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
      ```
-     （shotQueue 會讀 `Z-005/telaAssets/prompts/<code>.txt` 嘅最新提示詞；重抽成功後會自動清該鏡下游，唔影響其他鏡。）→ 同步 T-007 → 再次 `FileBatchUpload`＋`<RichMediaCard>` 發最新 `master_first.mp4`＋更新後逐鏡台詞表 → `gate.mjs deliver --stage review --url "<URL>"` → **發完即停、立即結束回覆**，等用戶回覆。循環直到用戶回覆「通過」。
+     （shotQueue 會讀 `R-005/telaAssets/prompts/<code>.txt` 嘅最新提示詞；重抽成功後會自動清該鏡下游，唔影響其他鏡。）→ 同步 V-007 → 再次 `FileBatchUpload`＋`<RichMediaCard>` 發最新 `master_first.mp4`＋更新後逐鏡台詞表 → `gate.mjs deliver --stage review --url "<URL>"` → **發完即停、立即結束回覆**，等用戶回覆。循環直到用戶回覆「通過」。
 6. **用戶明確回覆「通過」後**：
-   - 寫 `Z-003/script.json` 嘅 `approval`：`{ "status": "approved", "approvedAt": "<ISO>", "note": "用戶看一采台詞審閱版（MP4＋逐鏡台詞）後明確回覆：<原文>" }`；重跑 `r-check-script.mjs` PASS；sync Z-003。
-   - **返標準 T 流程**：Step 2 **T-008 逐鏡逐幀審計**（全片每鏡都要做，唔因為台詞審閱版已看片而豁免）→ Step 3 問題鏡重抽 → Step 4 `shotConcat --stage first --segment all`（**今次唔加 `--skipAuditGate`**）→ Gate 1 發 MP4＋`T-008\gate\first\gateReport.md`，等用戶當次明確「通過」→ 才 `shotQueue --approve first`＋`gate.mjs record --gate first` → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → Step 7 T-009。
+   - 寫 `R-003/script.json` 嘅 `approval`：`{ "status": "approved", "approvedAt": "<ISO>", "note": "用戶看一采台詞審閱版（MP4＋逐鏡台詞）後明確回覆：<原文>" }`；重跑 `r-check-script.mjs` PASS；sync R-003。
+   - **返標準 T 流程**：Step 2 **V-008 逐鏡逐幀審計**（全片每鏡都要做，唔因為台詞審閱版已看片而豁免）→ Step 3 問題鏡重抽 → Step 4 `shotConcat --stage first --segment all`（**今次唔加 `--skipAuditGate`**）→ Gate 1 發 MP4＋`V-008\gate\first\gateReport.md`，等用戶當次明確「通過」→ 才 `shotQueue --approve first`＋`gate.mjs record --gate first` → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → Step 7 V-009。
 
 ### Step 1.5 — 場景錨點檢查（生成前／任何重抽前，必做）
 
 依 `references/scene-anchor-and-spatial-continuity.md` 逐項核對，全部 OK 才可提交生成（任何一項 NG → 先修分鏡／提示詞／錨點，不要靠重抽碰運氣）：
 
-1. `<branch>\T-003` 分鏡的 `sceneLock.spaceMap`：每 scene 一份世界坐標平面圖（家具只有一份座標、機位用世界方位＋角度寫）。
-2. `<branch>\T-006\telaAssets\refs\anchorSet.json`：每個 scene 只有一組 anchor；同一 scene 的 wide 鏡只用 wide 錨圖、反打鏡只用自己角度嗰張反打錨圖（`shots{code: 角度錨圖}`），**禁止**去背／去櫃清理版或不同裁切。
+1. `<branch>\V-003` 分鏡的 `sceneLock.spaceMap`：每 scene 一份世界坐標平面圖（家具只有一份座標、機位用世界方位＋角度寫）。
+2. `<branch>\V-006\telaAssets\refs\anchorSet.json`：每個 scene 只有一組 anchor；同一 scene 的 wide 鏡只用 wide 錨圖、反打鏡只用自己角度嗰張反打錨圖（`shots{code: 角度錨圖}`），**禁止**去背／去櫃清理版或不同裁切。
 2b. **場景資產五步流程（2026-12-26 r13 用戶定，必核）**：每 scene 的 `anchorSet.json` 必須有 `plan`（施工圖：室內＝鳥瞰俯視圖 `SCxx_PLAN_TOPDOWN`／戶外＝微縮模型圖；只作布局母版，不入 refs）、`annot`（A／B 機位＋人物站位標注圖，不入 refs）、`clayA`／`clayB`（A／B 白模幾何真值圖，不入 refs）、`anchorA`／`anchorB`（渲染後的 `SCxx_CAM_A`／`SCxx_CAM_B` 寫實空景錨圖）、`diagonalCheck`（A／B 兩圖互為 180° 對角逐項 PASS：窗左右對調、壁燈亮與位置、牆插在燈下、唯一床頭櫃貼床頭、桌面道具、人物站位朝向）、`shots{code: 角度錨圖}`。**每鏡只能用自己機位那張錨圖（CAM_A／CAM_B）；施工圖／標注圖／白模圖入 refs、錨圖未經審計 PASS → STOP，不提交生成。**
 3. 提示詞：同 scene 的 `Room layout` 段逐字相同；無「no nightstand／empty floor」等與錨點矛盾的句子；機位→畫面左右推導一致；人物站位用世界座標。
 4. 物理：重力、家具/人體尺度、遮擋、光源方向、180° 軸線（同 scene 全部機位同側）。
-5. **獲批錨點表與允許變化（v1.9.0 新增）**：在 T-008 auditContext 或 Step 1.5 檢查表列出 `anchorTable`（全局風格／色彩、每 scene anchor、每角色 `Cxx`＋`Cxx_FACE`、道具／產品、關鍵光照狀態）與 `allowedVariations`（晝夜、情緒、場景切換、運動、平台裁切；每項寫 T-002／T-003 依據與批准）。**缺任一錨點 → STOP，不提交生成；沒有允許變化依據的差異不得口頭免責。** 完整的 0–3 級／L1–L4 規則見 `references/cross-shot-audit-and-qc-repair.md`。
+5. **獲批錨點表與允許變化（v1.9.0 新增）**：在 V-008 auditContext 或 Step 1.5 檢查表列出 `anchorTable`（全局風格／色彩、每 scene anchor、每角色 `Cxx`＋`Cxx_FACE`、道具／產品、關鍵光照狀態）與 `allowedVariations`（晝夜、情緒、場景切換、運動、平台裁切；每項寫 V-002／V-003 依據與批准）。**缺任一錨點 → STOP，不提交生成；沒有允許變化依據的差異不得口頭免責。** 完整的 0–3 級／L1–L4 規則見 `references/cross-shot-audit-and-qc-repair.md`。
 
-### Step 2 — 逐鏡審計（T-008，每個未 PASS 的鏡）
+### Step 2 — 逐鏡審計（V-008，每個未 PASS 的鏡）
 
-依 `t8-tela-audit\SKILL.md` 步驟 1–6 對 `T-008\shots\<code>` 每鏡完整做：
+依 `v8-tela-audit\SKILL.md` 步驟 1–6 對 `V-008\shots\<code>` 每鏡完整做：
 
 1. 讀 `auditContext.md`、`complianceHits.json`、`machineFlags.json`、`faceScanAnalysis.json`、`dialogueReviewAnalysis.json`、`references\referenceSheet.jpg`。
 2. 用 Read **逐張看 `sheets\shotXX\sheet_XXX.jpg`**（每格都要看），需要時打開 `frames\shotXX\f_XXXXXX.jpg`。
 3. **產品／道具放大核對**（ffmpeg crop＋放大 3–4 倍存 `evidence\`）——出現產品、道具、插／接／拿／放／托／指特寫的鏡必做。
 4. 逐項檢查（人臉崩潰、身份服裝、動作解剖、場景、道具、物理、跨鏡、風格、技術瑕疵、文字 Logo、廣告法、提示詞一致性、音訊、敘事、真人感、表演、台詞合理性、17b–17v 專項、音效環境音對白）。
-   - **跨鏡場景錨點核對（必做）**：同 scene 全部鏡抽首／中／末幀與 anchor 拼成 `T-008\shots\_scene\<scene>\compare.jpg` 並用 Read 看；逐項勾核 8 項（床／床頭櫃／壁燈／窗／插座／人物站位／道具／無鏡像）→ 寫入 `auditFindings.json.sceneAnchorCheck`；任一 FAIL → 該鏡 FAIL 且 `issues` 標 `sceneDrift`。只抄「場景鎖 ✓」＝審計無效（見 `references/scene-anchor-and-spatial-continuity.md` §6）。
+   - **跨鏡場景錨點核對（必做）**：同 scene 全部鏡抽首／中／末幀與 anchor 拼成 `V-008\shots\_scene\<scene>\compare.jpg` 並用 Read 看；逐項勾核 8 項（床／床頭櫃／壁燈／窗／插座／人物站位／道具／無鏡像）→ 寫入 `auditFindings.json.sceneAnchorCheck`；任一 FAIL → 該鏡 FAIL 且 `issues` 標 `sceneDrift`。只抄「場景鎖 ✓」＝審計無效（見 `references/scene-anchor-and-spatial-continuity.md` §6）。
    - **物理／空間合理性**：重力、家具與人體尺度、遮擋、光源方向、180° 軸線（世界坐標）都要對。
-5. 寫 `T-008\shots\<code>\auditFindings.json`（`verdict: "PASS"` 或 `"FAIL"`、`issues`、`coverage`…），再出報告：
+5. 寫 `V-008\shots\<code>\auditFindings.json`（`verdict: "PASS"` 或 `"FAIL"`、`issues`、`coverage`…），再出報告：
    ```powershell
-   node skills\videoSkills\t8-tela-audit\scripts\renderAuditReport.mjs --auditDir "<branch>\T-008\shots\<code>"
+   node skills\videoSkills\v8-tela-audit\scripts\renderAuditReport.mjs --auditDir "<branch>\V-008\shots\<code>"
    ```
 6. **快速運鏡／快速動作造成的殘影／拖影／鬼影或動作過快變形**（Step 4 第 9 項）：直接自動單鏡時域去拖影修復（只支援一采）→ 會自動封存舊審計、重跑證據，之後必須複審：
    ```powershell
-   node skills\videoSkills\t8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes <code> --reason "殘影/拖影/動作過快變形"
+   node skills\videoSkills\v8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes <code> --reason "殘影/拖影/動作過快變形"
    ```
    - **★ 適用範圍鐵律（2026-12-25 用戶定，強制）**：殘影修復**只修「快速運鏡／快速動作」造成的時序殘影、拖影、鬼影**（whip pan／快速搖鏡／快動作拖尾／動作過快變形）。**爆炸、煙塵、粉塵、粒子、火光、碎片、CG 等 VFX 特效鏡頭一律不得進入殘影修復**——特效是逐幀生成的畫面內容本身，時域去拖影修不了，強行修反而把特效修壞（A9 實測：爆炸只剩第 52 幀 1 幀、53 幀泛綠、54–56 幀人物完好復原）。**特效鏡頭出現殘影／拖尾 → 不是殘影修復的範圍**：改用普通一采單鏡重抽（`shotQueue.mjs --stage first --code <code> --force`，**不帶 `--temporal`**，必要時先改提示詞／負面詞），或標記為「特效建模問題」回報用戶。`temporalRepair.mjs` 與 `shotQueue --temporal` 已內建 VFX 守衛（`temporalAv.mjs` 的 `detectVfxPrompt`：掃該鏡正向提示詞，命中 VFX 詞直接拒絕並 exit 1，`--dryRun` 亦攔；`AUDIO LOCK` 音效模板句、「no explosion／never smoke／無煙霧」等否定說法不算命中；`negativePromptFile` 不參與判斷）。
-   - **音軌鐵律（2026-12-25 用戶定，強制）**：殘影修復不得改動原鏡頭音軌——流程固定為「① 剪出有問題的鏡頭 → ② 分離畫面／音軌，原音軌 stream copy 保留（`T-007/temporal_src/<code>_<stamp>_orig.m4a`）→ ③ 只把畫面做殘影修復（引擎音軌丟棄）→ ④ 修復畫面時長對齊原音軌（`targetFrames = round(原音軌秒數×24)`＝分鏡幀數 `item.frames`；不等長用 `setpts` 線性伸縮後固定 24fps，等長 stream copy）→ ⑤ mux 合成（修復畫面＋原音軌）→ 才交付 `T-007/<code>.mp4` → 才 `shotConcat` 拼進整片母版」。由 `t7-tela-generate/scripts/temporalAv.mjs` 執行、`shotQueue --temporal` 自動調用；`shotQueue.json` 的 `stages.first.repair.av` 缺此欄＝舊流程，`temporalRepair.mjs` 判失敗，不得交付或拼母版。詳見 `t7-tela-generate/SKILL.md`「時域去拖影」與 `t8-tela-audit/SKILL.md`「時域去拖影自動單鏡修復」。
-7. **跨鏡錨點矩陣（T-008 步驟 3.8，v1.9.0 必做）**：依 `t8-tela-audit\references\crossShotConsistencyMatrix.md` 填 `auditScope`、`anchorTable`、`allowedVariations`、`consistencyMatrixV2`（鏡頭×八維，每格證據＋0–3 級）、`repairRouting`（L1–L4）、`hybridLightingCheck`（真人／AI 混合 8 項光照）、`regressionAudit`（修復前後同矩陣回歸）；最終判定只可 `PASS`／`CONDITIONAL PASS`／`FAIL`（3 級＝0 才可 PASS；2 級遺留需具名批准）。缺錨點 → `anchorGate: FAIL`，不得最終 PASS，回 T-004／T-006 補齊。
-8. **出片質檢修復判定（FAIL 或要重抽時必讀）**：依 `t8-tela-audit\references\modelQcRepair.md`——先五判 `keep / fix in post / edit one layer / re-roll / rewrite`；一次只改一個變量；同類失敗連續 2 次停抽診斷；動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）＋鏡內完成層＋全段狀態層；改 prompt 按最小修復＋修復優先順序＋污染檢查；如觸發密封冷審，最多 2 輪、每輪新審閱者、只收 `VERDICT: PASS | REPAIR`。
+   - **音軌鐵律（2026-12-25 用戶定，強制）**：殘影修復不得改動原鏡頭音軌——流程固定為「① 剪出有問題的鏡頭 → ② 分離畫面／音軌，原音軌 stream copy 保留（`V-007/temporal_src/<code>_<stamp>_orig.m4a`）→ ③ 只把畫面做殘影修復（引擎音軌丟棄）→ ④ 修復畫面時長對齊原音軌（`targetFrames = round(原音軌秒數×24)`＝分鏡幀數 `item.frames`；不等長用 `setpts` 線性伸縮後固定 24fps，等長 stream copy）→ ⑤ mux 合成（修復畫面＋原音軌）→ 才交付 `V-007/<code>.mp4` → 才 `shotConcat` 拼進整片母版」。由 `v7-tela-generate/scripts/temporalAv.mjs` 執行、`shotQueue --temporal` 自動調用；`shotQueue.json` 的 `stages.first.repair.av` 缺此欄＝舊流程，`temporalRepair.mjs` 判失敗，不得交付或拼母版。詳見 `v7-tela-generate/SKILL.md`「時域去拖影」與 `v8-tela-audit/SKILL.md`「時域去拖影自動單鏡修復」。
+7. **跨鏡錨點矩陣（V-008 步驟 3.8，v1.9.0 必做）**：依 `v8-tela-audit\references\crossShotConsistencyMatrix.md` 填 `auditScope`、`anchorTable`、`allowedVariations`、`consistencyMatrixV2`（鏡頭×八維，每格證據＋0–3 級）、`repairRouting`（L1–L4）、`hybridLightingCheck`（真人／AI 混合 8 項光照）、`regressionAudit`（修復前後同矩陣回歸）；最終判定只可 `PASS`／`CONDITIONAL PASS`／`FAIL`（3 級＝0 才可 PASS；2 級遺留需具名批准）。缺錨點 → `anchorGate: FAIL`，不得最終 PASS，回 V-004／V-006 補齊。
+8. **出片質檢修復判定（FAIL 或要重抽時必讀）**：依 `v8-tela-audit\references\modelQcRepair.md`——先五判 `keep / fix in post / edit one layer / re-roll / rewrite`；一次只改一個變量；同類失敗連續 2 次停抽診斷；動作鏡三通道驗收（靜音／只聽／逐幀關鍵接觸）＋鏡內完成層＋全段狀態層；改 prompt 按最小修復＋修復優先順序＋污染檢查；如觸發密封冷審，最多 2 輪、每輪新審閱者、只收 `VERDICT: PASS | REPAIR`。
 
 ### Step 3 — 問題鏡重抽（一采，只重抽問題鏡）
 
-1. 判問題類型：台詞重複／缺字（隨機）可再抽 1–2 次；**場景漂移** → 禁止盲目再抽，先回 Step 1.5 修 anchor set／Space Map／提示詞（同 scene 統一錨點後才重抽）；結構性問題 → 先改 prompt（`<branch>\T-006\telaAssets\prompts\<code>.txt` 或 `T-008\localRegen\prompts\<code>.txt`，取較新）。同類問題連續 2 次重抽仍出現 → 停抽改 prompt／改 anchor；同段累計 ≥5 次 → 停下來回報用戶。
+1. 判問題類型：台詞重複／缺字（隨機）可再抽 1–2 次；**場景漂移** → 禁止盲目再抽，先回 Step 1.5 修 anchor set／Space Map／提示詞（同 scene 統一錨點後才重抽）；結構性問題 → 先改 prompt（`<branch>\V-006\telaAssets\prompts\<code>.txt` 或 `V-008\localRegen\prompts\<code>.txt`，取較新）。同類問題連續 2 次重抽仍出現 → 停抽改 prompt／改 anchor；同段累計 ≥5 次 → 停下來回報用戶。
    - **v1.9.0 重抽前先過 Retake 五判**：`keep / fix in post / edit one layer / re-roll / rewrite`；可局部後期修或單層編輯的不得先整鏡重抽；`re-roll` 只限 prompt 合理但抽樣不理想；`rewrite` 必須指出 prompt 結構／容量／因果缺陷並只改缺陷與直接依賴。**一次只改一個變量**；改完 prompt 做污染檢查（當前來源／語義簇／跨欄目歸屬／必要重錨例外／負面詞邊界）。動作鏡重抽後按三通道驗收（靜音／只聽／逐幀關鍵接觸）＋鏡內完成層＋全段狀態層。
 2. 重抽（單鏡雙錨）：
    ```powershell
-   node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5[,A9] --force
+   node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5[,A9] --force
    ```
    成功後自動撤銷一采／二采確認、**只清該鏡自己的下游二采／超分（「一采一改」：其他鏡已通過的二采／超分保留，不清空全片下游）**，並自動重做該鏡審計證據 → 回 Step 2 複審該鏡一采。
    - 之後（若二采／超分已做過）：全片一采 PASS → `shotConcat.mjs --folder "<branch>" --stage first --segment all` 重拼 `master_first.mp4` → **重新走 Gate 1**（發 MP4＋報告，等用戶「通過」）→ 通過後**只重做該鏡二采**：`shotQueue.mjs --folder "<branch>" --stage second --code <鏡> --force` → 複審 → `shotConcat.mjs --stage second --segment all` 重拼 `master_second.mp4` → **重新走 Gate 2** → 通過後**只重做該鏡超分**：`shotQueue.mjs --folder "<branch>" --stage upscale --code <鏡> --force` → 複審 → `shotConcat.mjs --stage upscale --segment all` 重拼 `master_upscale.mp4` → **重新走 Gate 3**。全程其他鏡二采／超分原封不動。
@@ -248,15 +248,15 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
 
 ### Step 4 — 合成一采母版 + Gate 1
 
-> **R 系列**：Step 1Z 台詞審閱版經用戶明確「通過」並寫好 `Z-003/script.json.approval.status="approved"` 之後，完成 Step 2（T-008 逐鏡審計，全鏡 PASS）／Step 3 修改後，先行使本步；今次 `shotConcat --stage first --segment all` **唔加 `--skipAuditGate`**，然後照 Gate 1 發送／等待。
+> **R 系列**：Step 1Z 台詞審閱版經用戶明確「通過」並寫好 `R-003/script.json.approval.status="approved"` 之後，完成 Step 2（V-008 逐鏡審計，全鏡 PASS）／Step 3 修改後，先行使本步；今次 `shotConcat --stage first --segment all` **唔加 `--skipAuditGate`**，然後照 Gate 1 發送／等待。
 
 ```powershell
-node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all
+node skills\videoSkills\v7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all
 ```
-→ `<branch>\T-007\master_first.mp4`（frame-exact；看 `T-008\shots\boundaries\first\` 邊界圖）。
+→ `<branch>\V-007\master_first.mp4`（frame-exact；看 `V-008\shots\boundaries\first\` 邊界圖）。
 
-1. 寫 `T-008\gate\first\gateReport.md`（格式見 `references/gate-protocol.md`）。
-2. 同步：`t0-sync sync --path "<productSlug>/<videoSlug>/T-007"`、`…/T-008`。
+1. 寫 `V-008\gate\first\gateReport.md`（格式見 `references/gate-protocol.md`）。
+2. 同步：`t0-sync sync --path "<productSlug>/<videoSlug>/V-007"`、`…/V-008`。
 3. **發送並等待（Gate 1；交付即停）**：回覆中放 MP4（先用 `FileBatchUpload` 取 URL → `RichMediaCard`）＋報告（`present_files`：`gateReport.md`、主審計 `auditReport.html`），然後跑
    ```powershell
    node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage first --url "<FileBatchUpload URL>"
@@ -264,7 +264,7 @@ node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branc
    寫明「已發送一采母版，等你回覆『通過』才會執行 `--approve first` 並進二采」→ **立即結束本回覆**（不得同一輪繼續二采或繼續等）。
 4. **下一輪**（用戶喺對話回覆後；先 `gate.mjs status`）：用戶明確回覆「通過」後：
    ```powershell
-   node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
+   node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
    node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
    ```
    → 進 Step 5。用戶要求修改 → 回 Step 3。
@@ -272,20 +272,20 @@ node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branc
 ### Step 5 — 二采（整段 1 個 canvas storyboard job）
 
 ```powershell
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
 ```
-（Gate 會驗 `approvals.first` 有效；**禁止** `--skipAuditGate`。）完成後切回 `A1_second.mp4…` 並自動準備 `T-008\shots\<code>_second\`。
+（Gate 會驗 `approvals.first` 有效；**禁止** `--skipAuditGate`。）完成後切回 `A1_second.mp4…` 並自動準備 `V-008\shots\<code>_second\`。
 
 - 逐鏡審計同 Step 2（全套重做，先核對回歸清單）。
 - 問題鏡才 `shotQueue.mjs --folder "<branch>" --stage second --code <code> --force`（以該鏡已通過一采分鏡檔為來源，不重做一采、不改 prompt）→ 重審。**單鏡二采重抽只清該鏡自己的超分（其他鏡已通過的超分保留、不歸檔）並撤銷二采確認** → `shotConcat --stage second --segment all` → 重新走 Gate 2 → 通過後只重做該鏡超分（`--stage upscale --code <code> --force`）→ 複審 → `shotConcat --stage upscale --segment all` → 重新走 Gate 3。
 - 若二采階段發現的問題要回一采修（要改 prompt／殘影／場景漂移）：走 Step 3 的 `shotQueue.mjs --folder "<branch>" --stage first --code <code> --force`（**一采一改：只清該鏡自己的二采／超分，其他鏡已通過的二采／超分保留**）→ 依 Step 3 次序重審一采 → `shotConcat --stage first --segment all` → 重新 Gate 1 → `--stage second --code <code> --force` → 複審 → `shotConcat --stage second --segment all` → 重新 Gate 2 → `--stage upscale --code <code> --force` → 複審 → `shotConcat --stage upscale --segment all` → 重新 Gate 3。
 - 全 PASS → 合成並走 Gate 2：
   ```powershell
-  node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage second --segment all
+  node skills\videoSkills\v7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage second --segment all
   ```
-  → `master_second.mp4` → 寫 `T-008\gate\second\gateReport.md` → sync T-007／T-008 → 發 MP4（`FileBatchUpload`→`RichMediaCard`）＋報告 → `gate.mjs deliver --folder "<branch>" --stage second --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶「通過」後 →
+  → `master_second.mp4` → 寫 `V-008\gate\second\gateReport.md` → sync V-007／V-008 → 發 MP4（`FileBatchUpload`→`RichMediaCard`）＋報告 → `gate.mjs deliver --folder "<branch>" --stage second --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶「通過」後 →
   ```powershell
-  node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve second --note "<用戶原文>"
+  node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve second --note "<用戶原文>"
   node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate second --note "<用戶原文>"
   ```
   → 進 Step 6。
@@ -293,148 +293,148 @@ node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch
 ### Step 6 — 超分（整段 1 個超分 job）+ Gate 3
 
 ```powershell
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
 ```
-（Gate 會驗 `approvals.second` 有效。）完成後切回 `A1_upscale.mp4…`、自動準備 `T-008\shots\<code>_upscale\` → 逐鏡審計同 Step 2 → 問題鏡 `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 重審至全 PASS。
+（Gate 會驗 `approvals.second` 有效。）完成後切回 `A1_upscale.mp4…`、自動準備 `V-008\shots\<code>_upscale\` → 逐鏡審計同 Step 2 → 問題鏡 `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 重審至全 PASS。
 - **若超分階段發現的問題要回一采重抽**（例如殘影／拖影、要改 prompt、場景漂移）：`shotQueue.mjs --folder "<branch>" --stage first --code <code> --force`（**一采一改：只清該鏡自己的二采／超分，其他鏡已通過的二采／超分保留**）→ 重審該鏡一采 → `shotConcat.mjs --stage first --segment all` → **重新走 Gate 1**（發 MP4＋報告，等用戶「通過」）→ `shotQueue.mjs --folder "<branch>" --stage second --code <code> --force` → 複審 → `shotConcat.mjs --stage second --segment all` → **重新走 Gate 2** → `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 複審 → `shotConcat.mjs --stage upscale --segment all` → **重新走 Gate 3**（下面流程）。全程只動該鏡，其他鏡超分不受影響。
 - 超分全 PASS 後合成並走 Gate 3：
 ```powershell
-node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage upscale --segment all
+node skills\videoSkills\v7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage upscale --segment all
 ```
-→ `master_upscale.mp4` → 寫 `T-008\gate\upscale\gateReport.md` → sync → **發 MP4（`FileBatchUpload`→`RichMediaCard`）＋報告** → `gate.mjs deliver --folder "<branch>" --stage upscale --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶明確回覆「通過」後：
+→ `master_upscale.mp4` → 寫 `V-008\gate\upscale\gateReport.md` → sync → **發 MP4（`FileBatchUpload`→`RichMediaCard`）＋報告** → `gate.mjs deliver --folder "<branch>" --stage upscale --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶明確回覆「通過」後：
 ```powershell
 node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate upscale --note "<用戶原文>"
 node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate upscale
 ```
-`verify` 必須 `OK`（否則確認無效，回上一步）。**然後不用再問，直接進入 Step 7（T-009）**（同一輪可做到下一個需用戶回覆的點：T-009 的 BGM 試聽 Gate 或完整成片交付）。
+`verify` 必須 `OK`（否則確認無效，回上一步）。**然後不用再問，直接進入 Step 7（V-009）**（同一輪可做到下一個需用戶回覆的點：V-009 的 BGM 試聽 Gate 或完整成片交付）。
 
-### Step 7 — T-009 後期（超分 Gate 通過後自動接續，做到 BGM MP3 試聽 Gate 等用戶選定）
+### Step 7 — V-009 後期（超分 Gate 通過後自動接續，做到 BGM MP3 試聽 Gate 等用戶選定）
 
-依 `t9-tela-sound-cover\SKILL.md`（v2.6.0，步驟 1–4.7、5–8），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→12 跑；但第 3 步「把 ≥4 個完整 B 候選 MP3 用 present_files 發給用戶試聽」後必須停下等待用戶明確回覆選定 B#（先不理版權、不要先搜素材庫或先做 AI 替換）；收到 B# 後跑 `bgmLibrary.py --stage selected-status --choice B#`：exit 0（已確認版權）直接 `bgmResearch.py --stage approve` exit 0；exit 3（needsFallback：所選 B 有版權／未確認授權）才做第 2.5 步：先用素材庫同類風格 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才 AI 生成 R* 再發用戶選（選 L 用 `apply-choice`、選 AI 用 `apply-ai` → `previews` → `approve`）後才可繼續第 4 步及之後（其餘不用再問）。**
+依 `v9-tela-sound-cover\SKILL.md`（v2.6.0，步驟 1–4.7、5–8），全部產物放 `<branch>\V-009\`。**超分 Gate 通過後不用再問用戶，直接按下列 1→12 跑；但第 3 步「把 ≥4 個完整 B 候選 MP3 用 present_files 發給用戶試聽」後必須停下等待用戶明確回覆選定 B#（先不理版權、不要先搜素材庫或先做 AI 替換）；收到 B# 後跑 `bgmLibrary.py --stage selected-status --choice B#`：exit 0（已確認版權）直接 `bgmResearch.py --stage approve` exit 0；exit 3（needsFallback：所選 B 有版權／未確認授權）才做第 2.5 步：先用素材庫同類風格 L* 發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才 AI 生成 R* 再發用戶選（選 L 用 `apply-choice`、選 AI 用 `apply-ai` → `previews` → `approve`）後才可繼續第 4 步及之後（其餘不用再問）。**
 
-1. **讀劇本＋準備 BGM 分段、原視頻參考、調研模板、封面候選與 faceoff 四段文字**（四段文字每次按本片 T-002／T-003 重新提煉，不照抄舊案例）：
+1. **讀劇本＋準備 BGM 分段、原視頻參考、調研模板、封面候選與 faceoff 四段文字**（四段文字每次按本片 V-002／V-003 重新提煉，不照抄舊案例）：
    ```powershell
-   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\T-008" --eyebrow "<品類詞 2–5 字>" --title "<上行痛點 4–6 字>" --line2 "<下行後果 7–10 字>" --brand "<品牌原名>" --platform "<平台>" --variants zh-Hant,zh-Hans
+   py -3 skills\videoSkills\v9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\V-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\V-008" --eyebrow "<品類詞 2–5 字>" --title "<上行痛點 4–6 字>" --line2 "<下行後果 7–10 字>" --brand "<品牌原名>" --platform "<平台>" --variants zh-Hant,zh-Hans
    ```
-   → 讀 `T-009\bgmCoverContext.md`、`bgmBrief.json`（逐鏡分段＋moodKey＋dialogueHint D0–D2＋reference 原視頻偵測）、`bgmResearch.json`（status=pending；reference／segments／suggestedQueries／候選模板／previews／userApproval）、`covers\coverBrief.json`（faceoff 版式、文字區、平台規格、safeArea）。如有原視頻（R 系列原片在 `<branch>\Z-001\source\source.mp4`、原音軌 `Z-001\rea\stems\original.wav`、分析文件 `Z-001\rea\video\sound.md`／`rhythm.md`）先讀；亦可用 `--referenceVideo` 指定。
+   → 讀 `V-009\bgmCoverContext.md`、`bgmBrief.json`（逐鏡分段＋moodKey＋dialogueHint D0–D2＋reference 原視頻偵測）、`bgmResearch.json`（status=pending；reference／segments／suggestedQueries／候選模板／previews／userApproval）、`covers\coverBrief.json`（faceoff 版式、文字區、平台規格、safeArea）。如有原視頻（R 系列原片在 `<branch>\R-001\source\source.mp4`、原音軌 `R-001\rea\stems\original.wav`、分析文件 `R-001\rea\video\sound.md`／`rhythm.md`）先讀；亦可用 `--referenceVideo` 指定。
 2. **熱門 BGM 網上調研與選用（先調研，不可跳過）**：
-   - 先讀 `t9-tela-sound-cover\references\bgmResearch.md`。若有原視頻參考：先檢視 `bgmResearch.json.reference` 與原片聲音分析，填 `reference.reviewed=true`、`observations`（原片 BGM 情緒／BPM／樂器／卡點／聲音設計觀察 ≥12 字）、`howUsed`（如何參考風格／節奏／結構，不直接抄音軌 ≥8 字）。
+   - 先讀 `v9-tela-sound-cover\references\bgmResearch.md`。若有原視頻參考：先檢視 `bgmResearch.json.reference` 與原片聲音分析，填 `reference.reviewed=true`、`observations`（原片 BGM 情緒／BPM／樂器／卡點／聲音設計觀察 ≥12 字）、`howUsed`（如何參考風格／節奏／結構，不直接抄音軌 ≥8 字）。
    - **上網調研**：用 WebSearch／`general_search`／平台搜尋實際跑 ≥2 條查詢（抖音／汽水音樂熱歌榜／TikTok Creative Center 等），把查詢寫入 `queries`，並找 **≥4 個熱門且符合本片的 BGM 候選** 填入 `candidates`：`title`、`artist`、`platform`、`bpm`、`mood`、`heatEvidence`（榜單名次／播放量／使用量／日期）、`sourceTitle`、`sourceUrl`（實際 http(s) 連結）、`checkedAt`、`heatVerified`（沒有可驗證熱度就 false，不捏造）、`fitReason`（為何符合本片此段）、`licenseStatus`、`licenseCleared`（未確認授權一律 false）。
    - **做選擇**：`selection.decisions` 必須覆蓋全部 segments（`segmentIds: ["ALL"]` 或逐段 ID，不漏不重複）；每項指定 `candidateId`、`composeRoute`（`text_to_music`／`synthBgm`／`licensed-audio`）、`targetBpm`（可選 40–220）、`styleBrief`、`promptStyleEn`（英文風格描述，不含真實曲名／藝人名／品牌／電影名）、`whyChosen`；寫 `decisionRationale`／`rejectedNotes`，`status` 改 `decided`、`checkedAt` 填查證日期。`licensed-audio` 只在該候選 `licenseCleared=true` 且有 `licenseStatus` 時允許；否則改用 `text_to_music`／`synthBgm` 依其風格重新編排。
    - 跑調研 Gate：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage research --folder "<branch>"
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmResearch.py --stage research --folder "<branch>"
      ```
-     → `T-009\bgmResearch.md`；**exit 0 才可進第 3 步**（pending、候選不足、原視頻未檢視、決策未覆蓋段落、prompt 含真實曲名或未授權 licensed-audio 都會 exit 2；要重建模板用 `bgmResearch.py --stage prepare --folder "<branch>" --force`）。
-2.5. **所選 BGM 版權檢查與同風格替換（只在第 3 步用戶選定 B# 後，如所選 B 有版權／未確認授權才做；先不要提前搜素材庫；先素材庫、後 AI，不可並行）**（詳見 `t9-tela-sound-cover\references\bgmLibraries.md`）：
+     → `V-009\bgmResearch.md`；**exit 0 才可進第 3 步**（pending、候選不足、原視頻未檢視、決策未覆蓋段落、prompt 含真實曲名或未授權 licensed-audio 都會 exit 2；要重建模板用 `bgmResearch.py --stage prepare --folder "<branch>" --force`）。
+2.5. **所選 BGM 版權檢查與同風格替換（只在第 3 步用戶選定 B# 後，如所選 B 有版權／未確認授權才做；先不要提前搜素材庫；先素材庫、後 AI，不可並行）**（詳見 `v9-tela-sound-cover\references\bgmLibraries.md`）：
    - 先跑 `bgmLibrary.py --stage selected-status --folder "<branch>" --choice B#`：**exit 0** = 已確認授權，直接回第 3 步 approve → 第 4 步，不用做本步；**exit 3** = `needsFallback`（所選 B 有版權／未確認授權），才做以下替換，**只針對所選 B#**。
    - **第一階段：素材庫同曲／同類風格替換**。prepare／search（用 `--candidate B#`；10 個素材庫＝國內愛給網／淘聲網／耳聆網 + 海外 Pixabay／Mixkit／Incompetech／Freesound／FMA／Openverse／Musopen；自動搜 Mixkit／Incompetech／Freesound／愛給網標題，海外經香港代理、國內直連，失敗記 `blocked`＋原因）：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage prepare --folder "<branch>" --candidate B# --force
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage search --folder "<branch>" --candidate B#
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage prepare --folder "<branch>" --candidate B# --force
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage search --folder "<branch>" --candidate B#
      ```
-   - 手動搜其餘庫（只填 B# × 未 checked 的 6 庫：tosound／ear0／pixabay／fma／openverse／musopen；瀏覽器或 `general_search`，海外經香港代理或 general_search；不可讀取就記 `blocked`＋HTTP／JS 證據，不得假裝 none）→ 讀 `T-009\bgmLibrarySearch.md` 的連結，把 B# × libraryId 填入 `T-009\bgmLibraryManual.json`（query／status／note／results；results 可帶 audioUrl 或 localFile）→ merge：
+   - 手動搜其餘庫（只填 B# × 未 checked 的 6 庫：tosound／ear0／pixabay／fma／openverse／musopen；瀏覽器或 `general_search`，海外經香港代理或 general_search；不可讀取就記 `blocked`＋HTTP／JS 證據，不得假裝 none）→ 讀 `V-009\bgmLibrarySearch.md` 的連結，把 B# × libraryId 填入 `V-009\bgmLibraryManual.json`（query／status／note／results；results 可帶 audioUrl 或 localFile）→ merge：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage merge --folder "<branch>" --manual "<branch>\T-009\bgmLibraryManual.json"
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage merge --folder "<branch>" --manual "<branch>\V-009\bgmLibraryManual.json"
      ```
    - download ＋ verify（只針對 B#）：同曲（exact）優先；無同曲就下載相似風格（similar）完整 MP3 為替換候選 L1..Ln（每庫最多 2、所選 B 最多 6；`bgmAcquire.py` 國內直連／海外 `--network hk`；MP3、長度 ≥ max(8 秒, 影片長度)、sha256 不重複且不與 B 重複；只可商用授權 CC0／PDM／CC BY／Pixabay／Mixkit，CC BY 保留 attribution，排除 NC／ND）：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage download --folder "<branch>" --candidate B#
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage verify --folder "<branch>" --candidate B#
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage download --folder "<branch>" --candidate B#
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage verify --folder "<branch>" --candidate B#
      ```
      verify Gate 必須 PASS（B# × 10 庫 checked、有同曲要下載、無同曲但有余曲要下載、全部 L*.mp3 合格、寫 `bgmLibraryManifest.json`）；exit 0 才可發 L*。全部庫都冇結果會 warning（沒有 L*，直接跳去第二階段 AI 生成，不可聲稱有素材庫替換）。
    - **有 L*.mp3 時**：用 `present_files` 逐個把全部 L* 發用戶再選，文字列明每個 L*（取代 B#／來源庫／exact 或 similar／授權 attribution／時長），**發完停下等用戶明確回覆**：選 L# → 跑 `bgmLibrary.py --stage apply-choice --folder "<branch>" --choice L#`；回覆「唔合適／再試／用 AI」→ 才去第二階段；**用戶未回覆前不得先做 AI、不得套用或合成**。
-   - **第二階段：AI 同風格生成（只在素材庫 0 個可下載結果（verify warning），或用戶明確回覆 L* 唔合適／要求再試後才做；不可與素材庫並行）**：依所選 B# 的風格／BPM／情緒，用 `text_to_music`（純器樂、prompt 不含真實歌名／藝人／品牌）或本機 `synthBgm` 生成至少 1 條完整同風格 BGM MP3，存 `T-009\bgm\ai_replacement\R1_<名稱>.mp3`（≥影片長度且 ≥8 秒，sha256 不重複）；**用 `present_files` 逐個發全部 R* 給用戶選**，文字列明 R*（AI 同風格／生成方式／風格 BPM／時長），**發完停下等用戶明確回覆**；選 R# → 跑 `bgmLibrary.py --stage apply-ai --folder "<branch>" --choice B# --file "bgm\ai_replacement\R1_<名稱>.mp3" --title "<曲名>"` → `bgmResearch.py --stage previews` → `bgmResearch.py --stage approve --choice B# --userReply "<用戶原文>"`。
+   - **第二階段：AI 同風格生成（只在素材庫 0 個可下載結果（verify warning），或用戶明確回覆 L* 唔合適／要求再試後才做；不可與素材庫並行）**：依所選 B# 的風格／BPM／情緒，用 `text_to_music`（純器樂、prompt 不含真實歌名／藝人／品牌）或本機 `synthBgm` 生成至少 1 條完整同風格 BGM MP3，存 `V-009\bgm\ai_replacement\R1_<名稱>.mp3`（≥影片長度且 ≥8 秒，sha256 不重複）；**用 `present_files` 逐個發全部 R* 給用戶選**，文字列明 R*（AI 同風格／生成方式／風格 BPM／時長），**發完停下等用戶明確回覆**；選 R# → 跑 `bgmLibrary.py --stage apply-ai --folder "<branch>" --choice B# --file "bgm\ai_replacement\R1_<名稱>.mp3" --title "<曲名>"` → `bgmResearch.py --stage previews` → `bgmResearch.py --stage approve --choice B# --userReply "<用戶原文>"`。
 3. **準備 ≥4 個完整 BGM MP3 → 只把 B 候選全部發給用戶試聽（先不理版權）→ 等用戶明確選定 B#（BGM 人類 Gate，不可跳）**：
-   - 為**每個候選**準備一條完整 BGM MP3：`T-009\bgm\previews\B1_<名稱>.mp3`、`B2_...`、`B3_...`、`B4_...`（至少 4 個）；MP3 格式（libmp3lame、48kHz 立體聲、192kbps），**長度至少等於影片長度且 ≥8 秒**（例：16.4 秒影片每條 ≥16.4 秒，建議 17 秒）；4 個檔案內容必須互不重複（sha256 不同），不可用短切片或複製同一檔充數。
+   - 為**每個候選**準備一條完整 BGM MP3：`V-009\bgm\previews\B1_<名稱>.mp3`、`B2_...`、`B3_...`、`B4_...`（至少 4 個）；MP3 格式（libmp3lame、48kHz 立體聲、192kbps），**長度至少等於影片長度且 ≥8 秒**（例：16.4 秒影片每條 ≥16.4 秒，建議 17 秒）；4 個檔案內容必須互不重複（sha256 不同），不可用短切片或複製同一檔充數。
    - **來源合規**：未取得商用授權的熱門歌曲（`licenseCleared=false`）**不可下載盜版或抽出原曲音軌**，只可作風格／節奏／BPM／結構參考，用 `text_to_music`（純器樂、prompt 不含真實曲名／藝人／品牌）或本機 `synthBgm` 依該候選風格生成完整原創 BGM 候選 MP3；`licensed-audio` 候選只在 `licenseCleared=true` 時用 `bgmAcquire.py` 取得授權音檔再轉 MP3。`previewNote` 如實寫「原創風格候選（依熱門趨勢重新編排，非原曲）」或「授權素材原曲」。
-   - 把每個檔案路徑填入 `candidates[].previewMp3`（相對 `T-009`，如 `bgm\previews\B1_<名稱>.mp3`）與 `previewNote`，跑：
+   - 把每個檔案路徑填入 `candidates[].previewMp3`（相對 `V-009`，如 `bgm\previews\B1_<名稱>.mp3`）與 `previewNote`，跑：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage previews --folder "<branch>"
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmResearch.py --stage previews --folder "<branch>"
      ```
-     → 檢查每個候選有完整 MP3、實際 MP3 音訊、長度 ≥ max(8 秒, 影片長度)、≥4 個且 sha256 互不重複；通過寫 `T-009\bgmPreviewManifest.json`、`bgmResearch.md`，`status=awaiting_approval`；**exit 0 仍不可合成**。
+     → 檢查每個候選有完整 MP3、實際 MP3 音訊、長度 ≥ max(8 秒, 影片長度)、≥4 個且 sha256 互不重複；通過寫 `V-009\bgmPreviewManifest.json`、`bgmResearch.md`，`status=awaiting_approval`；**exit 0 仍不可合成**。
    - **必須用 `present_files` 把全部 ≥4 個原始 B 候選 MP3 逐個發到對話中**（每個檔案一個 artifact，名稱如 `B1_<曲名>.mp3`），不可只貼路徑／JSON 或只發 1 個。**先不要理版權、不要先搜素材庫、不要先發 AI 替換；先只發 B1..Bn。** 文字逐個列 B1／B2／B3／B4：熱門趨勢／風格／BPM／為何符合本片／`previewNote`／檔案名；最後請用戶明確回覆選定哪個（例：「選 B2」）。**發完即停下等待用戶回覆**；用戶未明確回覆前，不得執行 `--stage approve`、`apply-choice`、`apply-ai`、`bgmCompose.py`、`text_to_music` 正式合成、`synthBgm.py` 或 `mixBgm.py`。
    - 收到用戶明確回覆選定 `B#` 後，**先跑版權檢查**：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage selected-status --folder "<branch>" --choice B#
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage selected-status --folder "<branch>" --choice B#
      ```
      - **exit 0（已確認版權）**：直接跳去下面 approve；**不要**做第 2.5 步素材庫搜尋。
      - **exit 3（needsFallback：所選 B 有版權／未確認授權）**：做第 2.5 步：先只針對 B# 搜素材庫 L* 並發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才 AI 生成 R* 再發用戶選；選 L 用 `apply-choice`、選 AI 用 `apply-ai` → 重跑 `bgmResearch.py --stage previews`；等用戶明確選定替換。
    - 版權檢查通過／替換已套用後，若所選候選與 `selection.decisions` 原本不同，先把 decisions 的 `candidateId`、`targetBpm`、`styleBrief`、`promptStyleEn`、`whyChosen` 改成用戶選定候選；然後跑：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage approve --folder "<branch>" --choice <用戶選的ID或B#> --userReply "<用戶原文>"
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmResearch.py --stage approve --folder "<branch>" --choice <用戶選的ID或B#> --userReply "<用戶原文>"
      ```
      exit 0 後 `status=approved`、`userApproval.approved=true`（記錄 `approvedCandidateIds`／`approvedAt`／`userReply`），才可繼續第 4 步及之後。
 4. **配樂總綱與 Cue 提示詞（電影級配樂；`bgmCompose.py` 強制驗證用戶已批准）**：
    ```powershell
-   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmCompose.py --folder "<branch>" --theme "<片名／主題>"
+   py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmCompose.py --folder "<branch>" --theme "<片名／主題>"
    ```
-   → `T-009\bgmScorePlan.json`、`bgmScoreBible.md`（Global Score Bible：音色宇宙、調性、BPM、Sonic Anchor、Leitmotifs；選定 `targetBpm`／`promptStyleEn`／`styleBrief` 已注入對應 Cue；每 Cue 的 formatA／formatB／formatC＋D0/D1/D2 對白避讓＋8 項自檢＋`researchGate: PASS` 與調研摘要章節，含 MP3 試聽數、用戶選定與回覆原文）。缺少／pending／awaiting_approval／未批准／decisions 與批准不符／MP3 不合格的 `bgmResearch.json` 會被拒絕（exit 1，無跳過旗標）。規則見 `t9-tela-sound-cover\references\bgmScore.md`。
+   → `V-009\bgmScorePlan.json`、`bgmScoreBible.md`（Global Score Bible：音色宇宙、調性、BPM、Sonic Anchor、Leitmotifs；選定 `targetBpm`／`promptStyleEn`／`styleBrief` 已注入對應 Cue；每 Cue 的 formatA／formatB／formatC＋D0/D1/D2 對白避讓＋8 項自檢＋`researchGate: PASS` 與調研摘要章節，含 MP3 試聽數、用戶選定與回覆原文）。缺少／pending／awaiting_approval／未批准／decisions 與批准不符／MP3 不合格的 `bgmResearch.json` 會被拒絕（exit 1，無跳過旗標）。規則見 `v9-tela-sound-cover\references\bgmScore.md`。
 5. **依調研選定路線合成／取得 BGM（只在用戶批准後）**：
-   - **路線 A：`text_to_music`（AI 依調研風格直出）**：用 `text_to_music`（seed-music-doubao）逐 Cue 生成——`prompt` 取該 Cue 的 formatA／formatB 融合描述（已含調研 `promptStyleEn` 與 `targetBpm`），`duration` 取 Cue 時長整數秒（1–360），純器樂**不傳 `lyrics`**；m4a 存 `T-009\bgm\cue_<CUE>.m4a`（可經 `bgmAcquire.py --file ... --site seed-music --license "AI 原創生成（依 bgmResearch.json 選定風格重新編排）"` 落地留 provenance）。
+   - **路線 A：`text_to_music`（AI 依調研風格直出）**：用 `text_to_music`（seed-music-doubao）逐 Cue 生成——`prompt` 取該 Cue 的 formatA／formatB 融合描述（已含調研 `promptStyleEn` 與 `targetBpm`），`duration` 取 Cue 時長整數秒（1–360），純器樂**不傳 `lyrics`**；m4a 存 `V-009\bgm\cue_<CUE>.m4a`（可經 `bgmAcquire.py --file ... --site seed-music --license "AI 原創生成（依 bgmResearch.json 選定風格重新編排）"` 落地留 provenance）。
    - **路線 B：`synthBgm`（本機離線，讀調研後 BPM／風格）**：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\synthBgm.py --folder "<branch>" --all --writeRecommendations --mergeRecommendations "<branch>\T-009\bgmRecommendations.json"
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\synthBgm.py --folder "<branch>" --all --writeRecommendations --mergeRecommendations "<branch>\V-009\bgmRecommendations.json"
      ```
-     → `T-009\bgm\synth_<CUE>_<SEG>.wav`、`bgmSynthesis.json`、`bgmRecommendations.synth.json`（原創 rank1＋`localFile`）。可用 `--cue` 只重做某段。
+     → `V-009\bgm\synth_<CUE>_<SEG>.wav`、`bgmSynthesis.json`、`bgmRecommendations.synth.json`（原創 rank1＋`localFile`）。可用 `--cue` 只重做某段。
    - **路線 C：`licensed-audio`（僅 `licenseCleared=true`）**：依 `references\bgmSources.md` 從授權素材站取得，用 `bgmAcquire.py --url/--file ... --license "..."` 下載並寫 `bgmProvenance.json`，把選定曲目在 `bgmRecommendations.json` 條目加 `localFile`（或用下一步 `--bgm` 指定）直接混音。未授權熱門曲只可作風格／節奏／結構參考，不得直接混入成片。
 6. **混入 BGM（ffmpeg）**：
    ```powershell
-   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\T-009\bgmRecommendations.synth.json" --video "<branch>\T-007\master_upscale.mp4"
-   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\T-009\bgmMixPlan.json" --output "<branch>\T-009\final_bgm.mp4"
+   py -3 skills\videoSkills\v9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\V-009\bgmRecommendations.synth.json" --video "<branch>\V-007\master_upscale.mp4"
+   py -3 skills\videoSkills\v9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\V-009\bgmMixPlan.json" --output "<branch>\V-009\final_bgm.mp4"
    ```
    → 檢查 `missingFiles` 為空、`bgmMixResult.json` 時長正確；對白段 35%／無對白 65% ducking。若該片是 D2 密對白且無合適 BGM，可保留 `master_upscale.mp4` 原聲並在報告寫明。
 7. **音訊母帶（loudnorm）**：
    ```powershell
-   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"
+   py -3 skills\videoSkills\v9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\V-009\final_bgm.mp4" --output "<branch>\V-009\final_master.mp4"
    ```
-   核對 `masterAudioResult.json` 的 `after`：Integrated ≈ -14±1 LUFS、True Peak ≤ -1 dBTP、LRA 11（短視頻 LRA 偏低如實記錄）。**`T-009\final_master.mp4` 是最終母版**。
-8. **短視頻封面（先讀劇本 T-002／T-003；預設 faceoff 對立痛點大字報版式；只蒸餾排版／佈局，不固化文字）**：
-   - 先讀 `t9-tela-sound-cover\references\faceoffLayout.md`（版式／排版蒸餾：四層骨架、字級公式、字位、描邊、漸層、安全區、QA；`references\examples\faceoffLayoutRef\` 只作比例對照）與 `references\coverBriefAndPrompt.md`（意圖分流、平台版位比例：抖音 9:16、小紅書 3:4、微信公眾號 2.35:1、YouTube 16:9、IG 4:5 等；Prompt 按 9 維寫全存 `T-009\covers\prompts\`，文字一律 PIL controlled-typeset）。
-   - 文字（每次由本片 T-002／T-003 重新提煉，不得照抄舊案例）：`--eyebrow "<品類詞 2–5 字>" --title "<上行痛點 4–6 字>" --line2 "<下行後果 7–10 字>" --brand "<品牌原名>"`；**不要**「必看」徽章、**不要** PC/ABS／3C 等專業名詞賣點、**不要**副標題／highlight 拆詞。
-   - 背景：依本片劇情把男女主放左右兩側對峙（身體前傾、像吵架、中間留深色負空間；動作與道具依劇情），用角色參考圖＋對峙幀生成 9:16 無字主視覺存 `T-009\covers\ai\faceoff_bg.png`，核對角色／產品與成片一致。
+   核對 `masterAudioResult.json` 的 `after`：Integrated ≈ -14±1 LUFS、True Peak ≤ -1 dBTP、LRA 11（短視頻 LRA 偏低如實記錄）。**`V-009\final_master.mp4` 是最終母版**。
+8. **短視頻封面（先讀劇本 V-002／V-003；預設 faceoff 對立痛點大字報版式；只蒸餾排版／佈局，不固化文字）**：
+   - 先讀 `v9-tela-sound-cover\references\faceoffLayout.md`（版式／排版蒸餾：四層骨架、字級公式、字位、描邊、漸層、安全區、QA；`references\examples\faceoffLayoutRef\` 只作比例對照）與 `references\coverBriefAndPrompt.md`（意圖分流、平台版位比例：抖音 9:16、小紅書 3:4、微信公眾號 2.35:1、YouTube 16:9、IG 4:5 等；Prompt 按 9 維寫全存 `V-009\covers\prompts\`，文字一律 PIL controlled-typeset）。
+   - 文字（每次由本片 V-002／V-003 重新提煉，不得照抄舊案例）：`--eyebrow "<品類詞 2–5 字>" --title "<上行痛點 4–6 字>" --line2 "<下行後果 7–10 字>" --brand "<品牌原名>"`；**不要**「必看」徽章、**不要** PC/ABS／3C 等專業名詞賣點、**不要**副標題／highlight 拆詞。
+   - 背景：依本片劇情把男女主放左右兩側對峙（身體前傾、像吵架、中間留深色負空間；動作與道具依劇情），用角色參考圖＋對峙幀生成 9:16 無字主視覺存 `V-009\covers\ai\faceoff_bg.png`，核對角色／產品與成片一致。
    ```powershell
-   py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --background "<branch>\T-009\covers\ai\faceoff_bg.png" --eyebrow "<品類詞>" --title "<上行痛點>" --line2 "<下行後果>" --brand "<品牌原名>" --styles faceoff --ratios 9:16,3:4,16:9 --variants zh-Hant,zh-Hans
+   py -3 skills\videoSkills\v9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\V-009\covers\coverBrief.json" --background "<branch>\V-009\covers\ai\faceoff_bg.png" --eyebrow "<品類詞>" --title "<上行痛點>" --line2 "<下行後果>" --brand "<品牌原名>" --styles faceoff --ratios 9:16,3:4,16:9 --variants zh-Hant,zh-Hans
    ```
    → `cover_faceoff_9x16_trad.jpg`／`cover_faceoff_9x16_simp.jpg`（另 3:4、16:9 共 6 張）＋`thumbs\`＋`coverSheet.jpg`＋`coverManifest.json`。**逐張打開檢查**（兩張臉完整、左右對峙、上行白＋下行亮黃、字級比例符合 `faceoffLayout.md`、繁簡文字正確、`thumbReadable` 全 true、無徽章／無賣點／無副標題、四段文字為本片新提煉）；品牌名繁簡兩版都不轉。規則見 `references\coverDesign.md`。
 9. **發布文案與 Hashtag（先上網調研熱門文案＋對應 Hashtag，再決定用哪個；上限 5 個＝3 蹭熱度＋2 品牌／店鋪／產品）**：
-   - 先讀 `t9-tela-sound-cover\references\copyAndHashtags.md`；產生上下文、草稿模板與調研模板：
+   - 先讀 `v9-tela-sound-cover\references\copyAndHashtags.md`；產生上下文、草稿模板與調研模板：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage prepare --folder "<branch>" --platform douyin --brand "<品牌>" --product "<品類>" --variants zh-Hant,zh-Hans
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\makeCopyHashtags.py --stage prepare --folder "<branch>" --platform douyin --brand "<品牌>" --product "<品類>" --variants zh-Hant,zh-Hans
      ```
-     → `T-009\copy\copyContext.md`（含建議查詢）、`copyDraft.json`、`copyResearch.json`。
+     → `V-009\copy\copyContext.md`（含建議查詢）、`copyDraft.json`、`copyResearch.json`。
    - **網上調研（必做，不得跳過）**：用 WebSearch／`general_search`／平台搜尋實際跑 ≥2 條查詢（例：`{平台} {核心痛點} 爆款文案 熱門標題`、`{平台} {品類} 熱門話題 hashtag`），記錄到 `copyResearch.json`：`queries`、≥3 條 `copyCandidates`（headline、hookPattern、angle、evidence、sourceTitle、sourceUrl、checkedAt、heatVerified、whyRelevant）、≥6 個 `hashtagCandidates`（tag、evidence、sourceTitle、sourceUrl、checkedAt、heatVerified、whyRelevant）。查不到熱度如實寫「未查得即時熱度」＋`heatVerified:false`，不得捏造。
    - **做選擇**：在 `selection` 選 `copyCandidateIds`（1–3 條文案模式）＋`trendingHashtagIds`（3 個 Hashtag 候選）、寫 `decisionRationale`，`status` 設 `"decided"`；跑調研 Gate：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage research --folder "<branch>"
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\makeCopyHashtags.py --stage research --folder "<branch>"
      ```
      → `copyResearch.md`；exit 0 才可寫稿。
    - **寫文案＋填 `copyDraft.json`**：只參考選定句式的結構／節奏（不得逐字抄襲）＋本片劇本與已確認事實（不虛構功效、價格、優惠、證書、數據），不用廣告法絕對化用語；標題符合平台上限（抖音 30／小紅書 20／視頻號 16）；`hashtags.trending` 填已選 3 個候選的 tag（`finalize` 自動帶入來源證據），`hashtags.owned` 填 2 個自建（1 品牌＋1 店鋪／產品，例 `#品牌`＋`#品牌品類`；品牌名不轉繁簡）。
    - 執行 finalize：
      ```powershell
-     py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage finalize --folder "<branch>"
+     py -3 skills\videoSkills\v9-tela-sound-cover\scripts\makeCopyHashtags.py --stage finalize --folder "<branch>"
      ```
      → `copyBrief.json`（含 `research` 摘要）、`hashtags.json`、`caption.txt`、`caption_<lang>.txt`、`caption.md`、`copyResearch.md`；必須 exit 0 且 `qa.allOk=true`、`qa.researchOk=true`（已調研＋剛好 5 個＝3 trending＋2 owned；不合格 exit 2）。此文案包供 `S-socialPublish` 以 `preparePublish.py --copyBrief` 直接接入。
-10. **配音與聲音後期（有旁白／改配音／音效需求時）**：依 `t9-tela-sound-cover\references\voiceAndSoundPost.md` 寫角色聲線卡、對白配音表、固定四維配音提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、`subtitles\*.srt`，合成配音放 `T-009\voice\` 並以 ffmpeg 疊入後重跑 `masterAudio.py`；無需求時在報告寫「沿用 T-008 音軌／Tela 對白」。
-11. **寫 `T-009\bgmCoverReport.md`**：**熱門 BGM 網上調研摘要（實際查詢、候選數、原視頻參考路徑與 observations／howUsed、每段選定候選／平台／BPM／熱度證據／來源 URL／heatVerified／授權、合成路線、styleBrief／promptStyleEn、whyChosen／decisionRationale／否決備註、調研 Gate 結果）＋≥4 個完整 BGM MP3 試聽清單（檔名／時長／大小／sha256／previewNote）、已用 `present_files` 先發 B1..Bn 的紀錄與用戶選定候選 `approvedCandidateIds`／批准時間／回覆原文 `userReply`、selected-status 結果**；**如所選 B 有版權／未確認授權（needsFallback）才寫同風格替換摘要**（`bgmLibrarySearch.json` 所選 B#×10 庫覆蓋、exact／similar／none／blocked；`bgmLibraryManifest.json` 全部 L*.mp3 取代對象／來源庫／授權／attribution／時長／sha256；`verify --candidate B#` 結果；AI 替換 R* 生成方式／提示詞摘要／MP3 檔名；素材庫有 L* 時記錄先發全部 L*、用戶選 Lx 及 `apply-choice`；只有 AI 階段（素材庫 0 結果或用戶回覆 L* 唔合適後）才記錄 R* 已發用戶、用戶選 Rx 及 `apply-ai`），所選 B 已授權則寫「無需替換」；素材庫有 L* 時寫「先發 L* 等用戶選」；AI R* 只在素材庫 0 結果或用戶回覆 L* 唔合適後才寫入報告；配樂總綱摘要（含 `researchGate: PASS`）、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after、封面成品與縮圖檢查（版式對照 `faceoffLayout.md`）、**網上調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）＋發布文案與 5 個 Hashtag（3 蹭熱度＋2 自建；列理由與熱度證據／`heatVerified`）**、配音／音效／字幕（若有）、限制。
+10. **配音與聲音後期（有旁白／改配音／音效需求時）**：依 `v9-tela-sound-cover\references\voiceAndSoundPost.md` 寫角色聲線卡、對白配音表、固定四維配音提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、`subtitles\*.srt`，合成配音放 `V-009\voice\` 並以 ffmpeg 疊入後重跑 `masterAudio.py`；無需求時在報告寫「沿用 V-008 音軌／Tela 對白」。
+11. **寫 `V-009\bgmCoverReport.md`**：**熱門 BGM 網上調研摘要（實際查詢、候選數、原視頻參考路徑與 observations／howUsed、每段選定候選／平台／BPM／熱度證據／來源 URL／heatVerified／授權、合成路線、styleBrief／promptStyleEn、whyChosen／decisionRationale／否決備註、調研 Gate 結果）＋≥4 個完整 BGM MP3 試聽清單（檔名／時長／大小／sha256／previewNote）、已用 `present_files` 先發 B1..Bn 的紀錄與用戶選定候選 `approvedCandidateIds`／批准時間／回覆原文 `userReply`、selected-status 結果**；**如所選 B 有版權／未確認授權（needsFallback）才寫同風格替換摘要**（`bgmLibrarySearch.json` 所選 B#×10 庫覆蓋、exact／similar／none／blocked；`bgmLibraryManifest.json` 全部 L*.mp3 取代對象／來源庫／授權／attribution／時長／sha256；`verify --candidate B#` 結果；AI 替換 R* 生成方式／提示詞摘要／MP3 檔名；素材庫有 L* 時記錄先發全部 L*、用戶選 Lx 及 `apply-choice`；只有 AI 階段（素材庫 0 結果或用戶回覆 L* 唔合適後）才記錄 R* 已發用戶、用戶選 Rx 及 `apply-ai`），所選 B 已授權則寫「無需替換」；素材庫有 L* 時寫「先發 L* 等用戶選」；AI R* 只在素材庫 0 結果或用戶回覆 L* 唔合適後才寫入報告；配樂總綱摘要（含 `researchGate: PASS`）、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after、封面成品與縮圖檢查（版式對照 `faceoffLayout.md`）、**網上調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）＋發布文案與 5 個 Hashtag（3 蹭熱度＋2 自建；列理由與熱度證據／`heatVerified`）**、配音／音效／字幕（若有）、限制。
 12. **Projects 同步＋交付完整成片（交付即停）**：
    ```powershell
-   node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
-   node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\bgmCoverReport.md|coverSheet.jpg|主封面>"
+   node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/V-009" --message "V-009：<productSlug>/<videoSlug> 配樂、封面與後期"
+   node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage final --url "<FileBatchUpload URL>" --reports "<V-009\bgmCoverReport.md|coverSheet.jpg|主封面>"
    ```
-   回傳 `ok:true` 且 `pushed:true` 才可回報成功。最終回覆用 `FileBatchUpload` 上傳 `<branch>\T-009\final_master.mp4` 取 URL → `<RichMediaCard>` 發 `final_master.mp4` ＋（可選）主封面圖（`<RichMediaCard>` 或 `present_files`）；**必須用 `present_files` 發報告（唔可以只發 MP4）：`T-009\bgmCoverReport.md` 必發＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`**，正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步）；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。**發完立即結束回覆（交付即停），等用戶回覆（修改意見／通過）；不得同一輪再開其他生成任務。**
+   回傳 `ok:true` 且 `pushed:true` 才可回報成功。最終回覆用 `FileBatchUpload` 上傳 `<branch>\V-009\final_master.mp4` 取 URL → `<RichMediaCard>` 發 `final_master.mp4` ＋（可選）主封面圖（`<RichMediaCard>` 或 `present_files`）；**必須用 `present_files` 發報告（唔可以只發 MP4）：`V-009\bgmCoverReport.md` 必發＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`**，正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步）；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。**發完立即結束回覆（交付即停），等用戶回覆（修改意見／通過）；不得同一輪再開其他生成任務。**
 
 ### Step 8 — 完成回報
 
-列出：各階段結果（一采／二采／超分 PASS 數、Gate 記錄時間）、母版路徑、T-008 審計報告連結、T-009 產物（`bgmCoverReport.md`、最終母版、封面）、Projects 同步 commit。若有未完成或限制（未混 BGM、無 ASR 等）如實寫明。
+列出：各階段結果（一采／二采／超分 PASS 數、Gate 記錄時間）、母版路徑、V-008 審計報告連結、V-009 產物（`bgmCoverReport.md`、最終母版、封面）、Projects 同步 commit。若有未完成或限制（未混 BGM、無 ASR 等）如實寫明。
 
 ## Gate 發送／等待協議（摘要，完整見 `references/gate-protocol.md`）
 
 - **MP4**（在最終回覆文字中）：
-  `<RichMediaCard>{"refs":["E:\\projects\\<productSlug>\\<videoSlug>\\T-007\\master_first.mp4"]}</RichMediaCard>`
+  `<RichMediaCard>{"refs":["E:\\projects\\<productSlug>\\<videoSlug>\\V-007\\master_first.mp4"]}</RichMediaCard>`
   （JSON 內 Windows 反斜線要寫成 `\\`；只放這一個媒體；不可與 present_files 重複交付同一檔。）
 - **報告（必發，唔可以只發 MP4）**：用 `present_files` 工具發 `gateReport.md`（必發）＋代表逐鏡 `auditReport.html`（1–3 份）；Step 1Z 發逐鏡台詞表；完整成片發 `bgmCoverReport.md`＋`coverSheet.jpg`／主封面。**對話正文亦要寫「交付摘要」**：Gate 名／階段、N/N PASS、逐鏡 verdict、已修／遺留問題、限制（未跑 ASR 等如實寫）、母版規格（幀／秒／MB／sha256 前 8 位）、下一步。
-- **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<FileBatchUpload URL>"`（寫 `T-007\deliveryState.json`，記 sha256／時間／URL，狀態＝等用戶回覆）。
+- **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<FileBatchUpload URL>"`（寫 `V-007\deliveryState.json`，記 sha256／時間／URL，狀態＝等用戶回覆）。
 - **Gate 話術**：講明 Gate 名稱、哪個階段、N/N 鏡 PASS、母版檔名／幀數／時長／大小、報告摘要（S0/S1 數、已修復問題）、以及「**已發送母版，等你回覆『通過』或修改意見；回覆『通過』才會 `--approve`／`record` 並進入下一階段**」。
 - **交付即停**：發完＋`gate.mjs deliver` 後立即結束該回覆等待；**未收到明確「通過」前不得執行 approve／record，不得開始下一階段，不得喺同一輪繼續輪詢或生成**。
 - **對話續跑**：下一輪（用戶回覆後）第一件事 `gate.mjs status --folder "<branch>"`，由磁盤狀態＋交付記錄接續；唔靠聊天記憶（豆包會話約 2 小時上限）。`status` 顯示「舊交付已失效」＝母版已變，要重新合成、重新發送、重新 `deliver`。
@@ -452,76 +452,76 @@ node skills\T-telaPipeline\scripts\continueWatch.mjs status --all
 node skills\T-telaPipeline\scripts\continueWatch.mjs run --all --dry-run
 node skills\T-telaPipeline\scripts\continueWatch.mjs run --folder "<branch>"
 # Windows 計劃任務（每 1 小時自動跑 run --all）：schtasks /Query /TN "TELA-ContinueWatch" ；手動即時跑：schtasks /Run /TN "TELA-ContinueWatch"
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --list
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
-# R 系列首輪一采台詞審閱版（Step 1Z；唔做 T-008 審計）：
-node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --list
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
+# R 系列首輪一采台詞審閱版（Step 1Z；唔做 V-008 審計）：
+node skills\videoSkills\v7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
 node skills\R-remakeWorkflow\scripts\r-dialogue-list.mjs "<branch>"
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5 --force
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
-node skills\videoSkills\t7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all
-node skills\videoSkills\t8-tela-audit\scripts\renderAuditReport.mjs --auditDir "<branch>\T-008\shots\A1"
-node skills\videoSkills\t8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes A5 --reason "殘影/拖影"
-node skills\videoSkills\t7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5 --force
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
+node skills\videoSkills\v7-tela-generate\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all
+node skills\videoSkills\v8-tela-audit\scripts\renderAuditReport.mjs --auditDir "<branch>\V-008\shots\A1"
+node skills\videoSkills\v8-tela-audit\scripts\temporalRepair.mjs --folder "<branch>" --codes A5 --reason "殘影/拖影"
+node skills\videoSkills\v7-tela-generate\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
 node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
 node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage first --url "<FileBatchUpload URL>"
 node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage second --url "<FileBatchUpload URL>"
 node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage upscale --url "<FileBatchUpload URL>"
-node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\bgmCoverReport.md|coverSheet.jpg|主封面>"
+node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage final --url "<FileBatchUpload URL>" --reports "<V-009\bgmCoverReport.md|coverSheet.jpg|主封面>"
 node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage review --url "<FileBatchUpload URL>"
 node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate all
-node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：…"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\T-008" --eyebrow "<品類詞>" --title "<上行痛點>" --line2 "<下行後果>" --brand "<品牌原名>" --platform douyin
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage prepare --folder "<branch>"
+node skills\videoSkills\t0-projectsSync\scripts\t0-sync.mjs sync --path "<productSlug>/<videoSlug>/V-007" --message "V-007：…"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\prepareBgmCover.py --video "<branch>\V-007\master_upscale.mp4" --folder "<branch>" --projectDir "<branch>" --t008Audit "<branch>\V-008" --eyebrow "<品類詞>" --title "<上行痛點>" --line2 "<下行後果>" --brand "<品牌原名>" --platform douyin
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmResearch.py --stage prepare --folder "<branch>"
 # → 填 bgmResearch.json（queries／≥4 候選／reference 觀察／selection.decisions）→
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage research --folder "<branch>"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmResearch.py --stage research --folder "<branch>"
 # → 先只發 B 候選 MP3 等用戶選；用戶選 B# 後先跑 selected-status：
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage selected-status --folder "<branch>" --choice B2
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage selected-status --folder "<branch>" --choice B2
 # → 只有 exit 3（needsFallback：所選 B 有版權／未確認授權）才做同風格替換（--candidate B2）：
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage prepare --folder "<branch>" --candidate B2 --force
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage search --folder "<branch>" --candidate B2
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage merge --folder "<branch>" --manual "<branch>\T-009\bgmLibraryManual.json"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage download --folder "<branch>" --candidate B2
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage verify --folder "<branch>" --candidate B2
-# → 為每個候選準備完整 BGM MP3 放 T-009\bgm\previews\ 並填 candidates[].previewMp3 → 跑：
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage previews --folder "<branch>"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage prepare --folder "<branch>" --candidate B2 --force
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage search --folder "<branch>" --candidate B2
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage merge --folder "<branch>" --manual "<branch>\V-009\bgmLibraryManual.json"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage download --folder "<branch>" --candidate B2
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage verify --folder "<branch>" --candidate B2
+# → 為每個候選準備完整 BGM MP3 放 V-009\bgm\previews\ 並填 candidates[].previewMp3 → 跑：
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmResearch.py --stage previews --folder "<branch>"
 # → 必須用 present_files 把全部 ≥4 個 B MP3 發給用戶試聽（先不理版權），等用戶明確回覆選定 B#；然後 selected-status：
 # → 如 selected-status exit 0：直接 approve；exit 3：做上面同風格替換，選 L 用 apply-choice、選 AI R 用 apply-ai，再 previews→approve：
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage apply-choice --folder "<branch>" --choice L2
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmLibrary.py --stage apply-ai --folder "<branch>" --choice B2 --file "bgm\ai_replacement\R1_<名稱>.mp3" --title "<曲名>"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmResearch.py --stage approve --folder "<branch>" --choice B2 --userReply "<用戶原文>"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage apply-choice --folder "<branch>" --choice L2
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmLibrary.py --stage apply-ai --folder "<branch>" --choice B2 --file "bgm\ai_replacement\R1_<名稱>.mp3" --title "<曲名>"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmResearch.py --stage approve --folder "<branch>" --choice B2 --userReply "<用戶原文>"
 # ↑ 未經此步 bgmCompose.py 會拒絕合成
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmCompose.py --folder "<branch>" --theme "…"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\synthBgm.py --folder "<branch>" --all --writeRecommendations --mergeRecommendations "<branch>\T-009\bgmRecommendations.json"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\bgmAcquire.py --url "<音訊直鏈>" --outDir "<branch>\T-009\bgm" --title "…" --site "…" --license "…"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\T-009\bgmRecommendations.synth.json" --video "<branch>\T-007\master_upscale.mp4"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\T-009\bgmMixPlan.json" --output "<branch>\T-009\final_bgm.mp4"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\T-009\final_bgm.mp4" --output "<branch>\T-009\final_master.mp4"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\T-009\covers\coverBrief.json" --background "<branch>\T-009\covers\ai\faceoff_bg.png" --eyebrow "<品類詞>" --title "<上行痛點>" --line2 "<下行後果>" --brand "<品牌原名>" --styles faceoff --ratios 9:16,3:4,16:9 --variants zh-Hant,zh-Hans
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage prepare --folder "<branch>" --platform douyin --brand "<品牌>" --product "<品類>" --variants zh-Hant,zh-Hans
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage research --folder "<branch>"
-py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage finalize --folder "<branch>"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmCompose.py --folder "<branch>" --theme "…"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\synthBgm.py --folder "<branch>" --all --writeRecommendations --mergeRecommendations "<branch>\V-009\bgmRecommendations.json"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\bgmAcquire.py --url "<音訊直鏈>" --outDir "<branch>\V-009\bgm" --title "…" --site "…" --license "…"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\prepareBgmMix.py --recommendations "<branch>\V-009\bgmRecommendations.synth.json" --video "<branch>\V-007\master_upscale.mp4"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\mixBgm.py --plan "<branch>\V-009\bgmMixPlan.json" --output "<branch>\V-009\final_bgm.mp4"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\masterAudio.py --video "<branch>\V-009\final_bgm.mp4" --output "<branch>\V-009\final_master.mp4"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\makeCover.py --brief "<branch>\V-009\covers\coverBrief.json" --background "<branch>\V-009\covers\ai\faceoff_bg.png" --eyebrow "<品類詞>" --title "<上行痛點>" --line2 "<下行後果>" --brand "<品牌原名>" --styles faceoff --ratios 9:16,3:4,16:9 --variants zh-Hant,zh-Hans
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\makeCopyHashtags.py --stage prepare --folder "<branch>" --platform douyin --brand "<品牌>" --product "<品類>" --variants zh-Hant,zh-Hans
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\makeCopyHashtags.py --stage research --folder "<branch>"
+py -3 skills\videoSkills\v9-tela-sound-cover\scripts\makeCopyHashtags.py --stage finalize --folder "<branch>"
 ```
 
 ## 參考
 
-- [references/preflightAndCompliance.md](references/preflightAndCompliance.md)：v1.10.0 T 入口生成前預檢與六雷區（A–F、十道硬門、機械驗證、六雷區、`preflightAndCompliance.json` 欄位、停止與復跑規則；與 R 技能 Z-005 預檢各自執行）。
+- [references/preflightAndCompliance.md](references/preflightAndCompliance.md)：v1.10.0 T 入口生成前預檢與六雷區（A–F、十道硬門、機械驗證、六雷區、`preflightAndCompliance.json` 欄位、停止與復跑規則；與 R 技能 R-005 預檢各自執行）。
 - [references/cross-shot-audit-and-qc-repair.md](references/cross-shot-audit-and-qc-repair.md)：v1.9.0 跨鏡錨點矩陣與出片質檢修復（獲批錨點＋允許變化、0–3 級、L1–L4 路由、真人／AI 混合光照、Retake 五判、一次一變量、三通道驗收、Gate 報告欄位）。
 - [references/gate-protocol.md](references/gate-protocol.md)：三個 Gate 的記錄 schema（`shotQueue.json approvals`、`gateApprovals.json`）、發送模板、驗證與失效規則、Gate 報告 `gateReport.md` 模板、gate.mjs 指令。
-- [references/scene-anchor-and-spatial-continuity.md](references/scene-anchor-and-spatial-continuity.md)：場景錨點鐵律（一場景一 anchor set）、Space Map 世界坐標、人物站位（Blocking）、真實世界物理規則、提示詞編譯規則、T-008 跨鏡 8 項勾核、重抽決策。
-- `..\t7-tela-generate\SKILL.md`：T-007 生成（shotQueue／shotConcat／重抽決策／時域去拖影）。
-- `..\t8-tela-audit\SKILL.md`：T-008 逐幀審計（步驟 1–8、報告、回饋修正）。
-- `..\t9-tela-sound-cover\SKILL.md`：T-009 後期（v2.7.0：BGM 先上網調研熱門且符合本片的候選＋原視頻參考 → ≥4 個完整 BGM MP3 用 present_files 先發 B 候選 → 用戶選 B# 後 selected-status 查版權，已授權直接 approve；有版權／未確認才先只搜素材庫同風格 L* 發用戶選，只有素材庫 0 結果或用戶回覆 L* 唔合適後才 AI 生成 R* 再發用戶選 → approve 後才 bgmCompose 合成／配樂總綱／混音／母帶／配音與聲音後期／faceoff 封面版式／先調研再寫發布文案與 Hashtag／報告）。
-- `..\t9-tela-sound-cover\references\bgmScore.md`：電影級配樂總綱、D0/D1/D2 對白避讓、格式 A/B/C 提示詞、8 項自檢。
-- `..\t9-tela-sound-cover\references\bgmResearch.md`：熱門 BGM 網上調研→≥4 個完整 MP3 試聽→用戶批准 Gate——先上網搜尋（≥2 查詢、≥4 候選，逐條熱度證據／來源 URL／授權）、原視頻／原音軌參考（`Z-001\source\source.mp4`、`original.wav`、`sound.md`；只作風格節奏參考）、`bgmResearch.json` 逐段 `selection.decisions`（候選／合成路線／targetBpm／styleBrief／promptStyleEn／whyChosen）、`candidates[].previewMp3` 完整 BGM MP3 規格與 `previewNote`（≥4 個、長度≥影片長度、sha256 不重複；未授權用原創風格候選）、`bgmResearch.py` prepare／research／previews／approve、`present_files` 發全部 MP3 並等用戶明確選定、`bgmCompose.py` 強制驗證 status=approved＋userApproval（無跳過旗標）。
-- `..\t9-tela-sound-cover\references\bgmSources.md`：BGM 素材網實查、授權決策樹、`bgmAcquire.py` provenance（`licensed-audio` 路線取檔用）。
-- `..\t9-tela-sound-cover\references\bgmLibraries.md`＋`bgmLibraries.json`：免費商用／CC 音樂素材庫（10 庫）與所選 B 有版權時的同風格替換 Gate——只在用戶選 B# 且 selected-status 判 needsFallback 才做，用 `--candidate B#` 只針對所選 B；國內直連（愛給網／淘聲網／耳聆網）、海外經香港代理（Pixabay／Mixkit／Incompetech／Freesound／FMA／Openverse／Musopen）；只取可商用授權、CC BY attribution；`bgmLibrary.py` selected-status／prepare／search／merge／download／verify／apply-choice／apply-ai；手動紀錄 JSON、L1..Ln／R* 替換候選與 `bgmLibraryManifest.json`。
-- `..\t9-tela-sound-cover\references\voiceAndSoundPost.md`：聲音四層、四維配音提示詞、音效清單、混音／字幕／口型規格。
-- `..\t9-tela-sound-cover\references\coverDesign.md`：封面三方案＋短視頻爆款（預設 faceoff 對立痛點大字報：先讀劇本、左右人物對峙、中央兩行痛點、頂部小字品類、底部品牌、無徽章無賣點、繁簡雙版）、安全區、`makeCover.py` 參數。
-- `..\t9-tela-sound-cover\references\coverBriefAndPrompt.md`：封面通用方法層（蒸餾自 `doubao-social-cover-design`＋`social-cover-layout`）：意圖四分流、平台版位預設比例與安全區、素材分工與實物保真、先主圖再標題、六種年輕化風格＋擴展風格、adaptive-composite 路線、多語言 controlled-typeset、Prompt 9 維推演、Brief schema、QA Gate。
-- `..\t9-tela-sound-cover\references\faceoffLayout.md`：faceoff 封面版式與排版蒸餾——只固化排版／佈局（四層骨架、字級公式、描邊、色彩、垂直定位、安全區、QA），不固化任何文字內容；視覺校準圖在 `references\examples\faceoffLayoutRef\`（只作比例對照）。
-- `..\t9-tela-sound-cover\references\copyAndHashtags.md`：發布文案與 Hashtag——先上網搜尋熱門文案＋對應 Hashtag 候選（≥3 文案／≥6 Hashtag，記來源證據）、`copyResearch.json` 選用決定、`--stage research` Gate，再寫文案（標題／正文／CTA、平台語氣、繁簡、合規、不抄襲）；Hashtag 上限 5 個＝3 蹭熱度（已選候選）＋2 自建品牌／店鋪／產品；`makeCopyHashtags.py`（prepare／research／finalize）與 `preparePublish.py --copyBrief` 接入、QA Gate。
+- [references/scene-anchor-and-spatial-continuity.md](references/scene-anchor-and-spatial-continuity.md)：場景錨點鐵律（一場景一 anchor set）、Space Map 世界坐標、人物站位（Blocking）、真實世界物理規則、提示詞編譯規則、V-008 跨鏡 8 項勾核、重抽決策。
+- `..\v7-tela-generate\SKILL.md`：V-007 生成（shotQueue／shotConcat／重抽決策／時域去拖影）。
+- `..\v8-tela-audit\SKILL.md`：V-008 逐幀審計（步驟 1–8、報告、回饋修正）。
+- `..\v9-tela-sound-cover\SKILL.md`：V-009 後期（v2.7.0：BGM 先上網調研熱門且符合本片的候選＋原視頻參考 → ≥4 個完整 BGM MP3 用 present_files 先發 B 候選 → 用戶選 B# 後 selected-status 查版權，已授權直接 approve；有版權／未確認才先只搜素材庫同風格 L* 發用戶選，只有素材庫 0 結果或用戶回覆 L* 唔合適後才 AI 生成 R* 再發用戶選 → approve 後才 bgmCompose 合成／配樂總綱／混音／母帶／配音與聲音後期／faceoff 封面版式／先調研再寫發布文案與 Hashtag／報告）。
+- `..\v9-tela-sound-cover\references\bgmScore.md`：電影級配樂總綱、D0/D1/D2 對白避讓、格式 A/B/C 提示詞、8 項自檢。
+- `..\v9-tela-sound-cover\references\bgmResearch.md`：熱門 BGM 網上調研→≥4 個完整 MP3 試聽→用戶批准 Gate——先上網搜尋（≥2 查詢、≥4 候選，逐條熱度證據／來源 URL／授權）、原視頻／原音軌參考（`R-001\source\source.mp4`、`original.wav`、`sound.md`；只作風格節奏參考）、`bgmResearch.json` 逐段 `selection.decisions`（候選／合成路線／targetBpm／styleBrief／promptStyleEn／whyChosen）、`candidates[].previewMp3` 完整 BGM MP3 規格與 `previewNote`（≥4 個、長度≥影片長度、sha256 不重複；未授權用原創風格候選）、`bgmResearch.py` prepare／research／previews／approve、`present_files` 發全部 MP3 並等用戶明確選定、`bgmCompose.py` 強制驗證 status=approved＋userApproval（無跳過旗標）。
+- `..\v9-tela-sound-cover\references\bgmSources.md`：BGM 素材網實查、授權決策樹、`bgmAcquire.py` provenance（`licensed-audio` 路線取檔用）。
+- `..\v9-tela-sound-cover\references\bgmLibraries.md`＋`bgmLibraries.json`：免費商用／CC 音樂素材庫（10 庫）與所選 B 有版權時的同風格替換 Gate——只在用戶選 B# 且 selected-status 判 needsFallback 才做，用 `--candidate B#` 只針對所選 B；國內直連（愛給網／淘聲網／耳聆網）、海外經香港代理（Pixabay／Mixkit／Incompetech／Freesound／FMA／Openverse／Musopen）；只取可商用授權、CC BY attribution；`bgmLibrary.py` selected-status／prepare／search／merge／download／verify／apply-choice／apply-ai；手動紀錄 JSON、L1..Ln／R* 替換候選與 `bgmLibraryManifest.json`。
+- `..\v9-tela-sound-cover\references\voiceAndSoundPost.md`：聲音四層、四維配音提示詞、音效清單、混音／字幕／口型規格。
+- `..\v9-tela-sound-cover\references\coverDesign.md`：封面三方案＋短視頻爆款（預設 faceoff 對立痛點大字報：先讀劇本、左右人物對峙、中央兩行痛點、頂部小字品類、底部品牌、無徽章無賣點、繁簡雙版）、安全區、`makeCover.py` 參數。
+- `..\v9-tela-sound-cover\references\coverBriefAndPrompt.md`：封面通用方法層（蒸餾自 `doubao-social-cover-design`＋`social-cover-layout`）：意圖四分流、平台版位預設比例與安全區、素材分工與實物保真、先主圖再標題、六種年輕化風格＋擴展風格、adaptive-composite 路線、多語言 controlled-typeset、Prompt 9 維推演、Brief schema、QA Gate。
+- `..\v9-tela-sound-cover\references\faceoffLayout.md`：faceoff 封面版式與排版蒸餾——只固化排版／佈局（四層骨架、字級公式、描邊、色彩、垂直定位、安全區、QA），不固化任何文字內容；視覺校準圖在 `references\examples\faceoffLayoutRef\`（只作比例對照）。
+- `..\v9-tela-sound-cover\references\copyAndHashtags.md`：發布文案與 Hashtag——先上網搜尋熱門文案＋對應 Hashtag 候選（≥3 文案／≥6 Hashtag，記來源證據）、`copyResearch.json` 選用決定、`--stage research` Gate，再寫文案（標題／正文／CTA、平台語氣、繁簡、合規、不抄襲）；Hashtag 上限 5 個＝3 蹭熱度（已選候選）＋2 自建品牌／店鋪／產品；`makeCopyHashtags.py`（prepare／research／finalize）與 `preparePublish.py --copyBrief` 接入、QA Gate。
 - 社媒發布已獨立成技能 `S-socialPublish`（`..\s-socialpublish\SKILL.md`）。
 
 
@@ -540,7 +540,7 @@ py -3 skills\videoSkills\t9-tela-sound-cover\scripts\makeCopyHashtags.py --stage
 > 【第二步｜標注圖】在鳥瞰俯視圖（或微縮模型圖）上標注 **A／B 機位＋人物站位**：**A 機位＝俯視圖左上角、面向右下角；B 機位＝俯視圖右下角、面向左上角**（俯視圖兩條對角線角位；A／B 按人物站位命名，例：男主身後＝A、女外星人身後＝B）；圖上同時標 C01／C02 站位點、面向箭頭、牆 A–D 標籤、視野楔線。存 `SCxx_PLAN_annot.png`，只作核對母版，不入 refs。
 > 【第三步｜A／B 白模圖（幾何真值）】按俯視圖尺寸（長×寬×高，例 3.2×3.0×2.7m）搭 3D 盒模型，光線投射出 A、B 兩個對角角位的白模（clay）圖：人眼高度 1.5m、水平平視、水平視場約 84°、16:9 → `SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png`；白模圖＝家具位置／牆角線／窗牆朝向／透視的幾何真值，不入 refs。
 > 【第四步｜渲染寫實空景錨圖】以白模圖為第一參考圖餵 image_edit（俯視圖＋風格圖輔參），按場景提示詞渲染成寫實空景：`SCxx_CAM_A.png`／`SCxx_CAM_B.png`——16:9、2048×1152、**純空景無人物**（不畫主角、不畫站位人形、不畫前景肩背）；主牆與窗牆是相互垂直的兩面牆並須畫出清晰豎直牆角線，窗只嵌在轉角後側牆上帶強斜透視、不得與主牆共面；家具方位與俯視圖一致不鏡像；靠機位一側的床頭板／枕貼近前景角落。
-> 【第五步｜審計（生成後必跑，PASS 才可入 refs）】逐張寫入 sceneAssetAudit.json（T：<branch>/T-006/telaAssets/sceneAssetAudit.json；R：<branch>/Z-004/sceneAssetAudit.json），逐項核：16:9、純空景無人物、與俯視圖家具數量／位置一致、A／B 兩張互為 180° 對角（窗左右對調、壁燈亮與位置、牆插在燈下、唯一床頭櫃貼床頭、桌面道具對應、人物站位朝向）、無鏡像；再跑硬閘 `node skills/videoSkills/t4-assetExtraction/scripts/sceneAssetAuditCheck.mjs --folder "<branch>"` 要求 exit 0；任何 FAIL → 自動重生該圖再審。
+> 【第五步｜審計（生成後必跑，PASS 才可入 refs）】逐張寫入 sceneAssetAudit.json（T：<branch>/V-006/telaAssets/sceneAssetAudit.json；R：<branch>/R-004/sceneAssetAudit.json），逐項核：16:9、純空景無人物、與俯視圖家具數量／位置一致、A／B 兩張互為 180° 對角（窗左右對調、壁燈亮與位置、牆插在燈下、唯一床頭櫃貼床頭、桌面道具對應、人物站位朝向）、無鏡像；再跑硬閘 `node skills/videoSkills/v4-assetExtraction/scripts/sceneAssetAuditCheck.mjs --folder "<branch>"` 要求 exit 0；任何 FAIL → 自動重生該圖再審。
 > 【分鏡套用】一鏡只用自己角度那張錨圖（A 機位鏡用 `SCxx_CAM_A`、B 機位鏡用 `SCxx_CAM_B`）；施工圖、標注圖、白模圖一律不入 refs；16:9 錨圖只作 <Picture N> 參考（不加 --firstFrame），9:16 鏡頭不得用 9:16 裁切圖當錨圖；人物站位靠人物站位鎖＋Space Map 世界座標，場景靠場景鎖。
 > 【已廢止，不得再用】a) wide 主視角 `SCxx_BLOCKING` → 反打 `SCxx_OTS_A`／`SCxx_OTS_B` 的「同源錨圖鏈」派生寫法（不得由 wide 派生反打、不得獨立文生圖、不得由舊片抽格）；b) 逐分鏡角度逐張出圖；c) 斜視微縮模型當室內施工圖；d) 360° 白模環視視頻（固定中心機位原地旋轉）與 equirect 360° 全景圖——用戶 2026-12-26 實測判定無用，不再生成、不作參考視頻；場景錨圖回到 A／B 兩角位（白模圖→渲染錨圖）。
 
