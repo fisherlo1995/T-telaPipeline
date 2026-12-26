@@ -1,5 +1,5 @@
 {
-  "skill": "v9-tela-sound-cover",
+  "skill": "t-telaPipeline",
   "generator": "makeCover.py",
   "generatedAt": "2026-12-24T06:13:21",
   "frame": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\bgB.png",
