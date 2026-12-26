@@ -129,7 +129,7 @@
 
 ## 6. 送出前 grep 自檢清單（T-005／T-006 必跑）
 
-在 `<branch>\T-005\telaAssets\prompts\`（或 G-004）逐 `<code>.txt` 檢查：
+在 `<branch>\T-005\telaAssets\prompts\`（或 G-004）逐 `<code>.txt` 檢查。機械輔助：`node skills\T-telaPipeline\scripts\pitfallGateCheck.mjs --folder "<branch>"`（只讀掃描 G1／G2／G3／G5／G6／G10／G11＋np 詞組；`--json` 寫 `<branch>\T-007\pitfallGateCheck.json`；`--strict` 有 FAIL/WARN 即 exit 1）。腳本只是 grep 輔助，其餘項目與 P01–P16 仍要人工逐條核。
 
 | # | 檢查 | grep／方法 | 期望 |
 | --- | --- | --- | --- |
