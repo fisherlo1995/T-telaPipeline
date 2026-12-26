@@ -267,6 +267,7 @@ if (filterShots) {
 log(`spec：${specPath}｜${spec.title || ''}｜${width}×${height}@${fps}fps｜${shots.length} 鏡／合計 ${shots.reduce((n, s) => n + Number(s.frames), 0)} 幀（${(shots.reduce((n, s) => n + Number(s.frames), 0) / fps).toFixed(3)}s）`);
 
 if (args['validate-only']) { log('spec 校驗 PASS（--validate-only 不渲染）'); process.exit(0); }
+if (args.clay) runClay();
 
 const blender = findBlender(args.blender);
 if (!blender) fail('找不到 Blender（可用 --blender <exe> 或環境變數 WHITEBOX_BLENDER 指定；預設找 D:\\Blender\\blender-*\\blender.exe）');
