@@ -24,13 +24,13 @@ def parse_args():
     argv = argv[argv.index("--") + 1:] if "--" in argv else []
     args = {"spec": None, "shot": None, "out": None, "mode": "ffmpeg", "stills": None,
             "outdir": None, "samples": None, "width": None, "height": None, "fps": None,
-            "list": False, "verbose": False}
+            "list": False, "verbose": False, "clay": False, "scene": None}
     i = 0
     while i < len(argv):
         token = argv[i]
         if token.startswith("--"):
             key = token[2:]
-            if key in ("list", "verbose"):
+            if key in ("list", "verbose", "clay"):
                 args[key] = True
                 i += 1
             elif i + 1 < len(argv):
