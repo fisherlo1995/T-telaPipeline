@@ -70,6 +70,18 @@ if (!branch || !existsSync(branch)) fail('缺少或找不到 --folder（分支�
 const videoDir = join(branch, 'T-007');
 let state = args.reset ? buildQueueState(branch) : loadQueueState(branch, { create: true });
 if (args.reset) saveQueueState(branch, state);
+// 白模 previz 影片自動接入（2026-12-27）：逐鏡白模 clip（<branch>/R-004|G-003|G-004/whitebox/clips/<code>.mp4）附到該鏡 refs 尾端，TELA 佔位符＝<Video 1>
+try {
+  const wb = syncWhiteboxRefs(state, branch);
+  if (wb.updated) {
+    saveQueueState(branch, state);
+    console.log(`[shotQueue] 逐鏡白模 clip 已接入／更新 ${wb.withWhitebox}/${wb.total} 鏡的 refs（TELA 佔位符 <Video 1>）；${wb.updated} 鏡 refs 有變`);
+  } else if (wb.total) {
+    console.log(`[shotQueue] 逐鏡白模 clip：${wb.withWhitebox}/${wb.total} 鏡已接入 refs（<Video 1>）`);
+  }
+} catch (err) {
+  console.warn(`[shotQueue] 白模 clip 接入略過：${err.message}`);
+}
 
 // 畫幅鎖（2026-12-25 用戶退回「9:16 專案混入 16:9 再展開」後新增）：aspect 必須跟 segments.json 一致，禁止命令行硬寫覆蓋
 let projectAspect = null;

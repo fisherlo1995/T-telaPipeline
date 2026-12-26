@@ -226,6 +226,25 @@ export function withWhiteboxRef(refs, branchDir, shot) {
   return { refs: wb ? [...clean, wb] : clean, whiteboxClip: wb || null };
 }
 
+export function countRefKinds(refs) {
+  const list = (refs || []).map(String);
+  const isVideo = (p) => /\.(mp4|mov|webm|mkv|avi|m4v)$/i.test(p);
+  const isAudio = (p) => /\.(mp3|wav|m4a|aac|flac|ogg)$/i.test(p);
+  const videos = list.filter(isVideo);
+  const audios = list.filter(isAudio);
+  const images = list.filter((p) => !isVideo(p) && !isAudio(p));
+  return { images, videos, audios, total: list.length };
+}
+
+// refs 上限：圖片 ≤9 張（TELA 圖片上限）；逐鏡白模 clip ≤1 支（<Video 1>，不佔圖片名額；白模必為本鏡 clips/<code>.mp4）；音訊 ≤1
+export function refsLimitError(refs, code) {
+  const k = countRefKinds(refs);
+  if (k.images.length > 9) return `${code} 參考圖 ${k.images.length} 張超過 9 張上限（白模影片不計入圖片上限）`;
+  if (k.videos.length > 1) return `${code} 參考影片 ${k.videos.length} 支超過上限 1 支（逐鏡白模只送本鏡 clips/<code>.mp4 一支＝<Video 1>）`;
+  if (k.audios.length > 1) return `${code} 參考音訊 ${k.audios.length} 支超過上限 1 支`;
+  return null;
+}
+
 // 既有 shotQueue.json 的 items[].refs 是建佇列時的快照：每輪 shotQueue 啟動時用 segments.json 重新對齊，確保白模 clip 生效
 export function syncWhiteboxRefs(state, branchDir) {
   const plan = buildShotPlan(branchDir);
