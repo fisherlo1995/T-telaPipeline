@@ -20,13 +20,11 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// shotPlanLib.mjs 解析：安裝目錄（.agents\skills\t-telapipeline → 兄弟 v7-tela-generate）優先，
-// 其次源倉 layout（skills\T-telaPipeline → skills\videoSkills\v7-tela-generate）。
+// shotPlanLib.mjs 解析：T 技能自包含，優先讀同目錄內建版本（舊安裝目錄才回退兄弟 v7）。
 const here = dirname(fileURLToPath(import.meta.url));
 const libCandidates = [
-  resolve(here, '..', '..', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
-  resolve(here, '..', '..', 'videoSkills', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
-  resolve(here, '..', '..', '..', 'videoSkills', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+  resolve(here, 'shotPlanLib.mjs'),
+  resolve(here, '..', 'scripts', 'shotPlanLib.mjs'),
 ];
 const libPath = libCandidates.find((p) => existsSync(p));
 if (!libPath) { console.error(`[gate] ✗ 找不到 shotPlanLib.mjs（嘗試：${libCandidates.join(' | ')}）`); process.exit(1); }
@@ -251,10 +249,10 @@ function printStatus() {
       return;
     }
     if (c.done === 0) {
-      line(`  → 一采：node skills\\videoSkills\\v7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改／通過`);
+      line(`  → 一采：node skills\\T-telaPipeline\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改／通過`);
     } else if (c.done < c.total) {
       const missing = (state.items || []).filter((it) => { const info = it.stages?.first || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
-      line(`  → 一采只補做未完成鏡 ${missing.join(',')}：node skills\\videoSkills\\v7-tela-generate\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 全片 done 後 shotConcat.mjs --stage first --segment all --skipAuditGate → 發 master_first.mp4＋逐鏡台詞表 → gate.mjs deliver --stage review --url "<URL>"`);
+      line(`  → 一采只補做未完成鏡 ${missing.join(',')}：node skills\\T-telaPipeline\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 全片 done 後 shotConcat.mjs --stage first --segment all --skipAuditGate → 發 master_first.mp4＋逐鏡台詞表 → gate.mjs deliver --stage review --url "<URL>"`);
     } else {
       line(`  → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改（可改台詞，亦可改劇本／分鏡：加減鏡、改鏡長、改切點 → 同步改 ${series.dirs} 及 script/storyboard，重算 17k+5、code、R 式分段 → ${series.check} PASS → sync → 只重抽受影響鏡；鏡數／時長／分段變就重建 shotQueue → shotConcat --skipAuditGate 重拼再發）；用戶明確「通過」後寫 ${series.scriptStep}/script.json approval.status="approved"（${series.check.replace('*', 'script')} PASS＋sync），之後才返 V-008 逐鏡審計 → Gate 1`);
     }
@@ -266,8 +264,8 @@ function printStatus() {
     if (c.pass < c.total || c.done < c.total) {
       if (c.done < c.total) {
         const missing = (state.items || []).filter((it) => { const info = it.stages?.[stage] || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
-        if (c.done > 0) line(`  → ${STAGE_LABEL[stage]}：只補做未完成鏡 ${missing.join(',')}（單鏡 lineage，其他鏡不受影響）：node skills/videoSkills/v7-tela-generate/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --code ${missing.join(',')} --force → 逐鏡 V-008 審計 → shotConcat.mjs --stage ${stage} --segment all → 重新過該 Gate`);
-        else line(`  → ${STAGE_LABEL[stage]}：node skills/videoSkills/v7-tela-generate/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --auto（然後逐鏡 V-008 審計）`);
+        if (c.done > 0) line(`  → ${STAGE_LABEL[stage]}：只補做未完成鏡 ${missing.join(',')}（單鏡 lineage，其他鏡不受影響）：node skills/T-telaPipeline/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --code ${missing.join(',')} --force → 逐鏡 V-008 審計 → shotConcat.mjs --stage ${stage} --segment all → 重新過該 Gate`);
+        else line(`  → ${STAGE_LABEL[stage]}：node skills/T-telaPipeline/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --auto（然後逐鏡 V-008 審計）`);
       }
       else line(`  → ${STAGE_LABEL[stage]}：重抽/複審 ${c.failCodes.join(',')}（shotQueue --stage ${stage} --code <鏡> --force → prepareAudit.py → 審計）`);
       return;
@@ -281,9 +279,9 @@ function printStatus() {
       } else {
         const redo = dv.state === 'stale' ? '（舊交付已失效，要重新發送）' : '';
         if (stage === 'first' || stage === 'second') {
-          line(`  → 合成 node skills/videoSkills/v7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage ${stage} --segment all → FileBatchUpload → <RichMediaCard> 發 master_${stage}.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 shotQueue.mjs --folder "${branch}" --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"${redo}`);
+          line(`  → 合成 node skills/T-telaPipeline/scripts/shotConcat.mjs --folder "${branch}" --stage ${stage} --segment all → FileBatchUpload → <RichMediaCard> 發 master_${stage}.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 shotQueue.mjs --folder "${branch}" --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"${redo}`);
         } else {
-          line(`  → 合成 node skills/videoSkills/v7-tela-generate/scripts/shotConcat.mjs --folder "${branch}" --stage upscale --segment all → FileBatchUpload → <RichMediaCard> 發 master_upscale.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 gate.mjs record --gate upscale --note "<用戶原文>"${redo}`);
+          line(`  → 合成 node skills/T-telaPipeline/scripts/shotConcat.mjs --folder "${branch}" --stage upscale --segment all → FileBatchUpload → <RichMediaCard> 發 master_upscale.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 gate.mjs record --gate upscale --note "<用戶原文>"${redo}`);
         }
       }
       return;
@@ -291,7 +289,7 @@ function printStatus() {
   }
   const finalMaster = deliverTarget('final');
   if (!existsSync(finalMaster)) {
-    line(`  → 三個 Gate 全部通過：進入 V-009（py -3 skills/videoSkills/v9-tela-sound-cover/scripts/prepareBgmCover.py --video "${join(t7, 'master_upscale.mp4')}" --folder "${branch}" --projectDir "${branch}" ...）`);
+    line(`  → 三個 Gate 全部通過：進入 V-009（py -3 skills/T-telaPipeline/scripts/prepareBgmCover.py --video "${join(t7, 'master_upscale.mp4')}" --folder "${branch}" --projectDir "${branch}" ...）`);
   } else {
     const dvFinal = deliveryState('final');
     if (dvFinal.state === 'delivered') {

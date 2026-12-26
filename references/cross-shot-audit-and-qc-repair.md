@@ -1,7 +1,7 @@
 # 跨鏡錨點矩陣與出片質檢修復（T-telaPipeline 編排層）
 
 > 蒸餾自 `参考SKILLS\5-其他\跨镜头一致性审计工具\` 與 `参考SKILLS\4-提示词库\導演Seedance提示詞\knowledge\08_MODEL_QC_REPAIR.md`（2026-12-25）。
-> 詳細判據落在 `skills\videoSkills\v8-tela-audit\references\crossShotConsistencyMatrix.md` 與 `modelQcRepair.md`；本文件是 V-007→V-008→Gate 流程中的**必過閘門與責任接口**，不重複逐條表格。
+> 詳細判據落在 `references\crossShotConsistencyMatrix.md` 與 `modelQcRepair.md`；本文件是 V-007→V-008→Gate 流程中的**必過閘門與責任接口**，不重複逐條表格。
 
 ## 1. 在流水線中的位置
 

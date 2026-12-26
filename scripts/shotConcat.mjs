@@ -1,0 +1,400 @@
+#!/usr/bin/env node
+// V-007 逐鏡幀精準拼接（繁體中文註釋）：與 TELA --shots 一致——各鏡整段首尾相加、0 幀重疊、不丟幀、不 crossfade。
+// 每個鏡頭檔案為完整 17k+5 幀（A1.mp4、A1_second.mp4、A1_upscale.mp4…）；本腳本按佇列順序直接 concat，
+// 並驗證總幀數 = Σ 各鏡 frames；只替換問題鏡時，佇列已更新該鏡檔案，重跑本腳本即可重建母版（或 --replace 預覽）。
+// 用法：
+//   node shotConcat.mjs --folder "<分支目錄>" --stage first|second|upscale [--segment A|B|all]
+//   node shotConcat.mjs --folder "<分支目錄>" --stage first --replace A5=<新片段.mp4> [--outName A_first_fix]
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import {
+  STAGES, STAGE_LABEL, loadQueueState, probeMedia, extractFirstFrame, extractLastFrame, nowIso,
+} from './shotPlanLib.mjs';
+
+function parseArgs(argv) {
+  const out = {};
+  const list = [...argv];
+  while (list.length) {
+    const item = list.shift();
+    if (!item.startsWith('--')) continue;
+    let key = item.slice(2);
+    let value;
+    const eq = key.indexOf('=');
+    if (eq >= 0) { value = key.slice(eq + 1); key = key.slice(0, eq); }
+    else if (list.length && !list[0].startsWith('--')) value = list.shift();
+    else value = true;
+    out[key] = value;
+  }
+  return out;
+}
+function fail(message) { console.error(`[shotConcat] ${message}`); process.exit(1); }
+function run(cmd, args, opts = {}) {
+  const result = spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, ...opts });
+  if (result.status !== 0) throw new Error(`${cmd} 失敗：${(result.stderr || result.stdout || '').slice(-600)}`);
+  return result;
+}
+
+// ── 拼接去跳幀（2026-12-24 用戶要求）────────────────────────────────────────
+// 成因：單鏡重抽若用錨點（--firstFrame 上一鏡尾幀／--lastFrame 下一鏡首幀），TELA 會把錨點畫面寫進
+// 本鏡開頭或末尾 1–3 幀；拼接後該鏡開頭閃出上一鏡角色、或末尾閃出下一鏡場景再硬切，肉眼即「跳幀／角色場景漂移」。
+// 拼接時自動偵測首錨（開頭）與尾錨（末尾），以「凍結相鄰真實格」補回相同幀數（不改總幀數、時間軸、音軌）。
+const TAIL_ANCHOR_MAX_FRAMES = 3;
+const HEAD_ANCHOR_MAX_FRAMES = 3;
+function decodeGrayFrames(file, w = 64, h = 36) {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `scale=${w}:${h}:flags=area,format=gray`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0 || !r.stdout || !r.stdout.length) return null;
+  const size = w * h;
+  const count = Math.floor(r.stdout.length / size);
+  if (!count) return null;
+  const frames = [];
+  for (let i = 0; i < count; i += 1) frames.push(r.stdout.subarray(i * size, (i + 1) * size));
+  return frames;
+}
+function frameMad(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.length; i += 1) s += Math.abs(a[i] - b[i]);
+  return s / a.length;
+}
+function median(values) {
+  if (!values.length) return 0;
+  const s = [...values].sort((x, y) => x - y);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+// 回傳 { tail, cutDiff, tailToNext }：tail＝本鏡最後幾幀其實是下一鏡畫面（0＝正常）
+function detectTailAnchorJump(frames, nextFirst) {
+  const F = frames.length;
+  if (!nextFirst || F < 8) return { tail: 0 };
+  const diffs = [];
+  for (let k = 1; k < F; k += 1) diffs.push(frameMad(frames[k - 1], frames[k]));
+  // 基線取本鏡前半／中段（排除最後 5 個轉換）的中位數，避免把正常運鏡節奏誤判為跳變
+  const baseline = median(diffs.slice(0, Math.max(0, diffs.length - 5)));
+  // 基線門檻放寬至 2 倍：跑步／運鏡鏡頭本身動態大（如 A12 中位數 8.8），但尾錨的「整格換場景」仍達 ~28
+  const cutThreshold = Math.max(10, baseline * 2.2 + 3);
+  let best = { tail: 0 };
+  for (let tail = 1; tail <= Math.min(TAIL_ANCHOR_MAX_FRAMES, F - 6); tail += 1) {
+    const cut = F - tail; // 第一個尾錨幀索引；cut-1 → cut 為硬跳變
+    const cutDiff = diffs[cut - 1];
+    if (cutDiff < cutThreshold) continue;
+    let stable = true;
+    for (let k = cut + 1; k < F; k += 1) {
+      if (frameMad(frames[k - 1], frames[k]) > Math.max(8, cutDiff * 0.4)) { stable = false; break; }
+    }
+    if (!stable) continue;
+    const tailToNext = frameMad(frames[F - 1], nextFirst);
+    const prevToNext = frameMad(frames[cut - 1], nextFirst);
+    if (tailToNext < cutThreshold && tailToNext < prevToNext * 0.65) best = { tail, cutDiff, tailToNext };
+  }
+  return best;
+}
+// 回傳 { head, cutDiff, headToPrev, contentToPrev }：head＝本鏡開頭幾幀其實是上一鏡畫面（0＝正常）
+function detectHeadAnchorJump(frames, prevLast) {
+  const F = frames.length;
+  if (!prevLast || F < 8) return { head: 0 };
+  const diffs = [];
+  for (let k = 1; k < F; k += 1) diffs.push(frameMad(frames[k - 1], frames[k]));
+  // 基線取正式內容段（跳過開頭 3 個轉換）中位數，避免把跑步／運鏡鏡頭自身的大動態誤判
+  const baseline = median(diffs.slice(3, Math.min(diffs.length, 18)));
+  const cutThreshold = Math.max(10, baseline * 2.2 + 3);
+  let best = { head: 0 };
+  for (let head = 1; head <= Math.min(HEAD_ANCHOR_MAX_FRAMES, F - 6); head += 1) {
+    const cutDiff = diffs[head - 1]; // 最後一個首錨幀 → 真正內容第一幀的硬跳變
+    if (cutDiff < cutThreshold) continue;
+    let stable = true;
+    for (let k = 1; k < head; k += 1) {
+      if (diffs[k - 1] > Math.max(8, cutDiff * 0.35)) { stable = false; break; }
+    }
+    if (!stable) continue;
+    const headToPrev = frameMad(frames[0], prevLast);
+    const lastHeadToPrev = frameMad(frames[head - 1], prevLast);
+    const contentToPrev = frameMad(frames[head], prevLast);
+    // 首錨格必須明顯更像上一鏡尾幀（且與真正內容第一幀差很大），才判定為首錨 bleed
+    if (headToPrev < cutThreshold * 0.8 && headToPrev < contentToPrev * 0.6
+        && lastHeadToPrev < contentToPrev * 0.6 && headToPrev < cutDiff * 0.55) {
+      best = { head, cutDiff, headToPrev, contentToPrev };
+    }
+  }
+  return best;
+}
+// 去首錨／尾錨：單次重編碼，先移除開頭 headFrames 再 clone 第一格補回；再移除末尾 tailFrames 再 clone 最後一格補回
+function cleanAnchorClip(srcFile, outFile, headFrames, tailFrames, totalFrames) {
+  const filters = [];
+  if (headFrames > 0) filters.push(`trim=start_frame=${headFrames},setpts=PTS-STARTPTS,tpad=start_mode=clone:start=${headFrames}`);
+  if (tailFrames > 0) filters.push(`trim=end_frame=${totalFrames - tailFrames},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop=${tailFrames}`);
+  filters.push('format=yuv420p');
+  run('ffmpeg', ['-y', '-v', 'error', '-i', srcFile, '-filter_complex',
+    `[0:v]${filters.join(',')}[v]`,
+    '-map', '[v]', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-r', '24',
+    '-c:a', 'copy', '-movflags', '+faststart', outFile]);
+  const cleaned = probeMedia(outFile);
+  if (!cleaned || (Number.isFinite(cleaned.frames) && cleaned.frames !== totalFrames)) {
+    throw new Error(`去跳幀凍結處理失敗（${outFile}）：輸出 ${cleaned?.frames ?? '未知'} 幀 ≠ 原 ${totalFrames} 幀`);
+  }
+  return cleaned;
+}
+
+const args = parseArgs(process.argv.slice(2));
+if (args.help) {
+  console.log('用法：node shotConcat.mjs --folder "<分支目錄>" --stage <first|second|upscale> [--segment A|B|all] [--replace A5=<mp4>,A9=<mp4>] [--outName <名稱>] [--allowPending] [--noVerify] [--noBoundary] [--noTailClean] [--noHeadClean] [--reencode]');
+  console.log('預設自動偵測並清除鏡頭開頭「上一鏡尾幀首錨」與末尾「下一鏡首幀尾錨」跳幀（以凍結相鄰真實格補回相同幀數，不改總幀數／音軌）；--noHeadClean／--noTailClean 可停用。');
+  process.exit(0);
+}
+const branch = args.folder ? resolve(process.cwd(), String(args.folder)) : undefined;
+if (!branch || !existsSync(branch)) fail('缺少或找不到 --folder（分支目錄）');
+const stage = String(args.stage || '');
+if (!STAGES.includes(stage)) fail(`--stage 無效：${stage}（可用 first／second／upscale）`);
+const videoDir = join(branch, 'V-007');
+const state = loadQueueState(branch, { create: false });
+const segmentArg = String(args.segment || 'all').toUpperCase();
+const replaceMap = new Map();
+for (const entry of String(args.replace || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+  const eq = entry.indexOf('=');
+  if (eq <= 0) fail(`--replace 格式錯誤：${entry}（例：A5=<新片段.mp4>）`);
+  const code = entry.slice(0, eq).trim();
+  const file = resolve(process.cwd(), entry.slice(eq + 1).trim());
+  if (!existsSync(file)) fail(`--replace 找不到檔案：${file}`);
+  replaceMap.set(code, file);
+}
+
+const selected = state.items.filter((it) => segmentArg === 'ALL' || it.segmentId.toUpperCase() === segmentArg);
+if (!selected.length) fail(`找不到分段 ${args.segment} 的鏡（可用：${[...new Set(state.items.map((it) => it.segmentId))].join('、')}）`);
+
+const clips = [];
+const problems = [];
+for (const item of selected) {
+  const stageInfo = item.stages[stage];
+  const replaced = replaceMap.has(item.code);
+  const file = replaced ? replaceMap.get(item.code) : stageInfo.file;
+  if (!file || !existsSync(file)) {
+    problems.push(`${item.code} 找不到 ${STAGE_LABEL[stage]} 成片（${replaced ? 'replace' : stageInfo.status}）`);
+    continue;
+  }
+  if (!replaced && stageInfo.status !== 'done' && !args.allowPending) {
+    problems.push(`${item.code} ${STAGE_LABEL[stage]} 未完成（status=${stageInfo.status}）；可加 --allowPending 僅供預覽或 --replace 指定`);
+  }
+  if (!replaced && !args.skipAuditGate && !args.allowPending) {
+    const dir = join(branch, 'V-008', 'shots', `${item.code}${stage === 'first' ? '' : stage === 'second' ? '_second' : '_upscale'}`);
+    const findings = join(dir, 'auditFindings.json');
+    if (!existsSync(findings)) problems.push(`${item.code} ${STAGE_LABEL[stage]} 尚無 V-008 審計結論（auditFindings.json）`);
+    else {
+      try {
+        const verdict = String(JSON.parse(readFileSync(findings, 'utf8')).verdict || '');
+        if (!/PASS/i.test(verdict) || /FAIL/i.test(verdict)) problems.push(`${item.code} ${STAGE_LABEL[stage]} 審計未通過（${verdict || '無 verdict'}）`);
+      } catch { problems.push(`${item.code} ${STAGE_LABEL[stage]} auditFindings.json 無法解析`); }
+    }
+    // 2026-12-25 審計完整性硬閘（用戶要求：審計不能輕易 PASS、不能跳過）：auditIntegrity_<stage>.json 必須存在、
+    // overall=PASS、涵蓋此鏡且紀錄的成片 sha256 與當前檔案一致（換片即失效，防舊審計沿用）。
+    const integFile = join(branch, 'V-008', `auditIntegrity_${stage}.json`);
+    if (!existsSync(integFile)) problems.push(`${item.code} 缺少 V-008 審計完整性硬閘（V-008/auditIntegrity_${stage}.json）→ 先跑 T-telaPipeline/scripts/auditIntegrityCheck.mjs --folder "<分支目錄>" --stage ${stage}`);
+    else {
+      try {
+        const integ = JSON.parse(readFileSync(integFile, 'utf8'));
+        const rec = (integ.shots || []).find((s) => s.code === item.code);
+        const sha = createHash('sha256').update(readFileSync(file)).digest('hex');
+        if (String(integ.overall || '') !== 'PASS' || !rec || rec.verdict !== 'PASS') problems.push(`${item.code} 審計完整性硬閘 FAIL（auditIntegrity overall=${integ.overall || '空'}${rec && rec.fails && rec.fails.length ? `；${rec.fails.slice(0, 3).join('；')}` : ''}）`);
+        else if (rec.videoSha256 !== sha) problems.push(`${item.code} 審計完整性紀錄的成片 sha256 與當前檔案不符（重抽後未重審）`);
+      } catch { problems.push(`${item.code} auditIntegrity_${stage}.json 無法解析`); }
+    }
+  }
+  const media = probeMedia(file);
+  if (!media) { problems.push(`${item.code} 無法 probe：${file}`); continue; }
+  if (Number.isFinite(media.frames) && media.frames !== item.frames) {
+    problems.push(`${item.code} 檔案 ${media.frames} 幀 ≠ 佇列 ${item.frames} 幀（frame-exact 拼接要求 17k+5 對齊一致）：${file}`);
+  }
+  clips.push({ code: item.code, shotId: item.shotId, file, frames: item.frames, media, replaced });
+}
+if (problems.length) {
+  fail(`拼接前檢查失敗：\n  - ${problems.join('\n  - ')}`);
+}
+
+const expectedFrames = clips.reduce((sum, c) => sum + c.frames, 0);
+const dims = new Set(clips.map((c) => `${c.media.width}x${c.media.height}`));
+const fpsSet = new Set(clips.map((c) => c.media.fps));
+const audioFlags = clips.every((c) => c.media.hasAudio);
+if (dims.size > 1 || fpsSet.size > 1) {
+  fail(`各鏡尺寸/幀率不一致，無法直接拼接：${[...dims].join(',')}／${[...fpsSet].join(',')}（請確認同一階段、同一 --aspect/--mp 設定）`);
+}
+
+let baseName = args.outName ? String(args.outName) : (segmentArg === 'ALL' ? `master_${stage}` : `${segmentArg}_${stage}`);
+if (replaceMap.size && !args.outName) baseName = `${baseName}_subshotfix`;
+let outName = baseName;
+if (!args.outName) {
+  let n = 1;
+  while (existsSync(join(videoDir, `${outName}.mp4`)) && replaceMap.size) outName = `${baseName}_${++n}`;
+}
+const outVideo = join(videoDir, `${outName}.mp4`);
+const mastersDir = join(videoDir, 'masters');
+mkdirSync(mastersDir, { recursive: true });
+const reportFile = join(mastersDir, `${outName}.json`);
+
+const tempDir = mkdtempSync(join(tmpdir(), 'telaShotConcat-'));
+let actualFrames = NaN;
+let modeUsed = 'copy';
+let expectedSec = 0;
+let prepared = clips;
+const headCleanNotes = [];
+const tailCleanNotes = [];
+try {
+  // 去跳幀（預設開啟）：偵測每鏡開頭「上一鏡尾幀首錨」與末尾「下一鏡首幀尾錨」，以凍結相鄰真實格補回同幀數
+  const doHead = !args.noHeadClean;
+  const doTail = !args.noTailClean;
+  if ((doHead || doTail) && clips.length > 1) {
+    prepared = [];
+    const decoded = clips.map((c) => {
+      try { return decodeGrayFrames(c.file); } catch { return null; }
+    });
+    for (let i = 0; i < clips.length; i += 1) {
+      const c = clips[i];
+      const frames = decoded[i];
+      let file = c.file;
+      let headClean = null;
+      let tailClean = null;
+      try {
+        const prevLast = i > 0 && decoded[i - 1] ? decoded[i - 1][decoded[i - 1].length - 1] : null;
+        const nextFirst = i + 1 < clips.length && decoded[i + 1] ? decoded[i + 1][0] : null;
+        const hd = doHead && frames && prevLast ? detectHeadAnchorJump(frames, prevLast) : { head: 0 };
+        const td = doTail && frames && nextFirst ? detectTailAnchorJump(frames, nextFirst) : { tail: 0 };
+        if (hd.head > 0 || td.tail > 0) {
+          const total = c.frames;
+          const cleanFile = join(tempDir, `${c.code}_${stage}_anchorclean.mp4`);
+          cleanAnchorClip(c.file, cleanFile, hd.head, td.tail, total);
+          file = cleanFile;
+          if (hd.head > 0) {
+            headClean = {
+              removedAnchorFrames: hd.head,
+              frozenFromFrame: hd.head + 1,
+              cutDiff: Number(hd.cutDiff.toFixed(2)),
+              headToPrevMad: Number(hd.headToPrev.toFixed(2)),
+              note: `開頭 ${hd.head} 幀為上一鏡尾幀首錨（跳幀）；以第 ${hd.head + 1} 幀凍結補回 ${hd.head} 幀，總幀數不變`,
+            };
+            headCleanNotes.push(`${c.code} 首錨 ${hd.head} 幀→凍結第 ${hd.head + 1} 幀`);
+          }
+          if (td.tail > 0) {
+            const keep = total - td.tail;
+            tailClean = {
+              removedAnchorFrames: td.tail,
+              frozenFromFrame: keep,
+              cutDiff: Number(td.cutDiff.toFixed(2)),
+              tailToNextMad: Number(td.tailToNext.toFixed(2)),
+              note: `末尾 ${td.tail} 幀為下一鏡首幀尾錨（跳幀）；以第 ${keep} 幀凍結補回 ${td.tail} 幀，總幀數不變`,
+            };
+            tailCleanNotes.push(`${c.code} 尾錨 ${td.tail} 幀→凍結第 ${keep} 幀`);
+          }
+        }
+      } catch (error) {
+        throw new Error(`去跳幀檢查／處理失敗（${c.code}）：${error.message}`);
+      }
+      prepared.push({ ...c, file, sourceFile: c.file, headClean, tailClean });
+    }
+  }
+  const listFile = join(tempDir, 'concat.txt');
+  writeFileSync(listFile, prepared.map((c) => `file '${c.file.replace(/'/g, "'\\''")}'`).join('\n'), 'utf8');
+  expectedSec = expectedFrames / 24;
+  // 2026-12-24 A/V 同步硬閘：concat -c copy 會把各鏡 AAC 的 priming/padding 逐鏡累加（本例 23 鏡漂移 18.5s），
+  // 因此 copy 模式必須同時驗「音軌時長 == 影片時長」，否則改走逐鏡 trim/pad 的精準重新編碼。
+  const audioAligned = (out) => !audioFlags || Boolean(out && Number.isFinite(out.audioDuration) && out.audioDuration > 0
+    && Math.abs(out.audioDuration - expectedSec) <= 0.08 && Math.abs(out.duration - expectedSec) <= 0.08);
+  const tryCopy = () => {
+    run('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', '-movflags', '+faststart', outVideo]);
+    const out = probeMedia(outVideo);
+    return Boolean(out && (!Number.isFinite(out.frames) || out.frames === expectedFrames) && audioAligned(out));
+  };
+  let ok = false;
+  if (!args.reencode) {
+    try { ok = tryCopy(); } catch { ok = false; }
+  }
+  if (!ok) {
+    // fallback：重新編碼拼接（仍是逐幀順序、0 重疊、不丟幀；音軌無聲時補靜音）
+    modeUsed = 'reencode';
+    if (audioFlags) {
+      // 音軌逐鏡 atrim/apad 至該鏡精確秒數（frames/24）再 concat，確保 0 漂移；影片逐鏡 trim end_frame。
+      const inputs = prepared.flatMap((c) => ['-i', c.file]);
+      const parts = prepared.map((c, i) => {
+        const d = (c.frames / 24).toFixed(6);
+        return `[${i}:v]trim=end_frame=${c.frames},setpts=PTS-STARTPTS,fps=24,format=yuv420p[v${i}];[${i}:a]atrim=start=0:end=${d},asetpts=PTS-STARTPTS,aresample=48000:async=1,apad=whole_dur=${d},atrim=start=0:end=${d}[a${i}]`;
+      }).join(';');
+      const concat = prepared.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${prepared.length}:v=1:a=1[v][a]`;
+      run('ffmpeg', ['-y', '-v', 'error', ...inputs, '-filter_complex', `${parts};${concat}`,
+        '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', '-r', '24',
+        '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', outVideo]);
+    } else {
+      const filter = prepared.map((_, i) => `[${i}:v]`).join('') + `concat=n=${prepared.length}:v=1:a=0[v]`;
+      const inputs = prepared.flatMap((c) => ['-i', c.file]);
+      run('ffmpeg', ['-y', '-v', 'error', ...inputs, '-filter_complex', filter, '-map', '[v]',
+        '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', '-r', '24', '-an', '-movflags', '+faststart', outVideo]);
+    }
+  }
+  const outMedia = probeMedia(outVideo);
+  actualFrames = outMedia?.frames;
+  if (!args.noVerify && actualFrames !== expectedFrames) {
+    throw new Error(`拼接後 ${actualFrames} 幀 ≠ 預期 Σ${expectedFrames} 幀（frame-exact 驗證失敗）`);
+  }
+  if (!args.noVerify && audioFlags && !audioAligned(outMedia)) {
+    throw new Error(`拼接後音軌 ${outMedia?.audioDuration?.toFixed(3)}s／容器 ${outMedia?.duration?.toFixed(3)}s ≠ 影片 ${expectedSec.toFixed(3)}s（A/V 漂移，禁止交付）`);
+  }
+} catch (error) {
+  try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  fail(`${error.message}`);
+}
+
+// 邊界檢查圖：每對相鄰鏡（左：上一鏡最後一幀 frame N-1；右：下一鏡首幀 frame 0），供確認 TELA 軟錨接縫
+const boundaries = [];
+if (!args.noBoundary) {
+  const boundaryDir = join(branch, 'V-008', 'shots', 'boundaries', stage);
+  mkdirSync(boundaryDir, { recursive: true });
+  for (let i = 0; i + 1 < prepared.length; i += 1) {
+    const a = prepared[i];
+    const b = prepared[i + 1];
+    const pa = join(tempDir, `${a.code}_last.png`);
+    const pb = join(tempDir, `${b.code}_first.png`);
+    if (!extractLastFrame(a.file, pa) || !extractFirstFrame(b.file, pb)) continue;
+    const png = join(boundaryDir, `${a.code}_${b.code}.png`);
+    try {
+      run('ffmpeg', ['-y', '-v', 'error', '-i', pa, '-i', pb, '-filter_complex',
+        '[0:v]scale=-2:360[a];[1:v]scale=-2:360[b];[a][b]hstack=inputs=2', '-frames:v', '1', '-update', '1', png]);
+      boundaries.push({ pair: `${a.code}→${b.code}`, png });
+    } catch { /* 邊界圖非阻斷 */ }
+  }
+}
+
+const outMedia = probeMedia(outVideo);
+const report = {
+  generatedAt: nowIso(),
+  mode: 'perShotConcat',
+  stage,
+  stageLabel: STAGE_LABEL[stage],
+  segment: segmentArg,
+  output: outVideo,
+  concatMode: modeUsed,
+  expectedSec: Number(expectedSec.toFixed(3)),
+  outputVideoDurationSec: Number((outMedia?.videoDuration || 0).toFixed(3)),
+  outputAudioDurationSec: Number((outMedia?.audioDuration || 0).toFixed(3)),
+  overlapFrames: 0,
+  expectedFrames,
+  actualFrames,
+  totalSec: Number((actualFrames / 24).toFixed(3)),
+  width: outMedia?.width,
+  height: outMedia?.height,
+  fps: outMedia?.fps,
+  clips: clips.map((c, i) => ({
+    code: c.code, shotId: c.shotId, frames: c.frames, replaced: c.replaced, file: c.file,
+    ...(prepared[i]?.headClean ? { headClean: prepared[i].headClean } : {}),
+    ...(prepared[i]?.tailClean ? { tailClean: prepared[i].tailClean } : {}),
+  })),
+  headClean: headCleanNotes,
+  tailClean: tailCleanNotes,
+  boundaries,
+};
+writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
+
+console.log(`[shotConcat] 母版：${outVideo}`);
+console.log(`[shotConcat] ${segmentArg === 'ALL' ? '全片' : `段 ${segmentArg}`}｜${STAGE_LABEL[stage]}｜${clips.length} 鏡｜${actualFrames} 幀／${report.totalSec} 秒（Σ 預期 ${expectedFrames} 幀，重疊 0 幀，模式 ${modeUsed}）`);
+console.log(`[shotConcat] 報告：${reportFile}${boundaries.length ? `｜邊界圖 ${boundaries.length} 張：${join(branch, 'V-008', 'shots', 'boundaries', stage)}` : ''}`);
+console.log(`[shotConcat] 鏡序：${prepared.map((c) => `${c.code}(${c.frames}f)${c.replaced ? '*' : ''}`).join(' + ')}`);
+const anchorNotes = [...headCleanNotes, ...tailCleanNotes];
+if (anchorNotes.length) console.log(`[shotConcat] 去跳幀（錨點凍結）${anchorNotes.length} 處：${anchorNotes.join('；')}（總幀數不變）`);
+else console.log('[shotConcat] 去跳幀檢查：未發現首錨／尾錨跳幀');

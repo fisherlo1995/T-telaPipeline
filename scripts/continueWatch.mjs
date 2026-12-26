@@ -92,18 +92,32 @@ function cliEntry() {
 let lib = null;
 try {
   const libCandidates = [
-    resolve(here, '..', '..', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
-    resolve(here, '..', '..', 'videoSkills', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
-    resolve(here, '..', '..', '..', 'videoSkills', 'v7-tela-generate', 'scripts', 'shotPlanLib.mjs'),
+    resolve(here, 'shotPlanLib.mjs'),
+    resolve(here, '..', 'scripts', 'shotPlanLib.mjs'),
   ];
   const libPath = libCandidates.find((p) => existsSync(p));
   if (libPath) lib = await import(pathToFileURL(libPath).href);
 } catch { lib = null; }
 
 function stageLabel(s) { return s === 'final' ? '完整成片' : (lib?.STAGE_LABEL?.[s] || s); }
-function cfgFile(branch) { return join(branch, 'V-007', 'continueWatch.json'); }
-function cmdFile(branch) { return join(branch, 'V-007', 'continue-watch.cmd'); }
-function branchLog(branch) { return join(branch, 'V-007', 'continueWatch.log'); }
+// 階段目錄：優先 V-007（新命名），沒有 V-007 設定／shotQueue 時回退 T-007（舊命名）
+function stageDir(branch) {
+  const v = join(branch, 'V-007');
+  if (existsSync(join(v, 'continueWatch.json')) || existsSync(join(v, 'shotQueue.json'))) return v;
+  const t = join(branch, 'T-007');
+  if (existsSync(t)) return t;
+  return v;
+}
+function finalDir(branch) {
+  const v = join(branch, 'V-009');
+  if (existsSync(v)) return v;
+  const t = join(branch, 'T-009');
+  if (existsSync(t)) return t;
+  return v;
+}
+function cfgFile(branch) { return join(stageDir(branch), 'continueWatch.json'); }
+function cmdFile(branch) { return join(stageDir(branch), 'continue-watch.cmd'); }
+function branchLog(branch) { return join(stageDir(branch), 'continueWatch.log'); }
 
 function loadRegistry() {
   const r = readJson(REGISTRY_FILE) || {};
@@ -144,7 +158,7 @@ function latestActivityMs(branch) {
       try { const m = statSync(p).mtimeMs; if (m > latest) latest = m; } catch {}
     }
   };
-  for (const sub of ['V-007', 'V-008', 'V-009']) walk(join(branch, sub), 0);
+  for (const sub of ['V-007', 'T-007', 'V-008', 'T-008', 'V-009', 'T-009']) walk(join(branch, sub), 0);
   return latest;
 }
 
@@ -170,13 +184,13 @@ function evaluateStage(branch, state, stage) {
   }
   const base = { stage, total, done, pass };
   if (done !== total) return { ...base, complete: false, reason: `鏡頭 ${done}/${total} done` };
-  const master = join(branch, 'V-007', `master_${stage}.mp4`);
+  const master = join(stageDir(branch), `master_${stage}.mp4`);
   if (!existsSync(master)) return { ...base, complete: false, reason: '母版未重拼（master 不存在）' };
   let masterMtime = 0, sha = '';
   try { masterMtime = statSync(master).mtimeMs; sha = sha256File(master); } catch { return { ...base, complete: false, reason: '母版讀取失敗' }; }
   if (masterMtime + 3000 < latestShotMs) return { ...base, complete: false, reason: '母版早於最後鏡頭（未重拼）' };
   const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}-${sha.slice(0, 10)}`;
-  const ds = readJson(join(branch, 'V-007', 'deliveryState.json'));
+  const ds = readJson(join(stageDir(branch), 'deliveryState.json'));
   const rec = ds?.deliveries?.[stage];
   if (rec && rec.sha256 === sha) {
     return { ...base, complete: true, delivered: true, stage, master, sha, masterMtime, signature: sig };
@@ -185,17 +199,17 @@ function evaluateStage(branch, state, stage) {
 }
 
 function evaluateBranch(branch, cfg) {
-  const queueFile = join(branch, 'V-007', 'shotQueue.json');
+  const queueFile = join(stageDir(branch), 'shotQueue.json');
   const state = readJson(queueFile);
   const res = { branch, title: cfg.title || '', conversationId: cfg.conversationId, stages: {}, candidate: null, reason: '' };
   if (!state) { res.reason = 'shotQueue.json 不存在'; return res; }
   for (const st of STAGES_WATCH) res.stages[st] = evaluateStage(branch, state, st);
   // 候選（僅供狀態顯示）：最低階段中尚未完成的階段
   res.candidate = STAGES_WATCH.map((s) => res.stages[s]).find((x) => x && !x.complete) || null;
-  const finalDone = existsSync(join(branch, 'V-009', 'final_master.mp4'));
+  const finalDone = existsSync(join(finalDir(branch), 'final_master.mp4'));
   if (finalDone) {
     try {
-      const fsha = sha256File(join(branch, 'V-009', 'final_master.mp4'));
+      const fsha = sha256File(join(finalDir(branch), 'final_master.mp4'));
       res.stages.final = { stage: 'final', total: 1, done: 1, pass: 1, complete: true, delivered: false, sha: fsha, signature: `final-${fsha.slice(0, 10)}` };
     } catch { res.stages.final = null; }
   }
@@ -286,7 +300,7 @@ function logWatch(line) { try { ensureDir(STATE_DIR); appendFileSync(WATCH_LOG, 
 function cmdRegister() {
   if (!args.folder) { console.error('缺少 --folder "<分支目錄>"'); process.exit(1); }
   const branch = resolve(String(args.folder));
-  if (!existsSync(join(branch, 'V-007'))) { console.error(`找不到 ${join(branch, 'V-007')}`); process.exit(1); }
+  if (!existsSync(stageDir(branch))) { console.error(`找不到 ${stageDir(branch)}`); process.exit(1); }
   const prev = readJson(cfgFile(branch)) || {};
   const conv = args.conv ? String(args.conv) : (process.env.MCP_VM_CONVERSATION_ID || prev.conversationId);
   if (!conv) { console.error('缺少 --conv <conversationId>（原豆包對話 ID；亦可由環境變數 MCP_VM_CONVERSATION_ID 取得）'); process.exit(1); }
@@ -316,13 +330,13 @@ function cmdRegister() {
     '@echo off',
     'chcp 65001 >nul',
     `rem TELA 母版完成監控腳本 — 原對話 ${conv}（${cfg.title}）`,
-    `rem 每 1 小時檢查：母版未完成不發；一采／二采／超分母版及 V-009 完整成片各自完成後，各在原對話發一次「${cfg.prompt}」`,
+    `rem 每 1 分鐘檢查：母版未完成不發；一采／二采／超分母版及 V-009 完整成片各自完成後，各在原對話發一次「${cfg.prompt}」`,
     `"${node}" "${engine}" run --folder "${branch}" %*`,
     '',
   ].join('\r\n');
   writeFileSync(cmdFile(branch), cmdText, 'utf8');
   registerBranch(branch);
-  console.log(`[continueWatch] ✓ 已登記：${cfg.title}｜對話 ${conv}｜每小時檢查母版完成→每階段完成發一次「${cfg.prompt}」｜${branch}`);
+  console.log(`[continueWatch] ✓ 已登記：${cfg.title}｜對話 ${conv}｜每分鐘檢查母版完成→每階段完成發一次「${cfg.prompt}」｜${branch}`);
   console.log(`  監控腳本：${cmdFile(branch)}`);
   console.log(`  設定檔　：${cfgFile(branch)}`);
 }
@@ -345,7 +359,7 @@ function printBranchStatus(branch, cfg) {
   const elapsedMin = Math.round((now - (Date.parse(cfg.startedAt || '') || now)) / 60000);
   console.log(`\n${cfg.title || ''}（對話 ${cfg.conversationId}）${cfg.enabled ? '' : ' [disabled]'}`);
   console.log(`  分支：${branch}`);
-  console.log(`  startedAt：${cfg.startedAt}（已 ${elapsedMin} 分鐘｜每小時檢查；母版未完成→不發；一采／二采／超分母版及完整成片各自完成後發一次「${cfg.prompt}」）`);
+  console.log(`  startedAt：${cfg.startedAt}（已 ${elapsedMin} 分鐘｜每分鐘檢查；母版未完成→不發；一采／二采／超分母版及完整成片各自完成後發一次「${cfg.prompt}」）`);
   for (const s of STAGES_WATCH) {
     const x = ev.stages[s];
     if (!x) continue;

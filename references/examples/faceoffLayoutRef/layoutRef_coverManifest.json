@@ -1,0 +1,169 @@
+{
+  "skill": "v9-tela-sound-cover",
+  "generator": "makeCover.py",
+  "generatedAt": "2026-12-24T06:13:21",
+  "frame": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\bgB.png",
+  "title": "別再蓋住",
+  "subtitle": "PC/ABS 阻燃外殼・國標 3C 認證",
+  "brand": "酷飛鯊 KUFEISHA",
+  "highlight": "",
+  "eyebrow": "充電器",
+  "line2": "枕頭蓋一晚會出事",
+  "variants": [
+    "zh-Hant",
+    "zh-Hans"
+  ],
+  "badge": "",
+  "hook": "",
+  "accent": "#ff3b30",
+  "highlightColor": "#ffe14d",
+  "focus": null,
+  "outputs": [
+    {
+      "style": "faceoff",
+      "ratio": "9:16",
+      "variant": "zh-Hant",
+      "path": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\cover_faceoff_9x16_trad.jpg",
+      "width": 1080,
+      "height": 1920,
+      "title": "別再蓋住",
+      "line2": "枕頭蓋一晚會出事",
+      "eyebrow": "充電器",
+      "titleFontPx": 232,
+      "line2FontPx": 118,
+      "titleLineCount": 2,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "thumbPath": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\thumbs\\thumb_faceoff_9x16_trad.jpg",
+      "thumbTitlePx": 43.0,
+      "titleSizeRatio": 0.2148,
+      "thumbReadable": true,
+      "line2SizeRatio": 0.1093
+    },
+    {
+      "style": "faceoff",
+      "ratio": "9:16",
+      "variant": "zh-Hans",
+      "path": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\cover_faceoff_9x16_simp.jpg",
+      "width": 1080,
+      "height": 1920,
+      "title": "别再盖住",
+      "line2": "枕头盖一晚会出事",
+      "eyebrow": "充电器",
+      "titleFontPx": 232,
+      "line2FontPx": 118,
+      "titleLineCount": 2,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "thumbPath": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\thumbs\\thumb_faceoff_9x16_simp.jpg",
+      "thumbTitlePx": 43.0,
+      "titleSizeRatio": 0.2148,
+      "thumbReadable": true,
+      "line2SizeRatio": 0.1093
+    },
+    {
+      "style": "faceoff",
+      "ratio": "3:4",
+      "variant": "zh-Hant",
+      "path": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\cover_faceoff_3x4_trad.jpg",
+      "width": 1200,
+      "height": 1600,
+      "title": "別再蓋住",
+      "line2": "枕頭蓋一晚會出事",
+      "eyebrow": "充電器",
+      "titleFontPx": 258,
+      "line2FontPx": 132,
+      "titleLineCount": 2,
+      "focus": [
+        0.5,
+        0.42
+      ],
+      "thumbPath": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\thumbs\\thumb_faceoff_3x4_trad.jpg",
+      "thumbTitlePx": 43.0,
+      "titleSizeRatio": 0.215,
+      "thumbReadable": true,
+      "line2SizeRatio": 0.11
+    },
+    {
+      "style": "faceoff",
+      "ratio": "3:4",
+      "variant": "zh-Hans",
+      "path": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\cover_faceoff_3x4_simp.jpg",
+      "width": 1200,
+      "height": 1600,
+      "title": "别再盖住",
+      "line2": "枕头盖一晚会出事",
+      "eyebrow": "充电器",
+      "titleFontPx": 258,
+      "line2FontPx": 132,
+      "titleLineCount": 2,
+      "focus": [
+        0.5,
+        0.42
+      ],
+      "thumbPath": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\thumbs\\thumb_faceoff_3x4_simp.jpg",
+      "thumbTitlePx": 43.0,
+      "titleSizeRatio": 0.215,
+      "thumbReadable": true,
+      "line2SizeRatio": 0.11
+    },
+    {
+      "style": "faceoff",
+      "ratio": "16:9",
+      "variant": "zh-Hant",
+      "path": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\cover_faceoff_16x9_trad.jpg",
+      "width": 1920,
+      "height": 1080,
+      "title": "別再蓋住",
+      "line2": "枕頭蓋一晚會出事",
+      "eyebrow": "充電器",
+      "titleFontPx": 205,
+      "line2FontPx": 108,
+      "titleLineCount": 2,
+      "focus": [
+        0.5,
+        0.33
+      ],
+      "thumbPath": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\thumbs\\thumb_faceoff_16x9_trad.jpg",
+      "thumbTitlePx": 21.4,
+      "titleSizeRatio": 0.1898,
+      "thumbReadable": true,
+      "line2SizeRatio": 0.1
+    },
+    {
+      "style": "faceoff",
+      "ratio": "16:9",
+      "variant": "zh-Hans",
+      "path": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\cover_faceoff_16x9_simp.jpg",
+      "width": 1920,
+      "height": 1080,
+      "title": "别再盖住",
+      "line2": "枕头盖一晚会出事",
+      "eyebrow": "充电器",
+      "titleFontPx": 205,
+      "line2FontPx": 108,
+      "titleLineCount": 2,
+      "focus": [
+        0.5,
+        0.33
+      ],
+      "thumbPath": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\thumbs\\thumb_faceoff_16x9_simp.jpg",
+      "thumbTitlePx": 21.4,
+      "titleSizeRatio": 0.1898,
+      "thumbReadable": true,
+      "line2SizeRatio": 0.1
+    }
+  ],
+  "contactSheet": "D:\\Los-TELA-WebUI-Windows\\outputs\\_skill_tests\\faceoff\\outB\\covers\\coverSheet.jpg",
+  "safeArea": {
+    "vertical": {
+      "bottomReserve": "15–16%",
+      "rightReserve": "12%"
+    },
+    "note": "viral／punch／suspense／faceoff 已按比例預留平台 UI 安全區"
+  }
+}
