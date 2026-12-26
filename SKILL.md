@@ -163,6 +163,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 > **G 系列對照**：G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets。下文 R 系列路徑／腳本換成 G：`R-003 script→G-002/script.json`、`R-004 storyboard→G-002/storyboard.*`、`R-004 assets→G-003/assets.json`、`R-005→G-004`；`z-check-*→G-剧情带货15秒技能\scripts\g-check-*`、`r-dialogue-list.mjs→G-剧情带货15秒技能\scripts\g-dialogue-list.mjs`、`r-sync→v0-sync`；G 沒有 `R-001` 原片，T-009 引用原片時如實標「無原片」。
 > 呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采。用戶回覆修改就按指示改 `G-002／G-003／G-004`（或 `R-003／R-004／R-005`）——**G 系列看片審台詞後除改台詞外，亦可按用戶要求修改劇本／分鏡（加減鏡、改鏡長、改切點、改劇情）：同步改 G-002 `script.json`／`storyboard.json` 同 G-004 `videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`（重算 17k+5、code、R 式分鏡邊界平均分段每段 <60s）→ 重跑 `g-check-script`／`g-check-storyboard`／`g-check-prompts`（涉及資產或人聲 sampleLine 就加跑 `g-check-assets`）PASS → sync → 只重抽受影響鏡（鏡數／時長／分段變就按新 G-004 重建 shotQueue 分段計畫）→ 重拼再發**；**用戶明確回覆「通過」後**寫 `G-002/script.json`（Z 為 `R-003`）`approval.status="approved"`，才返 Step 2 標準流程（T-008 審計 → Gate 1 → 二采 → Gate 2 → 超分 → Gate 3 → T-009）。
 > **Step 1Z 前同樣必過 Step 0.5**：以 `G-004`（或 `R-005`）實際提示詞與 `telaAssets` 核對；G／R 的預檢記錄可作輸入證據，但 T 仍要寫自己的 `T-007\preflightAndCompliance.json`（`PASS`／`FIXED`）才可提交 `shotQueue`。
+> **「劇本審計版」交付鐵則（2026-12-26 用戶定，不可違反）**：首輪一采（Step 1Z）每一次交付——**包括按用戶修改後重抽重拼嘅任何版本（v1、v2、v3…）**——都必須以「**MP4 檔 ＋ 逐鏡台詞表**」成套交付，並在回覆標題、正文同標籤明確寫明「**劇本審計版**（第 N 版：供審計劇本／台詞用，未做 T-008 審計）」。唔可以只發 MP4，唔可以只發台詞表，亦唔可以只叫「修正版／v3 修正版」而漏咗「劇本審計版」字樣。
 
 1. **整段一采**（同 Step 1）：
    ```powershell
@@ -186,7 +187,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
      node skills\R-remakeWorkflow\scripts\r-dialogue-list.mjs "<branch>"
      ```
      把輸出嘅精簡 Markdown 表（只有兩欄：`鏡號｜台詞`，鏡號用 code 如 A1、A2；無台詞標「（無台詞）」；**唔好加時間碼、角色、shotId**）**原文貼在回覆中**，唔好只給檔案路徑。
-   - **話術**：講明「**Z 首輪一采台詞審閱版（唔係 Gate、未做 T-008 審計）**｜N 鏡｜X 幀／X 秒」＋「睇完片直接回覆點改（例：A12 台詞改為……；A5 畫面要……）；冇問題就回覆『通過』」。**呢個回覆唔可以寫 approvals／gateApprovals、唔可以開始二采。**
+   - **話術**：回覆標題／正文必須以「**劇本審計版（第 N 版）**」標明，講明「**Z 首輪一采台詞審閱版（唔係 Gate、未做 T-008 審計）**｜N 鏡｜X 幀／X 秒」＋「睇完片直接回覆點改（例：A12 台詞改為……；A5 畫面要……）；冇問題就回覆『通過』」。**呢個回覆唔可以寫 approvals／gateApprovals、唔可以開始二采。**
 5. **用戶回覆修改（台詞／演出／畫面）——必須三層全部改齊才可重新一采**（唔可以只改劇本或只改提示詞）：
    - 改 `R-003/script.json` 對應鏡：`dialogue`／`speaker`／`onScreenText`，同步調整 `performance`／`tone`（保持鏡號／時間碼／鏡長不變；超時先標明）＋更新 `script.md／html`；同步改 `R-004/storyboard.*` 同鏡 `dialogue`／`action`。
    - 改 `R-005/videoPrompts.json`（同鏡 `dialogueFlow`／`h3`）、`R-005/telaAssets/prompts/<code>.txt`（`summary`／`detailed_description` 內 `<d>[Mandarin] …</d>` 台詞逐字；對應 speaker／voice assignment；無台詞鏡刪對白句）、`R-005/h3Prompts.md／html`（必要時 `optimizationLog.*`、`promptDiff.md`）。
