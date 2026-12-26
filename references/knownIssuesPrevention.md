@@ -4,7 +4,7 @@
 > ① r44：`douyin-7720481542534991138`（酷飛鯊 9:16 充電器短片，21 鏡）T-007／T-008 反覆退回 + 用戶歷次指出問題 + `R-005/optimizationLog.md` F01–F27 + r42／r43 全鏡真人感審計。
 > ② r45：`kuFeiShaCharger/g15sTest`（G-15s 劇審版 v1–v5 用戶退回＋v5 抽帧复核）＋`kuFeiShaCharger/alienScience60sV2`／`alienScience60s` T-008 auditFindings／feedbackPlan（60+ 條）＋`fullPowerCharger/douyin-7689800214299236303` T-008 auditReport（A2/A4/A7/A12/A20 退回）＋`auditFailureDigest.md` v1.1（alien 60sV2 r1–r13 逐条）＋用戶爆炸／场景锚图／声音等长期铁律。
 > **用法**：**這不是事後審計清單，是上游生成前必須內化的規則**。分鏡（R-004／G-002／T-003）先填 §5「前置避坑表」＋§4.7 r45 表；提示詞（R-005／G-004／T-005）逐鏡照 §2 模板寫鎖；上游自检（G-004／T-005 Step 0.5）按 §7 機檢 G2B-G10／G4-G18；T-008 按 §1 逐項驗收，舊賬不能當新 take 的 PASS。**Step 1Z 跳的是 T-008 Gate，不是自檢：交付前必跑 §4.7 的 20 項自檢。**
-> **同文鏡像**：`T-telaPipeline/references/knownIssuesPrevention.md`、`R-remakeWorkflow/references/knownIssuesPrevention.md`、`G 系列 12 個技能／references/knownIssuesPrevention.md`、`videoSkills/v3-storyboard/references/knownIssuesPrevention.md`、`videoSkills/v5-videoPrompts/references/knownIssuesPrevention.md`（共 16 份逐字一致，改一處即全量鏡像＋sync）。
+> **同文鏡像**：`T-telaPipeline/references/knownIssuesPrevention.md`、`R-remakeWorkflow/references/knownIssuesPrevention.md`、`G 系列 12 個技能／references/knownIssuesPrevention.md`、`videoSkills/v3-storyboard/references/knownIssuesPrevention.md`、`videoSkills/v5-videoPrompts/references/knownIssuesPrevention.md`、`优化技能/真人感优化技能/references/knownIssuesPrevention.md`（共 17 份逐字一致，改一處即全量鏡像＋sync）。
 
 ---
 
