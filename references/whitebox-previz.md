@@ -10,6 +10,7 @@
 
 | # | 時機 | 是什麼 | 輸出目錄 | 幀數依據 |
 |---|---|---|---|---|
+| ⓪ | **R-004／G-003 場景資產之前（`sets` 按 Space Map 建好之後）**（R／G 共用） | **場景同源母版（`--clay`）**：由同一份 `previz.json` 的 `sets` 用 Blender 導出 正交俯視施工圖 `SCxx_PLAN_TOPDOWN.png`、標注圖 `SCxx_PLAN_annot.png`（CAM_A＝俯視圖左上角/西北→右下/東南；CAM_B＝右下角/東南→左上/西北＋站位 marks）、A／B clay 幾何真值 `SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png`（人眼 1.5m、水平平視、HFOV≈84°≈20mm、16:9 2048×1152）；**只作母版，不入 refs**；寫實空景錨圖 `SCxx_CAM_A`／`SCxx_CAM_B` 之後以 clay 為第一參考圖渲出（每 scene 只兩張入 refs） | `R-004/sceneAssets/`、`G-003/sceneAssets/`（`--out` 可指定；默認 `<previz.json 目錄>\scene`） | 每 scene 一組（不是逐鏡）；見第 7 節 |
 | ① | **R-001 拆解＋原片資產圖之後**（R 技能） | **原片白模影片**：按 `R-001/teardown.json` 的 `shots[]`（鏡號／時間碼／鏡長／景別／運鏡／主體走位）用白模重現原片的機位、走位與時序，先看「原片結構白模」 | `R-001/whitebox/` | `teardown.shots[].startSec/endSec`（24fps 換算；每鏡一 clip） |
 | ② | **R-004 資產圖全部生成並獲通過之後、R-005 之前**（R 技能） | **分鏡白模影片**：按 `R-004/storyboard.json`（逐鏡 `compositionLock`：景別／機位／角度／主體位置／視線／軸線／焦段）＋`R-003/script.json` 時間碼，用白模演一遍改編後的分鏡 | `R-004/whitebox/` | 每鏡 `frames = 5 + 17k`（與 R-005 `segments.json` 對齊後逐字一致） |
 | ②' | **G-003 資產圖全部生成並獲通過之後、G-004 之前**（G 系列） | 同上（分鏡白模影片），先看白模再整理素材 | `G-003/whitebox/` | 每鏡 `frames = 5 + 17k`（與 G-004 `segments.json` 一致） |
