@@ -101,6 +101,18 @@ const MEDIA_KINDS = {
 };
 const PROMPT_EXTENSIONS = new Set(['.txt', '.md', '.markdown']);
 
+// 參考素材預算（2026-12-27 白模 previz 接入）：圖片 ≤9 張（<Picture 1..N>）；影片 ≤1 支（逐鏡白模 clips/<code>.mp4 → <Video 1>）；音訊 ≤1 支
+function refKindOf(p) { return MEDIA_KINDS[extname(String(p)).toLowerCase()] || 'image'; }
+function assertRefBudget(list, label) {
+  const arr = (list || []).map(String);
+  const images = arr.filter((p) => refKindOf(p) === 'image');
+  const videos = arr.filter((p) => refKindOf(p) === 'video');
+  const audios = arr.filter((p) => refKindOf(p) === 'audio');
+  if (images.length > 9) throw new Error(`${label} 參考圖 ${images.length} 張超過 TELA 單次 render 上限 9 張（白模影片不佔圖片名額）`);
+  if (videos.length > 1) throw new Error(`${label} 參考影片 ${videos.length} 支超過上限 1 支（逐鏡白模只送本鏡 clips/<code>.mp4 一支＝<Video 1>）`);
+  if (audios.length > 1) throw new Error(`${label} 參考音訊 ${audios.length} 支超過上限 1 支`);
+}
+
 const sleep = ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms));
 
 function helpText() {
@@ -558,7 +570,7 @@ function normalizeOptions(raw, command, positional) {
   if (raw.refs !== undefined) {
     refsList = String(raw.refs).split(',').map((item) => item.trim()).filter(Boolean).map((item) => resolve(process.cwd(), item));
     if (!refsList.length) throw new Error('--refs 不可為空');
-    if (refsList.length > 9) throw new Error(`--refs 最多 9 張（TELA 單次 render 參考圖上限），目前 ${refsList.length} 張`);
+    assertRefBudget(refsList, '--refs');
     for (const item of refsList) if (!existsSync(item)) throw new Error(`--refs 找不到檔案：${item}`);
   }
   // 尾幀引導（可選；Ref2VA 鏡頭內動作引導用）
@@ -1387,7 +1399,7 @@ async function prepareExplicitMaterials({ baseUrl, opts, videoFrames }) {
   }
   const refPaths = opts.refsList ?? spec?.refsList ?? [];
   // 逐鏡 refs 規則：允許 0 張參考圖（純文字 T2VA 生成路人鏡）；不再強制要求至少 1 張。
-  if (refPaths.length > 9) throw new Error(`--refs ${refPaths.length} 張超過 TELA 單次 render 上限 9 張`);
+  assertRefBudget(refPaths, '--refs');
   if (!refPaths.length && !opts.dryRun) console.log('[materials] 此鏡無參考圖（0 refs）：將以 T2VA 純文字生成，禁止套用任何角色參考臉');
   for (const f of refPaths) if (!existsSync(f)) throw new Error(`參考圖不存在：${f}`);
   shots.forEach((shot, index) => assertCharacterLock(shot.prompt, refPaths, `${spec ? 'storyboard' : 'promptFile'} 第 ${index + 1} 鏡`));
