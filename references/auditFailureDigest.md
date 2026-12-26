@@ -13,12 +13,12 @@
 
 | 階段 | 必讀章節 |
 | --- | --- |
-| T-003 分鏡表／分鏡提示詞 | §1、§2、§3 |
+| T-003 分鏡表／分鏡提示詞 | §1、§2、§3（＋ `knownIssuesPrevention.md` §5 r44 前置避坑表） |
 | T-004 資產卡／參考圖 | §1、§2、§4 |
-| T-005 逐鏡 H3 提示詞（含 G-004／R-005） | §1、§2、§5、§6 |
+| T-005 逐鏡 H3 提示詞（含 G-004／R-005） | §1、§2、§5、§6（＋ `knownIssuesPrevention.md` §2 八組鎖） |
 | T-006 質檢＋整理 | §6、§8 |
-| T-007 Step 0.5 入口預檢 | **§7 Pitfall Gate 必須全 PASS（或 FIXED）才可提交 `shotQueue`** |
-| T-008 審計 | §8 對賬 |
+| T-007 Step 0.5 入口預檢 | **§7 Pitfall Gate 必須全 PASS（或 FIXED）＋ `knownIssuesPrevention.md` §4.5 r44 逐鏡核才可提交 `shotQueue`** |
+| T-008 審計 | §8 對賬（＋ `knownIssuesPrevention.md` §1 已知退回問題逐項） |
 
 ---
 
@@ -189,3 +189,4 @@
 ## 9. 變更記錄
 
 - **v1.0.0（2026-12-27）**：首次建立。來源＝alienScience60sV2 r1–r13 T-008 FAIL／minor＋用戶反饋；同步寫入 v3-storyboard（§3）、v4-assetExtraction（§4）、v5-videoPrompts（§5／§6）、v6-qualityCheck（§6／§7）、T-telaPipeline 鐵則 17＋Step 0.5（§7）、G 系列 12 個技能（G-002／G-004 指向本文件）。
+- **v1.1.0（2026-12-27）**：新增姊妹文件 `knownIssuesPrevention.md`（r44，來源＝`douyin-7720481542534991138` 9:16 充電器短片 21 鏡 T-007／T-008 退回＋用戶反饋＋r42／r43 真人感審計）；本文件 §0 列入各階段必讀章節，T 入口 Step 0.5 Pitfall Gate 需一併核 r44 §4.5。
