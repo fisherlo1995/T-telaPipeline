@@ -87,6 +87,8 @@ metadata:
     - **常用指令**：`continueWatch.mjs status --all`（看每個對話監控狀態／判斷原因／已發次數）、`touch`（新一輪重設計時）、`unregister --folder "<branch>"`（除下登記）、`reset-sent --folder "<branch>"`（清已發記錄）。
     - **與鐵則 12 的關係**：鐵則 12 講同一對話內完成時要發母版＋報告＋摘要、發完即停；本條講每小時檢查，母版未完成時不發，母版（一采／二采／超分／完整成片）完成后由本機監控在原對話發一次「继续」，讓原對話豆包接續交付／下一階段。
 
+15. **共用 TELA 隊列鐵則（2026-12-26 用戶定，不可違反）**：TELA WebUI（127.0.0.1:3002）係全機所有項目／session 共用嘅唯一隊列；所有 TELA 生成（一采、單鏡重抽、二采、超分）只准經正常渠道 `POST /api/jobs` 排隊（`shotQueue.mjs`／`telaGenerate.mjs`／`generateRefAsset.mjs` 已係正常渠道），只可輪詢自己提交嘅 job。**禁止**：① 呼叫 `/api/jobs/:id/cancel` 取消任何 running／queued job（包括自己嘅排隊 job）；② `DELETE /api/jobs/:id` 或改寫 TELA `server\data`／`outputs`；③ 直連常駐 `tela serve` 8765（`/v1/videos`、`/free` 等）繞過 3002 隊列插隊；④ `taskkill`／`Stop-Process`／`pkill`／重啟 TELA server 或 serve 進程（維護重啟只可等隊列完全空檔）；⑤ 改 TELA 設定（`/api/system/*`、`/api/config`、`/api/models/init-dir`）。隊列被佔用只可以等，唔可以清隊。技能腳本改動後必須跑 `node skills\videoSkills\t7-tela-generate\scripts\telaQueueGuard.mjs` PASS（掃描整個 skills 目錄確認冇上述危險呼叫）才可交付。
+
 ## 三個人工 Gate 一覽
 
 | Gate | 觸發條件 | 要發給用戶（發完即停） | 用戶明確回覆「通過」後（下一輪先 `gate.mjs status`，依序執行） | 然後進入 |
