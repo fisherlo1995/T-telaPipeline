@@ -919,6 +919,17 @@ if (!force) {
 }
 log(`${STAGE_LABEL[stage]}階段：整段一個 Tela job，準備執行段 ${targets.map((seg) => seg.id).join('、')}${force ? '（--force 重新生成）' : ''}`);
 let okCount = 0;
+if (stage === 'first') {
+  // 白模 previz 鐵則（2026-12-27 用戶定）：一采每鏡都要帶本鏡白模 clip 作 <Video 1> 參考；缺的鏡只警告不擋（舊項目／純文字鏡）
+  const noWb = state.items.filter((it) => !it.whiteboxClip || !existsSync(String(it.whiteboxClip))).map((it) => it.code);
+  const hasWb = state.items.length - noWb.length;
+  if (noWb.length) {
+    console.warn(`[shotQueue] ⚠ 白模 previz 影片未接入：${noWb.length}/${state.items.length} 鏡找不到 clips/<code>.mp4（${noWb.slice(0, 12).join('、')}${noWb.length > 12 ? '…' : ''}）`);
+    console.warn('[shotQueue] ⚠ T 技能鐵則要求一采帶逐鏡白模 <Video 1>：請先在 R-004／G-003 用 whiteboxPreviz.mjs 生成分鏡白模（或在 segments.json shots[].whiteboxClip 指定）；補齊後重跑 shotQueue 會自動重對齊 refs');
+  } else if (hasWb) {
+    log(`一采白模參考：${hasWb}/${state.items.length} 鏡全部接入逐鏡白模 clip（TELA 佔位符 <Video 1>）`);
+  }
+}
 for (const seg of targets) {
   // 逐鏡 refs 規則（防路人套用主角參考圖）：同段各鏡 refs 不一致／有鏡 0 refs 時，
   // 禁止整段 storyboard job（TELA 一個 job 只能共用一組 refs，會把主角圖送給所有鏡），改為逐鏡只送本鏡 refs。
