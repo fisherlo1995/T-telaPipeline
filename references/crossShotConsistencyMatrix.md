@@ -20,7 +20,7 @@
 | 全局風格／色彩／質感 | T-004 視覺聖經、已批准主視覺、`07` 風格路由（如有） | 版本號／批准時間 |
 | 每個 scene 的空間與光照 | `T-006\telaAssets\refs\anchorSet.json`、`T-003\sceneLock.spaceMap`、`sceneAnchors` | anchor 檔名 |
 | 每個主要角色 | `T-004 characterLock`、`Cxx.PNG`、`Cxx_FACE.PNG`、已批准角色定稿 | 角色鎖版本 |
-| 主要道具／產品 | T-004 道具卡、`PRxx` 產品圖、T-001 `inUseState` / `usagePhases` | 參考圖與狀態 |
+| 主要道具／產品 | T-004 道具卡、`PRxx` 產品圖、P-001 `inUseState` / `usagePhases` | 參考圖與狀態 |
 | 關鍵光照狀態 | anchor 主光方向／色溫／光比、已批准關鍵幀 | 錨點圖／幀 |
 | 允許變化（有意差異） | T-002／T-003 的晝夜、情緒、場景切換、鏡頭運動、平台裁切 | 依據與批准人 |
 

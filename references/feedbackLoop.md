@@ -11,7 +11,7 @@
 
 ## 2. 分支目錄與 T-002 分類對應
 
-專案結構：`E:/projects/<repo>/<分支目錄>/T-001…T-009`（例如 `E:/projects/kuFeiShaCharger/alienScience60s/`）。
+專案結構：`E:/projects/<repo>/<分支目錄>/P-001…T-009`（例如 `E:/projects/kuFeiShaCharger/alienScience60s/`）。
 
 | 分支目錄（videoSlug） | T-002 技能 | timing JSON 檔名（範例） |
 | --- | --- | --- |
@@ -19,13 +19,13 @@
 | `ancient30s`（或 `ancient*`） | `舊 T-002 古代帶貨模組` | `ancientTiming30s.json` |
 | `shortDrama15s`（或 `shortDrama*`） | `舊 T-002 短劇帶貨模組` | `shortDramaTiming15s.json` |
 
-若無法從目錄名判斷，查看 `<分支目錄>/T-002/` 內的檔名或 HTML 報告標題；T-001 永遠在 `<repo>/T-001/`。
+若無法從目錄名判斷，查看 `<分支目錄>/T-002/` 內的檔名或 HTML 報告標題；P-001 永遠在 `<repo>/P-001/`。
 
 ## 3. 各層產物與檔案
 
 | 層 | 主要檔案（`<videoSlug>` 內） | 機檢／渲染腳本 |
 | --- | --- | --- |
-| T-001 | `<repo>/T-001/productDecomposition.md`、`productReport.html`、`assets/` | `node P-productAnalysis/scripts/renderReport.mjs <T-001目錄>` |
+| P-001 | `<repo>/P-001/productDecomposition.md`、`productReport.html`、`assets/` | `node P-productAnalysis/scripts/renderReport.mjs <P-001目錄>` |
 | T-002 | `T-002/<分類>Script<D>s.md`、`<分類>Timing<D>s.json`、`<分類>Report<D>s.html` | `node T-002-<分類>/scripts/timingCheck.mjs <timing.json> --markdown`；`node T-002-<分類>/scripts/renderReport.mjs <script.md>` |
 | T-004 | `T-004/assetExtraction.md`、`assetReport.html` | `（舊 V 系列命令已停用）
 | T-003 | `T-003/storyboard<D>s.json`、`storyboard<D>s.md`、`storyboardReport<D>s.html` | `（舊 V 系列命令已停用）
@@ -51,12 +51,12 @@
 | 微觀穿越／轉場不連貫（人物憑空消失或出現） | T-003（進出場過渡鏡、尾幀狀態）→ T-005（轉場動作與首尾幀承接） | T-006（首尾幀參考） | 修正＋重新生成 |
 | 微觀世界表現方式錯（把主角縮小、縮小後變形、角色尺度前後不一） | T-002（S4 微觀定義改 POV／放大內部結構）→ T-004（微觀場景卡改「放大內部結構」）→ T-003（微觀鏡頭改 POV／微距，不縮小人物）→ T-005（提示詞＋負面提示詞 miniature people／tiny human／shrunk characters／chibi／deformed tiny face） | T-006（參考圖與 QC14） | 屬創作方向變更：重寫 S4 提示詞後**整片重跑**（抽卡），不可只局部重抽 |
 | 專有名詞／縮寫讀音錯（3C 讀成 CC、UL94-V0／PC/ABS／USB-C 讀法錯） | T-002（台詞表加「讀音」欄，3C 標「讀作三C」）→ T-005（`<d>` 標註讀音，如「3C（讀作三C）」） | T-006（`a–e.txt` 同步）→ T-008（音訊回聽／ASR 複核） | 修正＋重新生成受影響鏡頭（音軌需重生成） |
-| 特效語義錯誤（發熱誤用著火、漏電爆炸等） | T-003（特效描述）→ T-005（特效與負面提示詞 flames／fire／smoke／burning／charred／explosion） | T-001（事實邊界） | 修正＋重新生成 |
+| 特效語義錯誤（發熱誤用著火、漏電爆炸等） | T-003（特效描述）→ T-005（特效與負面提示詞 flames／fire／smoke／burning／charred／explosion） | P-001（事實邊界） | 修正＋重新生成 |
 | 台詞說話人歸屬錯配（外星人台詞被男主說出） | T-002（台詞表 speaker）→ T-003（speaker／characters／鏡頭主體）→ T-005（`<d>` 歸屬與鏡頭主體） | T-006（`a–e.txt` 同步） | 修正＋重新生成 |
-| 電器／充電器使用錯誤（插腳未入牆插、線接錯接口） | T-001（產品鎖：插腳／接口位置）→ T-004（產品／道具卡）→ T-003（分鏡動作）→ T-005（提示詞與負面提示詞 floating plug／cable from plug side／cable from bottom） | T-002（台詞若描述使用方式） | 修正＋重新生成 |
+| 電器／充電器使用錯誤（插腳未入牆插、線接錯接口） | P-001（產品鎖：插腳／接口位置）→ T-004（產品／道具卡）→ T-003（分鏡動作）→ T-005（提示詞與負面提示詞 floating plug／cable from plug side／cable from bottom） | T-002（台詞若描述使用方式） | 修正＋重新生成 |
 | 外星人外觀與參考圖不一致、外星人真人感不達標 | T-004（角色卡與材質提示詞）＋ T-006 `refs`（以參考圖為準）→ T-005（身份與真人感描述、負面提示詞 plastic／rubber toy／doll／CGI／3D render／wax figure） | T-003 首幀提示詞 | 修正（必要時重出參考圖）＋重新生成 |
 | 場景布局、光線色溫、道具外觀／數量（排插、第二充電器） | T-004（場景／道具卡與提示詞）＋ T-006 `refs` | T-003／T-005（場景與道具描述、反向提示詞） | 修正＋重新生成 |
-| 產品外觀、Logo、插腳、USB-C、只出一件 | T-001（產品鎖事實）→ T-004 → T-005 反向提示詞 → T-006 `refs` | T-002（台詞不得改包裝） | 修正（如事實有誤先改 T-001） |
+| 產品外觀、Logo、插腳、USB-C、只出一件 | P-001（產品鎖事實）→ T-004 → T-005 反向提示詞 → T-006 `refs` | T-002（台詞不得改包裝） | 修正（如事實有誤先改 P-001） |
 | 分鏡鏡號、時間軸、鏡頭語言八項、相鄰鏡差異、跨鏡銜接 | T-003 | T-005（分段與提示詞同步） | 修改／重新生成 |
 | 特效因果、物理規則、微觀尺度、比例錯誤、光線跳變 | T-004（物理設定）→ T-003（分鏡動作）→ T-005（H3 detailed_description 與 soundscape） | T-002（原理台詞） | 修正提示詞＋重跑 T-007 |
 | 音效／環境音／對白／口型／BGM 缺失或錯誤 | T-005（`overall_soundscape`／`<d>`）→ T-006 | T-002（台詞時長） | 修正＋重跑 T-007 |
