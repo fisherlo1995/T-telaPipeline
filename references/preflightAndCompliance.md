@@ -113,3 +113,39 @@
 - T 入口預檢 PASS 唔等於 T-008 審計；T-008 是生成後逐幀審計，兩者都要做，不可互相替代。
 - PASS 後如改動提示詞／資產，更新 `promptSha256` 並按 §0 的 `local`／`micro` 規則重驗，不沿用舊 PASS。
 
+## 6. 審計失敗陷阱預檢（Pitfall Gate，2026-12-27 v2.2.0 新增，必做）
+
+> 全文：`references\auditFailureDigest.md` v1.0.0。把 `alienScience60sV2` r1–r13 的 T-008 FAIL 與用戶反饋蒸餾成 16 條生成前檢查（P01–P16），與 §1 A–F、§2 十道硬門、§4 六雷區、白模齊備檢查並列，**不可互相取代**。
+
+逐條核實際會投餵的提示詞（`prompts/<code>.txt`、`h3Prompts.*`、`videoPrompts.json`）與 `refs`，結果寫入 `preflightAndCompliance.json`：
+
+```json
+"pitfallGate": {
+  "items": [
+    { "id": "P01", "name": "每鏡 stateLocks 齊", "result": "PASS|FAIL", "evidence": "檔案／原句", "fix": "FAIL 時寫修正" }
+  ],
+  "result": "PASS|FIXED|FAIL"
+}
+```
+
+| ID | 檢查項（FAIL 先修上游再復檢） |
+| --- | --- |
+| P01 | 每鏡 `stateLocks` 齊：`phoneScreen`／`cable`／`newCharger`／`oldCharger`／`stripLit`（無關寫 `[]`） |
+| P02 | 每鏡 `firstFrameState`／`lastFrameState`／`subjectInFrame[]`／`subjectNotInFrame[]`／`anchorRef` 齊 |
+| P03 | 每鏡提示詞有 **FRAME-1 LOCK**＋**END-FRAME LOCK**（§5-H2 逐字句） |
+| P04 | OTS 鏡有前景鎖句（前景聽者後腦／肩左下 1/4、首幀到末幀不離畫、腳架上鎖），分鏡含「過肩／越肩／OTS」 |
+| P05 | `subject_definitions` 無可變狀態（屏幕亮／插牆／線接）——狀態只在本鏡 STATE LOCK 句 |
+| P06 | 每鏡 refs：角色只含本鏡 `subjectInFrame`；場景錨圖只 1 張本角位（`SCxx_CAM_A` 或 `B`）；無 `SCxx_PLAN_*`／`clay`／其他角度 |
+| P07 | 插牆鏡 refs 只給 `PR01_plugged_outward`（不給 clean），np 有 `exposed metal prongs` 等 |
+| P08 | 每鏡 ≤1 個主動作、≤1 隻手主動；觸角動作寫「兩支都入畫」＋flick 次數與幀位；超過先拆鏡 |
+| P09 | 台詞逐字＝`script.json`／`storyboard`；grep 錯字（`取去` 等）；易讀錯詞（3C／UL94-V0／PCABS／型號）已寫 `pronunciation` |
+| P10 | 手機出現鏡的屏幕狀態句與 `stateLocks.phoneScreen` 一致；未通電前不得 `charging_icon`、不得藍光／通知 pill |
+| P11 | 線材 ≤1 根且兩端寫清；無「拖板出線」「牆插面板出線」「雙線」 |
+| P12 | `np.txt`／`globalNegativePrompt` 含 §5-H7 全清單（＋白模負面詞＋路人禁令） |
+| P13 | 相鄰新角度／新主體鏡標 hard cut、不接首錨；只有同角度同主體連續鏡才接 `--firstFrame` |
+| P14 | 音頻目標已寫（人聲約 −16 LUFS、true peak ≤ −1 dBTP、不削波、音效低於人聲 12 dB）＋有 `audioGate` 計劃 |
+| P15 | 白模齊備（§0.6：`whitebox_manifest.json`＋`whiteboxAudit.json` PASS＋每鏡 `<Video 1>` 句） |
+| P16 | 三處提示詞逐字一致（`videoPrompts.json`／`h3Prompts.*`／`prompts/<code>.txt`）＋ `promptSha256` 已更新 |
+
+停止規則：`PASS` 或 `FIXED`（FAIL 項已修並復檢 PASS）才可進 Step 1；任何 P0／P1 未清 → `pitfallGate.result: "FAIL"`，停止，交回 T-003／T-004／T-005 修正。`§6 grep` 清單只是機械輔助，人工仍要逐句讀。T-008 任何 FAIL 修復時，先改上游對應欄位／鎖句再重抽。
+
