@@ -537,13 +537,23 @@ for (const it of selected) {
       const prevState = lastActionStateByChar.get(ch);
       const cin = actionCat(wantIn);
       const cout = actionCat(wantOut);
+      // 8.5c-EX（2026-12-27 用戶核准例外，v3.15 A10 起）：只有 manifest actionState.userApprovedContinuityException
+      //   同時具備 approvedBy:"user"、approvedAt、quote（用戶原話）、reason，且 auditFindings.actionStateAudit.userApprovedException===true，
+      //   才容許「上一鏡已站立、本鏡刻意再由坐姿起身」的用戶指定復用原鏡例外；照樣記入 warnings，不靜默放行。
+      const acex = asReq.userApprovedContinuityException;
+      const acExOk = !!(acex && typeof acex === 'object'
+        && String(acex.approvedBy || '').trim().toLowerCase() === 'user'
+        && String(acex.approvedAt || '').trim() && String(acex.quote || '').trim() && String(acex.reason || '').trim()
+        && findings && findings.actionStateAudit && findings.actionStateAudit.userApprovedException === true);
       if (prevState && (prevState.cat === 'standing' || prevState.cat === 'moving') && (cin === 'seated' || cin === 'rising')) {
-        fails.push(`跨鏡動作狀態斷裂：${ch} 上一鏡 ${prevState.code} 已 ${prevState.cat}（${prevState.out}），本鏡 ${code} stateIn=${wantIn}（${cin}）→ 不可重新坐姿／重新起身`);
+        if (acExOk) warnings.push(`跨鏡動作例外（用戶核准）：${ch} 上一鏡 ${prevState.code} 已 ${prevState.cat}，本鏡 ${code} stateIn=${wantIn}；quote=「${String(acex.quote).trim()}」`);
+        else fails.push(`跨鏡動作狀態斷裂：${ch} 上一鏡 ${prevState.code} 已 ${prevState.cat}（${prevState.out}），本鏡 ${code} stateIn=${wantIn}（${cin}）→ 不可重新坐姿／重新起身`);
       }
       if (prevState && (prevState.cat === 'standing' || prevState.cat === 'moving')) {
         const ps = String((findings.actionStateAudit || {}).postureStart || '');
         if (/(seated|sitting|half.?seat|rising|stand.?up|坐著|坐姿|起身|站起)/i.test(ps) && !/(already.?standing|已站立|not.?seated|非坐)/i.test(ps)) {
-          fails.push(`actionStateAudit.postureStart 顯示本鏡仍坐姿／重新起身（${ps}），但上一鏡 ${prevState.code} 已站起`);
+          if (acExOk) warnings.push(`actionStateAudit.postureStart 為用戶核准例外（上一鏡 ${prevState.code} 已站起，本鏡刻意再由坐姿起身）`);
+          else fails.push(`actionStateAudit.postureStart 顯示本鏡仍坐姿／重新起身（${ps}），但上一鏡 ${prevState.code} 已站起`);
         }
       }
       lastActionStateByChar.set(ch, { code, cat: cout || cin, out: wantOut });
