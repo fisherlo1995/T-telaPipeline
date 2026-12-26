@@ -199,7 +199,7 @@ def refine_segments_by_energy(video, segs):
             continue
         part = env_db[a:b]
         peak = float(np.percentile(part, 95))
-        thr = peak - 18.0
+        thr = peak - 12.0
         active = np.where(part >= thr)[0]
         if len(active) == 0:
             out.append(s)
@@ -258,6 +258,8 @@ def analyze_video(video, transcript, line_spec=None):
     all_segs = [s for s in all_segs if s["end"] > s["start"]]
     if not all_segs:
         return {"n": n, "segs": [], "error": "transcript.segments 為空（無法定位語音段）"}
+    if line_spec:
+        all_segs = refine_segments_by_energy(video, all_segs)
     off_segs = []
     line_assign = None
     if line_spec:
