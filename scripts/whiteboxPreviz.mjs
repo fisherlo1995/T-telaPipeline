@@ -10,6 +10,8 @@
 //   node whiteboxPreviz.mjs --spec "<branch>/R-004/whitebox/previz.json" [--out "<branch>/R-004/whitebox"]
 //        [--shots A1,A2] [--resume] [--stills "A1:1,28,56;A2:5,40"] [--samples 8]
 //        [--blender <blender.exe>] [--ffmpeg <ffmpeg.exe>] [--no-master] [--dry-run] [--validate-only] [--json]
+//   node whiteboxPreviz.mjs --spec "<branch>/R-004/whitebox/previz.json" --clay [--out "<branch>/R-004/sceneAssets"]
+//        [--scene SC01,SC02]     ← 場景資產同源母版：同一份 sets 導出 SCxx_PLAN_TOPDOWN／SCxx_PLAN_annot／SCxx_clay_CAM_A／SCxx_clay_CAM_B（16:9 2048×1152）
 // 退出碼：0 全部成功；1 有鏡渲染／校驗失敗。
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

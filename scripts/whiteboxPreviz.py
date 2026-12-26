@@ -646,7 +646,10 @@ def run_clay(spec):
     sets = spec.get("sets") or {}
     scenes_cfg = clay.get("scenes") or {}
     only = ARGS.get("scene")
-    names = [only] if only else list(scenes_cfg.keys()) + [k for k in sets.keys() if k not in scenes_cfg]
+    if only:
+        names = [x.strip() for x in str(only).split(",") if x.strip()]
+    else:
+        names = list(scenes_cfg.keys()) + [k for k in sets.keys() if k not in scenes_cfg]
     if not names:
         raise SystemExit("whiteboxPreviz.py --clay: spec 沒有任何 sets 可導出")
     outdir = os.path.abspath(ARGS.get("outdir") or os.path.dirname(os.path.abspath(ARGS["spec"])))
