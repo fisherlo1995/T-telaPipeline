@@ -186,6 +186,26 @@ for (const s of storyShots) {
   if (id && Number.isFinite(Number(s.frames))) frameCountByCode.set(String(id), Number(s.frames));
 }
 
+// r13（2026-12-26 用戶定）場景資產五步流程：anchorSet.json 需有 plan／annot／clayA／clayB／anchorA／anchorB／shots{code}
+// 每鏡 refs 必須帶 shots[code] 指定的角位錨圖（SE＋NW 兩張同放，只作 LAYOUT/MATERIAL/FURNITURE-IDENTITY 參考）；
+// 施工圖／標注圖／白模圖一律不得入 refs。舊 sc01_blocking* 站位鎖仍相容（r12 以前專案）。
+const anchorSetFile = join(branch, 'T-006/telaAssets/refs/anchorSet.json');
+let r13AnchorSet = null;
+if (existsSync(anchorSetFile)) { try { r13AnchorSet = readJson(anchorSetFile); } catch { r13AnchorSet = null; } }
+function r13AnchorFor(code) {
+  if (!r13AnchorSet || typeof r13AnchorSet !== 'object') return null;
+  for (const [sid, sc] of Object.entries(r13AnchorSet)) {
+    if (!sc || typeof sc !== 'object' || !sc.shots || typeof sc.shots !== 'object') continue;
+    const v = sc.shots[code];
+    if (!v) continue;
+    const raw = String(v);
+    const names = raw.split(/[（(]/)[0].split(/[+＋,，、\/]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const anchors = [sc.anchorA, sc.anchorB].map((x) => String(x || '').split(/[（(]/)[0].trim().toLowerCase()).filter(Boolean);
+    return { sceneId: sid, scene: sc, names, anchors, requiredAll: /[＋+]/.test(raw) };
+  }
+  return null;
+}
+
 // ── 逐鏡檢查 ──────────────────────────────────────────────────────────
 const results = [];
 for (const it of selected) {
@@ -510,7 +530,23 @@ for (const it of selected) {
       // refs 硬檢：本鏡真實送 Tela 的 refs（shotQueue item.refs）必須帶站位鎖圖或 9:16 場景錨點，且不得再出現已作廢的 PR01_plugged_clean / PR01_plugged.png
       const qrefs = Array.isArray(it.refs) ? it.refs.map(String) : [];
       const qbase = qrefs.map((r) => r.split(/[\\/]/).pop().toLowerCase());
-      if (!qbase.some((b) => b.startsWith('sc01_blocking') || b === 'sc01_1_916.png')) fails.push(`站位鎖鏡 ${code} 的 shotQueue refs 未包含 SC01_BLOCKING.PNG（含 OTS 派生錨 SC01_BLOCKING_OTS.PNG）或 B 段 SC01_1_916.PNG`);
+      const r13a = r13AnchorFor(code);
+      if (r13a) {
+        const missA = ['plan', 'annot', 'clayA', 'clayB', 'anchorA', 'anchorB'].filter((k) => !String(r13a.scene[k] || '').trim());
+        if (missA.length) fails.push(`anchorSet.json ${r13a.sceneId} 缺場景資產五步欄位：${missA.join(', ')}`);
+        if (!r13a.names.length) fails.push(`anchorSet.json shots.${code} 未指定角位錨圖`);
+        else {
+          if (!r13a.names.some((n) => qbase.includes(n))) fails.push(`站位鎖鏡 ${code} 的 shotQueue refs 未包含 anchorSet.shots.${code} 指定的角位錨圖（${r13a.names.join(' / ')}）`);
+          if (!r13a.names.some((n) => r13a.anchors.includes(n))) fails.push(`anchorSet.json shots.${code}=${r13a.names.join(',')} 不是 anchorA／anchorB（${r13a.anchors.join(' / ')}）`);
+          if (r13a.requiredAll && r13a.anchors.length >= 2) {
+            const missingAnchors = r13a.anchors.filter((a) => !qbase.includes(a));
+            if (missingAnchors.length) fails.push(`站位鎖鏡 ${code} 的 shotQueue refs 缺角位錨圖：${missingAnchors.join(', ')}（SE＋NW 兩張同放）`);
+          }
+        }
+        const badScene = qbase.filter((b) => /(^|[_\-.])plan([_\-.]|$)|annot|clay|equirect|pano360|tour360|360/.test(b));
+        if (badScene.length) fails.push(`站位鎖鏡 ${code} 的 shotQueue refs 混入施工圖／標注圖／白模圖／360 全景：${badScene.join(', ')}`);
+        if (!['anchorA', 'anchorB'].every((k) => String(r13a.scene[k] || '').trim())) fails.push(`anchorSet.json ${r13a.sceneId} 缺 anchorA／anchorB`);
+      } else if (!qbase.some((b) => b.startsWith('sc01_blocking') || b === 'sc01_1_916.png')) fails.push(`站位鎖鏡 ${code} 的 shotQueue refs 未包含 SC01_BLOCKING.PNG（含 OTS 派生錨 SC01_BLOCKING_OTS.PNG）、B 段 SC01_1_916.PNG，或 r13 anchorSet.shots.${code} 指定角位錨圖`);
       if (qbase.some((b) => b === 'pr01_plugged_clean.png' || b === 'pr01_plugged.png')) fails.push(`站位鎖鏡 ${code} 的 shotQueue refs 仍引用已作廢的 PR01_plugged_clean.png／PR01_plugged.png`);
       const ba = findings.blockingAudit;
       if (!ba || typeof ba !== 'object') fails.push('缺少 blockingAudit（步驟 3.10 room 場景鎖／人物站位鎖審計）');
@@ -538,6 +574,16 @@ for (const it of selected) {
           if (bfMissing.length) fails.push(`blockingAudit.framesReviewed 檔案不存在：${bfMissing.slice(0, 3).join(', ')}`);
         }
         if (!String(ba.notes || '').trim()) fails.push('blockingAudit.notes 為空（要寫明逐格看到什麼家具／站位）');
+        if (r13a) {
+          const dc = ba.diagonalCheck;
+          if (!dc || typeof dc !== 'object') fails.push('blockingAudit.diagonalCheck 缺失（r13：A／B 兩張角位錨圖 180° 對角核對）');
+          else {
+            if (String(dc.verdict || '').toUpperCase() !== 'PASS') fails.push(`blockingAudit.diagonalCheck.verdict=${dc.verdict || '空'}（必須 PASS）`);
+            if (!Array.isArray(dc.items) || dc.items.length < 4) fails.push('blockingAudit.diagonalCheck.items 少於 4 項（窗左右對調／壁燈亮與位置／牆插在燈下／唯一床頭櫃貼床頭／桌面固定道具／人物站位朝向）');
+            const ci = String(dc.compareImage || '').trim();
+            if (ci && !existsRel(auditDir, ci)) fails.push(`blockingAudit.diagonalCheck.compareImage 檔案不存在：${ci}`);
+          }
+        }
       }
     }
     if (sceneLockFile) {
