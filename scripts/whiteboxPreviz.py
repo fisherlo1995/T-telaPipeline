@@ -533,6 +533,242 @@ def setup_render(spec, shot, args, frames, still_mode, out_file):
     return fps, width, height
 
 
+# ---------------------------------------------------------------- clay stills（場景資產同源母版）
+# 由 previz.json 的同一份 sets（= Space Map 世界座標建的 3D 盒模型）導出：
+#   SCxx_PLAN_TOPDOWN.png  正交俯視施工圖（90° 垂直向下，+Y 向上＝北，+X 向右＝東）
+#   SCxx_PLAN_annot.png    俯視標注圖（CAM_A／CAM_B 角位、視野楔線、角色站位 marks）
+#   SCxx_clay_CAM_A.png    A 角位 clay 幾何真值（俯視圖左上角→右下角）
+#   SCxx_clay_CAM_B.png    B 角位 clay 幾何真值（俯視圖右下角→左上角）
+# 人眼高度 1.5m、水平平視、水平視場約 84°（36mm 感光 ↔ lens≈20mm）、16:9 2048×1152。
+def _bbox_xy():
+    from mathutils import Vector
+    xs, ys, zs = [], [], []
+    bpy.context.view_layer.update()
+    for obj in bpy.context.scene.objects:
+        if obj.type != "MESH":
+            continue
+        for corner in obj.bound_box:
+            w = obj.matrix_world @ Vector(corner)
+            xs.append(w.x); ys.append(w.y); zs.append(w.z)
+    if not xs:
+        return (-3.0, 3.0, -3.0, 3.0, 0.0, 2.7)
+    return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+
+
+def _make_camera(name="WB_CAM"):
+    cam_data = bpy.data.cameras.new(name)
+    cam_data.sensor_fit = "AUTO"
+    cam_data.sensor_width = 36.0
+    cam_data.clip_start = 0.05
+    cam_data.clip_end = 500.0
+    cam = bpy.data.objects.new(name, cam_data)
+    bpy.context.scene.collection.objects.link(cam)
+    bpy.context.scene.camera = cam
+    return cam
+
+
+def _drop_camera(cam):
+    data = cam.data
+    try:
+        bpy.data.objects.remove(cam, do_unlink=True)
+    except Exception:
+        pass
+    try:
+        bpy.data.cameras.remove(data, do_unlink=True)
+    except Exception:
+        pass
+
+
+def _look_at(cam, pos, tgt):
+    from mathutils import Vector
+    cam.location = (float(pos[0]), float(pos[1]), float(pos[2]))
+    d = Vector((float(tgt[0]) - pos[0], float(tgt[1]) - pos[1], float(tgt[2]) - pos[2]))
+    if d.length < 1e-6:
+        d = Vector((0.0, 0.0, -1.0))
+    cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+
+
+def _add_label(text, x, y, z, size=0.26, color=(0.03, 0.03, 0.03)):
+    curve = bpy.data.curves.new("LBL_" + str(text), type="FONT")
+    curve.body = str(text)
+    curve.size = float(size)
+    curve.align_x = "CENTER"
+    curve.align_y = "CENTER"
+    obj = bpy.data.objects.new("LBL_" + str(text), curve)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.location = (float(x), float(y), float(z))
+    set_color(obj, color)
+    return obj
+
+
+def _add_disc(name, x, y, z, r=0.12, color=(0.9, 0.2, 0.2)):
+    return add_cyl(name, r, 0.03, (x, y, z), 0.0, color, verts=20)
+
+
+def _add_strip(name, p0, p1, z, w=0.06, color=(0.08, 0.08, 0.08)):
+    """俯視圖上的粗線段（兩點間細長方塊，平放）。"""
+    dx = float(p1[0]) - float(p0[0]); dy = float(p1[1]) - float(p0[1])
+    length = math.hypot(dx, dy)
+    if length < 1e-6:
+        return None
+    ang = math.degrees(math.atan2(dy, dx))
+    return add_box(name, [length, w, 0.03], [(float(p0[0]) + float(p1[0])) / 2.0, (float(p0[1]) + float(p1[1])) / 2.0, float(z)], ang, color)
+
+
+def _auto_marks(shots, set_name, scenes_cfg):
+    marks = []
+    seen = set()
+    for s in shots:
+        if s.get("set") != set_name:
+            continue
+        for c in (s.get("cast") or []):
+            cid = str(c.get("char") or c.get("id") or "C")
+            if cid in seen:
+                continue
+            seen.add(cid)
+            p = c.get("p") or ((c.get("anim") or [{}])[0].get("p")) or [0.0, 0.0]
+            marks.append({"label": cid, "p": [float(p[0]), float(p[1])], "face": c.get("face", 0.0), "c": c.get("c")})
+    return marks
+
+
+def run_clay(spec):
+    """--clay：同源導出俯視施工圖＋標注圖＋A/B clay 幾何真值（逐 scene 一組 PNG）。"""
+    t0 = time.time()
+    clay = spec.get("clay") or {}
+    width = int(ARGS.get("width") or clay.get("width") or 2048)
+    height = int(ARGS.get("height") or clay.get("height") or 1152)
+    if abs(width / float(height) - 16.0 / 9.0) > 0.01:
+        height = int(round(width * 9.0 / 16.0))
+    eye = float(clay.get("eyeHeight", 1.5))
+    hfov = float(clay.get("hfov", 84.0))
+    inset = float(clay.get("inset", 0.35))
+    lens = float(clay.get("lens") or (18.0 / math.tan(math.radians(hfov) / 2.0)))  # sensor 36mm → HFOV84° ≈ 20mm
+    sets = spec.get("sets") or {}
+    scenes_cfg = clay.get("scenes") or {}
+    only = ARGS.get("scene")
+    names = [only] if only else list(scenes_cfg.keys()) + [k for k in sets.keys() if k not in scenes_cfg]
+    if not names:
+        raise SystemExit("whiteboxPreviz.py --clay: spec 沒有任何 sets 可導出")
+    outdir = os.path.abspath(ARGS.get("outdir") or os.path.dirname(os.path.abspath(ARGS["spec"])))
+    os.makedirs(outdir, exist_ok=True)
+    ARGS["width"] = str(width); ARGS["height"] = str(height)
+    ARGS.setdefault("samples", None)
+    if ARGS.get("samples") is None and clay.get("samples") is not None:
+        ARGS["samples"] = str(clay.get("samples"))
+    shots = spec.get("shots") or []
+    for name in names:
+        if name not in sets and name not in scenes_cfg:
+            raise SystemExit("whiteboxPreviz.py --clay: 找不到 set／scene %s（spec.sets：%s）" % (name, "、".join(sets.keys()) or "無"))
+        cfg = scenes_cfg.get(name) or {}
+        clear_scene()
+        if name in sets:
+            build_set(sets[name])
+        minx, maxx, miny, maxy, minz, maxz = _bbox_xy()
+        cx = (minx + maxx) / 2.0; cy = (miny + maxy) / 2.0
+        camA = list(cfg.get("camA") or [minx + inset, maxy - inset])
+        camB = list(cfg.get("camB") or [maxx - inset, miny + inset])
+        lookA = list(cfg.get("lookA") or [cx, cy])
+        lookB = list(cfg.get("lookB") or [cx, cy])
+        zA = float(camA[2]) if len(camA) > 2 else eye
+        zB = float(camB[2]) if len(camB) > 2 else eye
+        world = cfg.get("world") or clay.get("world") or [0.62, 0.64, 0.67]
+        sc = bpy.context.scene
+
+        # ---- ① 俯視施工圖（正交，+Y 上＝北，+X 右＝東；俯視圖左上角＝西北、右下角＝東南）
+        sx = maxx - minx; sy = maxy - miny
+        cam = _make_camera("WB_CLAY_PLAN")
+        cam.data.type = "ORTHO"
+        cam.data.ortho_scale = max(sx, sy * width / float(height)) * 1.10
+        cam.location = (cx, cy, maxz + 2.0)
+        cam.rotation_euler = (0.0, 0.0, 0.0)
+        setup_render(spec, {"world": world}, ARGS, 1, True, os.path.join(outdir, "tmp.png").replace("\\", "/"))
+        plan_png = os.path.join(outdir, "%s_PLAN_TOPDOWN.png" % name).replace("\\", "/")
+        sc.render.filepath = plan_png
+        bpy.ops.render.render(write_still=True)
+        print("WB_CLAY_PLAN %s -> %s" % (name, plan_png))
+        _drop_camera(cam)
+
+        # ---- ② 俯視標注圖（CAM_A／CAM_B、視野楔線、角色站位 marks；疊在最上層）
+        zov = maxz + 0.05
+        lsize = max(0.22, max(sx, sy) * 0.05)
+        lw = max(0.035, max(sx, sy) * 0.008)
+        colA = (0.12, 0.35, 0.95); colB = (0.95, 0.42, 0.08)
+        ann = []
+        for tag, camxy, look, col in (("CAM_A", camA, lookA, colA), ("CAM_B", camB, lookB, colB)):
+            cxp, cyp = float(camxy[0]), float(camxy[1])
+            lx, ly = float(look[0]), float(look[1])
+            vx, vy = lx - cxp, ly - cyp
+            vl = math.hypot(vx, vy) or 1.0
+            ux, uy = vx / vl, vy / vl
+            ann.append(_add_disc("ANN_%s" % tag, cxp, cyp, zov, r=max(0.10, lw * 2.2), color=col))
+            lxp, lyp = cxp + ux * lsize * 2.0, cyp + uy * lsize * 1.6
+            ann.append(_add_label(tag, lxp, lyp, zov + 0.01, size=lsize, color=col))
+            ang0 = math.atan2(uy, ux)
+            half = math.radians(hfov) / 2.0
+            wlen = max(sx, sy) * 0.55
+            for sgn in (-1.0, 1.0):
+                a2 = ang0 + sgn * half
+                ann.append(_add_strip("ANN_%s_FOV%s" % (tag, "L" if sgn < 0 else "R"), (cxp, cyp), (cxp + math.cos(a2) * wlen, cyp + math.sin(a2) * wlen), zov, w=lw, color=col))
+        marks = cfg.get("marks")
+        if marks is None:
+            marks = _auto_marks(shots, name, scenes_cfg)
+        for mi, m in enumerate(marks):
+            p = m.get("p") or [0.0, 0.0]
+            px, py = float(p[0]), float(p[1])
+            mc = m.get("c") or (0.10, 0.75, 0.25)
+            ann.append(_add_disc("ANN_MARK_%s" % mi, px, py, zov, r=max(0.09, lw * 2.0), color=mc))
+            if m.get("face") is not None:
+                fa = math.radians(float(m.get("face") or 0.0))
+                fdx, fdy = math.sin(fa), math.cos(fa)  # face 0=+Y、90=+X
+                ann.append(_add_strip("ANN_MARK_ARR_%s" % mi, (px, py), (px + fdx * lsize * 1.8, py + fdy * lsize * 1.8), zov, w=lw, color=mc))
+            lbl = m.get("label") or ("M%d" % (mi + 1))
+            ann.append(_add_label(lbl, px, py + lsize * 1.35, zov + 0.01, size=lsize * 0.85, color=(0.05, 0.05, 0.05)))
+        for wi, wl in enumerate(cfg.get("wallLabels") or []):
+            wp = wl.get("p") or [0.0, 0.0]
+            ann.append(_add_label(wl.get("label") or ("W%d" % (wi + 1)), float(wp[0]), float(wp[1]), zov + 0.01, size=lsize * 0.8, color=(0.35, 0.35, 0.35)))
+        cam = _make_camera("WB_CLAY_ANNOT")
+        cam.data.type = "ORTHO"
+        cam.data.ortho_scale = max(sx, sy * width / float(height)) * 1.10
+        cam.location = (cx, cy, maxz + 2.0)
+        cam.rotation_euler = (0.0, 0.0, 0.0)
+        annot_png = os.path.join(outdir, "%s_PLAN_annot.png" % name).replace("\\", "/")
+        sc.render.filepath = annot_png
+        bpy.ops.render.render(write_still=True)
+        print("WB_CLAY_ANNOT %s -> %s" % (name, annot_png))
+        _drop_camera(cam)
+        for obj in ann:  # 標注只在 annot 圖出現，不能出現在 clay 幾何真值圖
+            if obj is None:
+                continue
+            data = obj.data
+            bpy.data.objects.remove(obj, do_unlink=True)
+            try:
+                if obj.type == "FONT" or isinstance(data, bpy.types.TextCurve):
+                    bpy.data.curves.remove(data, do_unlink=True)
+            except Exception:
+                pass
+
+        # ---- ③④ A／B clay 幾何真值（人眼高 1.5m、水平平視、HFOV≈84°、16:9）
+        files = {"plan": os.path.basename(plan_png), "annot": os.path.basename(annot_png)}
+        for tag, camxy, look, zc in (("CAM_A", camA, lookA, zA), ("CAM_B", camB, lookB, zB)):
+            cam = _make_camera("WB_CLAY_%s" % tag)
+            cam.data.type = "PERSP"
+            cam.data.lens = float(cfg.get("lens") or lens)
+            _look_at(cam, (float(camxy[0]), float(camxy[1]), zc), (float(look[0]), float(look[1]), zc))  # 同高 → 水平平視
+            clay_png = os.path.join(outdir, "%s_clay_%s.png" % (name, tag)).replace("\\", "/")
+            sc.render.filepath = clay_png
+            bpy.ops.render.render(write_still=True)
+            print("WB_CLAY_%s %s -> %s" % (tag, name, clay_png))
+            files["clayA" if tag == "CAM_A" else "clayB"] = os.path.basename(clay_png)
+            _drop_camera(cam)
+        summary = {"scene": name, "width": width, "height": height, "eyeHeight": eye, "hfov": hfov,
+                   "lens": float(cfg.get("lens") or lens), "bbox": {"minX": round(minx, 3), "maxX": round(maxx, 3), "minY": round(miny, 3), "maxY": round(maxy, 3)},
+                   "camA": [round(float(camA[0]), 3), round(float(camA[1]), 3)], "camB": [round(float(camB[0]), 3), round(float(camB[1]), 3)],
+                   "lookA": [round(float(lookA[0]), 3), round(float(lookA[1]), 3)], "lookB": [round(float(lookB[0]), 3), round(float(lookB[1]), 3)],
+                   "files": files}
+        print("WB_CLAY_JSON " + json.dumps(summary, ensure_ascii=False))
+    print("WB_CLAY_DONE scenes=%d sec=%.1f outdir=%s" % (len(names), time.time() - t0, outdir))
+
+
 # ---------------------------------------------------------------- main
 def main():
     t0 = time.time()
@@ -543,6 +779,9 @@ def main():
     if ARGS.get("list"):
         for s in shots:
             print("WB_SHOT %s %s frames=%s set=%s" % (s.get("code"), s.get("shotId", ""), s.get("frames"), s.get("set", "")))
+        return
+    if ARGS.get("clay"):
+        run_clay(spec)
         return
     code = ARGS.get("shot")
     shot = next((s for s in shots if str(s.get("code")) == str(code)), None)
