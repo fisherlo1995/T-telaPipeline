@@ -189,6 +189,60 @@ export function resolveAssetRef(entry, refsDir, manifest) {
   return undefined;
 }
 
+// ── 白模 previz 影片接入（2026-12-27 用戶定；詳見 references/whitebox-previz.md）──────────────────
+// T-007 鐵則：一采必須帶「逐鏡白模影片」作參考（TELA 佔位符 <Video 1>；圖片仍為 <Picture N>，視頻獨立編號）。
+// 白模 clips 不塞進 telaAssets/refs（那裏只放圖片參考），而是放在 <branch>/<白模目錄>/clips/<code>.mp4：
+//   R-004/whitebox（R 分鏡白模）｜G-003/whitebox（G 分鏡白模）｜G-004/whitebox（回退）｜T-004/whitebox
+// 亦可用 segments.json 的 shots[].whiteboxClip 明確指定（相對 branch 的路徑或絕對路徑）。
+export const WHITEBOX_SEARCH_DIRS = ['R-004/whitebox', 'G-003/whitebox', 'G-004/whitebox', 'T-004/whitebox'];
+
+export function isWhiteboxClipRef(p) {
+  const n = String(p || '').replace(/\\/g, '/').toLowerCase();
+  return n.endsWith('.mp4') && n.includes('/whitebox/');
+}
+
+export function resolveWhiteboxClip(branchDir, shot) {
+  const branch = resolve(branchDir);
+  const explicit = shot && (shot.whiteboxClip || shot.whitebox);
+  if (explicit) {
+    const raw = String(explicit);
+    for (const cand of [raw, join(branch, raw), join(branch, 'R-004', 'whitebox', raw), join(branch, 'G-003', 'whitebox', raw), join(branch, 'G-003', raw)]) {
+      if (existsSync(cand)) return resolve(cand);
+    }
+  }
+  const code = shot && shot.code;
+  if (!code) return undefined;
+  for (const dir of WHITEBOX_SEARCH_DIRS) {
+    const p = join(branch, dir, 'clips', `${code}.mp4`);
+    if (existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+// 把白模 clip 附到該鏡 refs 尾端（先移除舊的白模 mp4，避免重複／殘留過期路徑）
+export function withWhiteboxRef(refs, branchDir, shot) {
+  const clean = (refs || []).filter((r) => !isWhiteboxClipRef(r));
+  const wb = resolveWhiteboxClip(branchDir, shot);
+  return { refs: wb ? [...clean, wb] : clean, whiteboxClip: wb || null };
+}
+
+// 既有 shotQueue.json 的 items[].refs 是建佇列時的快照：每輪 shotQueue 啟動時用 segments.json 重新對齊，確保白模 clip 生效
+export function syncWhiteboxRefs(state, branchDir) {
+  const plan = buildShotPlan(branchDir);
+  const byCode = new Map(plan.items.map((it) => [it.code, it]));
+  let updated = 0;
+  for (const item of state.items || []) {
+    const src = byCode.get(item.code);
+    if (!src) continue;
+    const before = (item.refs || []).map(String).join('|');
+    const after = (src.refs || []).map(String).join('|');
+    if (before !== after) updated += 1;
+    item.refs = src.refs || [];
+    item.whiteboxClip = src.whiteboxClip || null;
+  }
+  return { updated, withWhitebox: (state.items || []).filter((it) => it.whiteboxClip).length, total: (state.items || []).length };
+}
+
 export function findLatestFile(dir, pattern) {
   if (!existsSync(dir)) return undefined;
   return readdirSync(dir).filter((f) => pattern.test(f)).sort().reverse().map((f) => join(dir, f))[0];
