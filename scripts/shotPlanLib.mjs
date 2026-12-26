@@ -278,10 +278,11 @@ export function buildShotPlan(branchDir) {
       if (declared && declared !== it.code) {
         throw new Error(`manifest.shots[${it.shId}] 代號 ${declared} ≠ 分段規則應為 ${it.code}（每段 <60 秒、分鏡邊界、A/B… 均分）`);
       }
-      const refs = (it.refs || []).map((r) => resolveAssetRef(r, refsDir, manifest)).filter(Boolean);
+      const rawRefs = (it.refs || []).map((r) => resolveAssetRef(r, refsDir, manifest)).filter(Boolean);
+      const { refs, whiteboxClip } = withWhiteboxRef(rawRefs, branch, { ...it, code: it.code });
       const promptFile = it.promptFile ? (existsSync(it.promptFile) ? it.promptFile : join(promptsDir, it.promptFile)) : join(promptsDir, `${it.code}.txt`);
       const np = it.negativePromptFile ? (existsSync(it.negativePromptFile) ? it.negativePromptFile : join(promptsDir, it.negativePromptFile)) : join(promptsDir, 'np.txt');
-      return { ...it, refs, promptFile, negativePromptFile: existsSync(np) ? np : null };
+      return { ...it, refs, whiteboxClip, promptFile, negativePromptFile: existsSync(np) ? np : null };
     });
     return { branch, items, segments: assigned.segments, manifest, t005, t005File, source: 'manifest' };
   }
@@ -305,10 +306,11 @@ export function buildShotPlan(branchDir) {
       if (code && code !== it.code) {
         throw new Error(`T-005 shotPrompts ${it.shotId} 代號 ${code} ≠ 分段規則應為 ${it.code}`);
       }
-      const refs = (it.refs || []).map((r) => resolveAssetRef(r, refsDir, manifest)).filter(Boolean);
+      const rawRefs = (it.refs || []).map((r) => resolveAssetRef(r, refsDir, manifest)).filter(Boolean);
+      const { refs, whiteboxClip } = withWhiteboxRef(rawRefs, branch, { ...it, code: it.code });
       const rawPrompt = it.promptFile ? (existsSync(it.promptFile) ? it.promptFile : join(promptsDir, it.promptFile)) : join(promptsDir, `${it.code}.txt`);
       const np = it.negativePromptFile ? (existsSync(it.negativePromptFile) ? it.negativePromptFile : join(promptsDir, it.negativePromptFile)) : join(promptsDir, 'np.txt');
-      return { ...it, refs, promptFile: rawPrompt, negativePromptFile: existsSync(np) ? np : null };
+      return { ...it, refs, whiteboxClip, promptFile: rawPrompt, negativePromptFile: existsSync(np) ? np : null };
     });
     return { branch, items, segments: assigned.segments, manifest, t005, t005File, source: 't005' };
   }
