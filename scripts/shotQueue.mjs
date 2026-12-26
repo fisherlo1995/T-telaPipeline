@@ -783,7 +783,7 @@ function listQueue() {
       const flags = STAGES.map((s) => stageFlag(item, s)).join('｜');
       const jobs = STAGES.map((s) => item.stages[s].jobId).filter(Boolean).map((id) => id.slice(0, 8));
       const origin = STAGES.map((s) => item.stages[s].status === 'done' ? `${STAGE_LABEL[s]}:${item.stages[s].origin || 'segmentJob'}` : null).filter(Boolean).join('／');
-      console.log(`  ${item.code}（${item.shotId}）｜${item.storyboardStartSec}–${item.storyboardEndSec}s｜${item.frames} 幀／${item.alignedSec}s｜${item.refs.length} 張｜${flags}${jobs.length ? `｜job ${jobs.join('→')}` : ''}${origin ? `｜${origin}` : ''}`);
+      console.log(`  ${item.code}（${item.shotId}）｜${item.storyboardStartSec}–${item.storyboardEndSec}s｜${item.frames} 幀／${item.alignedSec}s｜${item.refs.length} 項${item.whiteboxClip ? `（含白模 ${basename(String(item.whiteboxClip))}＝<Video 1>）` : `（無白模）`}｜${flags}${jobs.length ? `｜job ${jobs.join('→')}` : ''}${origin ? `｜${origin}` : ''}`);
     }
   }
   const firstMaster = fullMasterFile(videoDir, 'first');
