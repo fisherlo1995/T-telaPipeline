@@ -20,7 +20,7 @@
 
 ### 白模的目的與邊界
 - 目的：**用最少時間（Workbench 灰盒，無貼圖、無 GI、無粒子）檢查**：景別／焦段、機位高度與角度、主體走位與朝向、道具位置、爆炸／粉霧等特效的起爆格與持續、逐鏡時長（幀數）。
-- 邊界：白模**不是**成片美術、**不是**角色設計、**不是**場景錨圖（場景錨圖仍是 T-004/R-004 的五步資產圖流程）；白模**不取代**資產圖、不取代提示詞、不取代 T-008 審計。
+- 邊界：白模**不是**成片美術、**不是**角色設計、**不是**場景錨圖（場景錨圖仍是 R-004／G-003／T-006 的**場景資產新流程 r15，只 A／B 兩角位**；而其施工圖／標注圖／clay 幾何母版正是由本工具 `--clay` 從同一份 `sets` 同源導出，見第 7 節）；白模**不取代**資產圖、不取代提示詞、不取代 T-008 審計。
 - **禁止**：360° 全景／equirect；鏡像（左右反轉）；用白模 clip 當最終交付影片發用戶當「成片」；把白模 mp4 放進 `telaAssets/refs/`（那裏只放圖片參考素材；白模 mp4 一律留在 `whitebox/clips/`）。
 
 ---
@@ -53,6 +53,11 @@ node $WB --spec "<branch>\R-004\whitebox\previz.json" --shots A5,A9 --resume
 node $WB --spec "…\previz.json" --dry-run              # 只列每鏡將渲染幾幀，不寫檔
 node $WB --spec "…\previz.json" --samples 4            # 降 Workbench AA（更快出草稿）；正式交付用預設 8
 node $WB --spec "…\previz.json" --no-master            # 只出逐鏡 clips，不拼 master
+
+# 5) 場景同源母版（施工圖／標注圖／clay A·B；只出 PNG，不渲染影片）——場景資產新流程 r15（2026-12-27）
+node $WB --spec "<branch>\R-004\whitebox\previz.json" --clay --out "<branch>\R-004\sceneAssets"
+node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-003\sceneAssets"
+# 可選：--scene SC01,SC03 只出指定場景；--width 2048 --height 1152 --samples 16 改解析度/AA；--dry-run 只列；--json 機讀
 ```
 
 - 路徑：`<branch>`＝`<Projects>\<productSlug>\<videoSlug>`（本機 Projects 根預設 `E:\projects`）。
