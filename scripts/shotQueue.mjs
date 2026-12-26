@@ -30,7 +30,7 @@ import {
   loadQueueState, saveQueueState, probeFrameCount, extractFirstFrame, extractLastFrame,
   parseGenOutput, shotAuditPassed, auditDirFor, expectedStageFile, nowIso, buildQueueState,
   segmentMasterFile, fullMasterFile, segmentJobFile, storyboardPlanFile, fileSha256,
-  stageStateDigest, splitVideoByFrames, validateSegmentCommonRefs, syncWhiteboxRefs,
+  stageStateDigest, splitVideoByFrames, validateSegmentCommonRefs, syncWhiteboxRefs, refsLimitError,
 } from './shotPlanLib.mjs';
 import { conformAndMux, detectVfxPrompt, splitShotAudioVideo } from './temporalAv.mjs';
 
@@ -553,7 +553,7 @@ function generatePerShot(item, stage) {
     if (promptFile !== item.promptFile) log(`${item.code} 使用提示詞：${promptFile}`);
     const refs = (item.refs || []).map(String);
     // 逐鏡 refs：允許 0 張（純文字 T2VA 生成路人／群眾鏡），禁止為了湊數共用主角參考圖。
-    if (refs.length > 9) { console.error(`[shotQueue] ${item.code} 參考圖 ${refs.length} 張超過 9 張上限`); return false; }
+    { const limitErr = refsLimitError(refs, item.code); if (limitErr) { console.error(`[shotQueue] ${limitErr}`); return false; } }
     for (const f of refs) if (!existsSync(f)) { console.error(`[shotQueue] ${item.code} 參考圖不存在：${f}`); return false; }
     const npFile = item.negativePromptFile && existsSync(item.negativePromptFile) ? item.negativePromptFile : null;
     // 單錨：只取「上一鏡尾幀」作為 --firstFrame 軟錨；**不再自動把下一鏡首幀當 --lastFrame 尾錨**
@@ -701,7 +701,7 @@ function generatePerShot(item, stage) {
   const promptFile = resolvePromptFile(item);
   if (!promptFile || !existsSync(promptFile)) { console.error(`[shotQueue] ${item.code} 找不到提示詞檔：${promptFile || item.promptFile}`); return false; }
   const refs = (item.refs || []).map(String);
-  if (refs.length > 9) { console.error(`[shotQueue] ${item.code} 參考圖數量無效（${refs.length}）`); return false; }
+  { const limitErr = refsLimitError(refs, item.code); if (limitErr) { console.error(`[shotQueue] ${limitErr}`); return false; } }
   for (const f of refs) if (!existsSync(f)) { console.error(`[shotQueue] ${item.code} 參考圖不存在：${f}`); return false; }
   stageInfo.status = 'running';
   let genArgs;

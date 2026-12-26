@@ -376,8 +376,9 @@ export function validateSegmentCommonRefs(segmentId, segmentItems) {
   if (!segmentItems.length) return [];
   const first = segmentItems[0];
   const base = (first.refs || []).map(String);
-  if (!base.length) throw new Error(`段 ${segmentId} ${first.code} 缺少 refs（分段 storyboard 需整段共用 1–9 張）`);
-  if (base.length > 9) throw new Error(`段 ${segmentId} ${first.code} refs ${base.length} 張超過 TELA 單次上限 9 張`);
+  if (!base.length) throw new Error(`段 ${segmentId} ${first.code} 缺少 refs（分段 storyboard 需整段共用 1–9 張圖＋可選 1 支白模影片）`);
+  const limitErr = refsLimitError(base, `${segmentId}/${first.code}`);
+  if (limitErr) throw new Error(`段 ${segmentId} refs 超限：${limitErr}`);
   const norm = (list) => (list || []).map((p) => resolve(String(p)).toLowerCase()).join('|');
   for (const item of segmentItems.slice(1)) {
     if (norm(item.refs) !== norm(base)) {
