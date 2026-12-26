@@ -1,8 +1,10 @@
-# 已知退回問題前置避坑總表（r44，2026-12-27）
+# 已知退回問題前置避坑總表（r44＋r45 合訂 v2.0，2026-12-27）
 
-> 來源：`douyin-7720481542534991138`（酷飛鯊 9:16 充電器短片，21 鏡）T-007／T-008 反覆退回 + 用戶歷次指出問題 + `R-005/optimizationLog.md` F01–F27 + r42／r43 全鏡真人感審計。
-> 用法：**這不是事後審計清單，是上游生成前必須內化的規則**。分鏡（R-004／G-002／V-003）先填 §5「前置避坑表」；提示詞（R-005／G-004／V-005）逐鏡照 §2 模板寫鎖；T 入口預檢（T-005／T-007 Step 0.5）按 §4 機檢；T-008 按 §1 逐項驗收，舊賬不能當新 take 的 PASS。
-> 同文鏡像：`T-telaPipeline/references/knownIssuesPrevention.md`、`R-remakeWorkflow/references/knownIssuesPrevention.md`、`G-剧情带货15秒技能/references/knownIssuesPrevention.md`、`videoSkills/v3-storyboard/references/knownIssuesPrevention.md`、`videoSkills/v5-videoPrompts/references/knownIssuesPrevention.md`。
+> **來源**：
+> ① r44：`douyin-7720481542534991138`（酷飛鯊 9:16 充電器短片，21 鏡）T-007／T-008 反覆退回 + 用戶歷次指出問題 + `R-005/optimizationLog.md` F01–F27 + r42／r43 全鏡真人感審計。
+> ② r45：`kuFeiShaCharger/g15sTest`（G-15s 劇審版 v1–v5 用戶退回＋v5 抽帧复核）＋`kuFeiShaCharger/alienScience60sV2`／`alienScience60s` T-008 auditFindings／feedbackPlan（60+ 條）＋`fullPowerCharger/douyin-7689800214299236303` T-008 auditReport（A2/A4/A7/A12/A20 退回）＋`auditFailureDigest.md` v1.1（alien 60sV2 r1–r13 逐条）＋用戶爆炸／场景锚图／声音等长期铁律。
+> **用法**：**這不是事後審計清單，是上游生成前必須內化的規則**。分鏡（R-004／G-002／T-003）先填 §5「前置避坑表」＋§4.7 r45 表；提示詞（R-005／G-004／T-005）逐鏡照 §2 模板寫鎖；上游自检（G-004／T-005 Step 0.5）按 §7 機檢 G2B-G10／G4-G18；T-008 按 §1 逐項驗收，舊賬不能當新 take 的 PASS。**Step 1Z 跳的是 T-008 Gate，不是自檢：交付前必跑 §4.7 的 20 項自檢。**
+> **同文鏡像**：`T-telaPipeline/references/knownIssuesPrevention.md`、`R-remakeWorkflow/references/knownIssuesPrevention.md`、`G 系列 12 個技能／references/knownIssuesPrevention.md`、`videoSkills/v3-storyboard/references/knownIssuesPrevention.md`、`videoSkills/v5-videoPrompts/references/knownIssuesPrevention.md`（共 16 份逐字一致，改一處即全量鏡像＋sync）。
 
 ---
 
@@ -15,6 +17,12 @@
 - 產品鏡只寫「插在牆上」→ 插腳外露、有縫、變第二件、展示座又多一件、端口橙紅被畫成指示燈。
 - 台詞不標易混讀音／不鎖逐字 → ASR 聽成別字（「啦」→「了」、 標→不要）。
 - 延續鏡只寫「粉霧還在」→ 首幀乾淨重置、角色重生、或第二發新爆。
+- **把「待會才發生」寫成「正在發生」**：上鏡尾幀仍手持充電器（插腳可見），下鏡卻寫「已插實」→ 模型只把充電器平移到牆上，露出兩根金屬插腳（G-15s v5 A12/A13）；牆插 in_use 只准寫「機身背貼面板零縫、腳全沒入不可見、朝外端面插白線」。
+- **正向提示詞反覆寫禁色／禁物名（粉紅象效應）**：牆插鏡寫 `橙紅舌片／orange-red tongue／two prongs／red-orange dot` → 模型真畫出橙紅舌片或光點（G-15s v4→v5 橙點、A12 殘腳）；正向只寫「純黑、均勻、無燈無字」的目標外觀，禁物／禁色全放 negative。
+- **把「發熱／阻燃」寫成「火焰／燃燒」**：模型直譯出火焰柱、濃煙、藍色電弧與明火（Alien 60sV2 001/003/006/022）；非火焰劇情只寫「均勻橙紅白熾輝光＋熱浪折射＋表面微軟化滴落」。
+- **沒有鎖「誰在說話／幾時切／名牌幾時出」**：開場三主角同框齊彈名字、說完才切聽者、口號拖 8 秒、3C 讀成 CC（G-15s v3/v4、Alien 021）；逐人首登單人主體才顯示名牌、半句切鏡只拍聽者、口號首字到收字 ≤5 秒、字母數字寫 `pronunciation`＋`Pronunciation lock`。
+- **沒有鎖「屏幕圖示／微觀比例／觀眾方向」**：手機充電圖示每鏡變（藍光環→∞→白電池）、微縮鏡主角縮成小人／同鏡分身、起身背對銀幕／空排忽然坐滿（Alien 010/025、017–019；fullPower A7）；UI 要逐字同款、微觀用 POV 不縮人、觀眾方向／密度全片鎖死。
+- **交付前只靠「G-004 PASS」不抽帧**：Step 1Z 跳 T-008 後明顯問題直接交用戶（G-15s v3/v4「審計沒有工作嗎？」）；交付前必跑 §4.7 20 項抽帧＋聽看自检，檢到先修再發。
 
 ---
 
@@ -90,6 +98,51 @@
 | GATE-5 流程污染 | shotQueue 重跑會覆蓋手改 shotQueue.json；共用 TELA 隊列；隱藏視窗；外部項目 job 不得干擾 | 操作順序錯 | 手改 JSON 必在 shotQueue 退出後；共用隊列只排隊不 cancel 他項目；Windows 用 `launchHidden.vbs` 隱藏啟動；每步 pull→sync；只改本 skill repo 目錄；改技能後跑 `syncAllSkills.mjs --once` 鏡像兩處 skills；`telaQueueGuard.mjs` 必 PASS |
 | GATE-6 一采一改 lineage | 單鏡重抽清錯下游 | 沒記 lineage | 單鏡一采重抽只清該鏡 second／upscale，其他鏡保留；只有整段重跑才清全片；`--firstFrame` 只用上一鏡尾幀軟錨，禁 `--lastFrame` 下一鏡首幀；正式合成不加 `--skipAuditGate`（只有 Step 1Z 准用） |
 
+### H. 跨項目新增（r45：G-15s 劇審版 v1–v5／Alien 60s、60sV2／fullPowerCharger）
+
+> 編號 `G15-*`＝G-15s 劇本審計版用戶退回；`AL-*`＝Alien T-008 審計；`FP-*`＝fullPowerCharger T-008 退回。全部要前移到 G-001／G-002／G-003／G-004。
+
+| ID | 級別 | 歷史現象（來源） | 根因 | 前移硬規則（寫進哪一步） |
+|---|---|---|---|---|
+| G15-01 | P0 | 開場三主角同框、三個名牌一齊彈（G-15s v3 用戶退回） | 把「介紹三人」寫成全景＋多名牌 | **G-002 script＋storyboard**：主角逐個首登、首登鏡單人主體（背景只可虛化聽者手指／肩，subject 只屬該主角）；**同鏡 ≤1 個角色名牌；名牌只在該角色首次登場鏡出現一次**；禁止開場全員同框報名。機檢 G2B-G10。 |
+| G15-02 | P0 | 關羽說完「唔好——問！」才切諸葛亮反應（G-15s v4 用戶退回） | 切點寫在句號後，反應鏡變普通正反打 | **G-002 script／G-004**：半句切鏡——說話人講「唔好——」尾音未落即切**純聽者反應鏡**，後半「問！」由說話人**畫外音**補完；聽者鏡**零說話人手指／衣袖／綠袍／道具／影子**，聽者閉嘴（如被打斷：張開嘴即刻抿返）。 |
+| G15-03 | P0 | 「東風，……起！」中間隔 4 個無關鏡、拖 8 秒（G-15s v3 退回） | 高潮口號中間堆插入鏡 | **G-001／G-002 script 节奏**：分拆口號由首字出口到收字（例「東風」→「起！」）**全程 ≤5.0 秒**；中間最多 1 個同氣勢鏈鏡（扇揮／烏雲／閃電），不得塞無關反應／產品／路人；插入鏡移到口號前或收字後。 |
+| G15-04 | P0 | 回憶錄後牆插產品姿態錯：插腳方向／出線方向唔對（G-15s v3 用戶退回） | 只寫「插在牆上」，未寫軸向；用了「底部接口」等錯詞 | **G-002 productState＋G-003 PR01_WALL＋G-004**：牆插 in_use＝**插腳兩片完全沒入牆插（零外露）、機身背面貼實面板零縫、機身垂直牆面向外伸出、朝外端面（USB-C 口面，即插腳正對面）插白插頭、白線由朝外端面向外再向下彎**；只准見白面板薄邊＋黑機身；禁止「wide face flat against wall」「port face down」「cable from bottom edge」。**舊 r44 的「bottom port／插底部接口」寫法全部作廢，以本條為準。** |
+| G15-05 | P0 | 牆插鏡出現橙／紅光點；A12 残脚（G-15s v4→v5） | 正向提示詞寫了 `橙紅舌片／orange-red tongue／red-orange dot／prongs` → 粉紅象效應 | **G-004 正向／負面分離**：牆插靜鏡正向只寫「表面純黑、顏色均勻、啞光細微磨砂、無燈無字無圖案」；**正向不寫橙／紅／tongue／prongs／燈帶**；全部禁物禁色入 np（`glowing indicator light, any light emitting, orange or red light/dot, coloured mark, light strip, glowing port rim, exposed orange-red tongue, exposed metal prongs`）。只有插入動作鏡可寫「兩片插腳對準插孔→推入→插實後不可見」。 |
+| G15-06 | P0 | 上鏡尾幀手持露插腳充電器 → 下鏡寫「已插實」→ 模型直接平移貼牆、兩根金屬插腳仍外露（G-15s v5 A12/A13） | 尾幀軟錨與新鏡起始狀態矛盾；只寫終態沒寫過程 | **G-002 storyboard `continuityFromPrev`＋G-004**：下一鏡第一句寫死上一鏡尾幀實際姿態；手持→插入必須在同一鏡寫「握緊（承接上鏡姿勢）→轉向使插腳朝牆→對準面板插孔→拇指推到底→咔→貼實零縫→插腳全沒入不可見」；上鏡末幀姿勢與下鏡動作矛盾時，改上鏡末幀先轉到新姿勢，或該切點不繼承尾幀（hard cut 重新起勢）。 |
+| G15-07 | P1 | 名牌壓住關羽頭巾／額頭（G-15s v2） | 名牌只寫「頭頂」沒寫淨空 | **G-004 名牌句**：名牌在角色頭頂正上方天空留白處，與頭飾／髮冠有明顯空隙，**永不遮臉、頭飾、鬍鬚、手中產品**；np 加 `name label overlapping face/headwear`。 |
+| G15-08 | P1 | B18 字幕只在鏡頭中段出現、尾幀消失（G-15s v5 抽帧） | 字幕只寫「彈出」沒寫保持到尾幀 | **G-002 storyboard `onScreenText`＋G-004**：指定字幕／名牌寫明出現窗口（例「由第 0.2 秒起保持到鏡頭結束」）；字串逐字＝`onScreenText`（繁簡、標點、書名號全對）；np `misspelled subtitles, disappearing subtitle`。 |
+| G15-09 | P1 | 稱呼飄（周瑜唔叫孔明）；群聲唔清；主角人聲被 BGM 蓋（G-15s 用戶意見） | 角色稱呼／群聲／混音未鎖 | **G-002**：每個角色對他人固定稱呼（周瑜→諸葛亮「孔明」）、首登名牌用全名；羣聲鏡寫「5–6 名成年男聲同步齊聲畫外」；主角人聲乾爽居中、無 BGM 墊住。 |
+| G15-10 | P1 | 收尾 CTA 後想再加品牌 slogan 鏡（63s 用戶退回） | 收尾多寫一句／一鏡 | **G-002**：最後一鏡就是 CTA 句（例「點擊下方購物車，馬上入手！」／「認準酷飛鯊充電器！」）；其後不補 slogan／空鏡／字幕；全片只有一個主 CTA。 |
+| AL-01 | P0 | 芯片發熱被畫成火焰柱＋濃煙（Alien v2 001；60s 022） | 正向寫「發熱／燃燒／阻燃」被直譯成明火 | **G-002 beat＋G-004 物理狀態鎖**：非火焰劇情一律「均勻橙紅白熾輝光＋細微熱浪折射／熱流粒子＋表面變軟下垂滴落」；正向禁 `flame/fire/smoke/burning/electric arc/blue arc`；np 全列 `flame, open fire, fire column, thick smoke, smoke plume, burning, sparks, electric arc, blue lightning`。阻燃測試寫「接觸熱源後表面微熔收縮、不起火」，火苗峰值不可大。 |
+| AL-02 | P1 | 床頭出現橙色發光團（似餘燼火源）（Alien v2 003） | 場景裡殘留橙色 glow 描述 | **G-002/G-004**：發熱效果只在指定芯片／材料局部；床頭／床邊不寫任何橙光、餘燼、光暈；np `orange glowing blob on nightstand, embers, glowing orb, ambient orange glow`。 |
+| AL-03 | P0 | 微縮鏡主角縮成小人、迷你版變形、同鏡正常＋縮小版並存（Alien v2 017–019；60s 021 同鏡兩身） | 提示詞寫「小人鑽進芯片」；每鏡套越肩模板 | **G-002/G-004 微觀比例鎖**：微觀只用 **POV 鏡頭推近／放大內部結構**，主角保持正常比例（只露前景手／肩／畫外音）；禁止 `shrunk/shrunken/miniature people/tiny version of hero`；同一角色每鏡只出現一次（除鏡面反射且明寫）；np `miniature people, tiny clone, two versions of the same person, duplicate character in frame, scale confusion`。 |
+| AL-04 | P0 | 外星女高領金繡披風跨鏡變低胸深 V（Alien v2 004） | 服裝識別點沒逐鏡重申 | **G-002 `costumeLock`＋G-003 角色卡＋G-004**：每鏡寫「高領（領口到鎖骨上）／金線花紋披風／髮冠」；角色卡列不可改項；np `low neckline, deep V-neck, sleeveless, costume change, missing collar`。 |
+| AL-05 | P0 | 白外殼出現黃色三角警示符、數據卡、箭頭、∞ 雙環、通知 pill、藍光環（Alien v2 005/010/025；60s 025） | 正向寫「警示符／科技數據卡／充電圖標」無統一規格 | **G-002/G-004 屏幕／UI 鎖**：默認全片無任何畫面文字、logo、UI icon、警示三角、數據卡、箭頭；除本鏡指定字幕／名牌／屏幕指定文字。屏幕充電 UI 用**逐字同款**英文描述（例 `a white outlined battery icon with a solid green lightning bolt in the centre, steady, no blue glow, no percentage text, no double ring`）；np `warning triangle, data cards, arrows, infinity symbol, double-ring, blue glow ring, notification pill, random icons, extra text`。 |
+| AL-06 | P0 | 藍色電弧＋多孔材料明火；阻燃火苗過大（Alien v2 006/030；60s 030） | 物理測試描述成電弧／著火 | **G-004**：材料測試只寫「局部橙紅輝光、表面軟化／微熔／下垂滴落、熱浪折射」；正向不寫 arc/plasma/spark；np `electric arc, blue lightning, plasma, sparks, open fire, big flame, burning, charring`。 |
+| AL-07 | P0 | PR01 亮黑盒多出銀白邊條、橙紅側點、兩片插腳形狀不清（Alien v2 007） | 產品卡只寫大概「黑色」 | **G-003 產品卡＋G-004 產品鎖**：逐項寫死材質分段（貼牆亮黑上半、靠外啞光深灰下半＋腰線）、插腳兩片平金屬、朝外端面 USB-C 口、無燈無 logo 無字；**禁止銀邊、彩點、按鈕、額外孔、第二個口**；np `silver trim, chrome edge, side indicator light, orange dot, extra button, extra port`。 |
+| AL-08 | P0 | 音訊 −9.92 LUFS／+0.21 dBTP 削波；0.725s／13.23s 靜音；50 處突跳（Alien v2 008；60s 007/012） | `overall_soundscape` 寫無或 N/A；沒混音目標 | **G-004 `overall_soundscape`（每鏡）＋T 混音**：每鏡寫近／中／遠三層；**無台詞鏡也要環境底噪（風／火／水／room tone）**，不寫 N/A／靜音；有音效點寫觸發（推入「咔」、合蓋「啪」）；交付目標 **−14 LUFS、true peak ≤ −1.0 dBTP、無削波、無 >0.3s 非刻意靜音、無突跳**；無台詞鏡用相鄰底噪墊底。 |
+| AL-09 | P1 | 外星人把產品舉到口鼻擋口型（Alien v2 009） | 分鏡「靠近臉」含糊 | **G-002/G-004**：口播鏡產品在胸口或下頜以下，**不遮口、鼻、臉**；np `product covering mouth, product blocking face`。 |
+| AL-10 | P0 | 同鏡兩身：巨型越肩前景＋右側全身微縮同角色（Alien 60s 021） | 每鏡機械套越肩模板 | **G-002 storyboard**：越肩前景只給對手／聽者，不給同一角色；同鏡同角色只一次；每鏡寫死主角身份／比例／朝向。 |
+| AL-11 | P1 | S8 收口漏「地球人放枕頭」節拍（Alien v2 011） | 分鏡漏 script 的動作 beat | **G-002**：每個 script 的 `action` 節拍必須在 storyboard 對應鏡出現（g-check-storyboard G2B-G5 已對 `beat`；新增核對關鍵動作動詞）；缺節拍＝不得進 G-004。 |
+| AL-12 | P1 | 台詞重複短語（Alien v2 012） | 梗概／劇本生成愛重複 | **G-001／G-002 script**：同一句／同一短語不得連鏡重複（口號除外且需設計）；GOPT-SCRIPT 審計檢查重複率。 |
+| AL-13 | P0 | 「插到底」接觸動作不清、充電器似浮空（Alien v2 013） | 只寫結果，沒寫手→物→目標與物理回饋 | **G-004 接觸鎖**：寫清手→物→目標順序＋聲音＋反應（例「拇指壓機身尾部，兩腳對準插孔推到底『咔』一聲，機身貼實面板，手指仍按住」）；接觸處寫接觸陰影；np `floating object, missing contact shadow, object hovering`。 |
+| AL-14 | P0 | 男主在床頭櫃、外星人在床上掀枕，排插／充電器被畫到床上（Alien v2 014/020） | 家具／檯面歸屬沒鎖；床似掛牆 | **G-002 `compositionLock`＋G-004**：寫死床、床頭櫃、桌落地貼地有影；枕頭／手機／排插／充電器只在指定檯面（例床頭櫃面），**不得畫到床上**；床頭板靠牆；反打不畫鏡後家具；np `furniture floating, bed mounted on wall, power strip on bed, charger on pillow, missing floor shadow`。 |
+| AL-15 | P0 | 約 6 秒拿充電器的手應是外星人卻顯示人類膚色（Alien v2 015） | 手沒寫歸屬／膚色／袖口 | **G-002 `handOwner`＋G-004**：每隻入畫的手寫「誰的、何膚色、何袖口」；外星人手＝紫藍／外星皮紋，不得人類膚；np `wrong skin tone hand, human hand on alien, extra hand, third hand, detached hand`。 |
+| AL-16 | P0 | 舊白色充電器躺排插插腳未入孔；PR01 插牆插腳側／口方向錯、線由下方出、接口面沒朝外（Alien v2 016/024） | 只鎖 PR01 沒鎖場景其他充電器；「底部」誤解 | **G-002/G-004**：全片**每一個**充電器（含舊白充電器）都要標狀態；排插上＝插腳全入、機身直立貼排插面；牆插＝G15-04 鎖句；接口面＝朝外端面（非底部）；np `charger lying on strip, prongs not inserted, cable leaving from bottom edge, port facing down`。 |
+| AL-17 | P0 | 場景參考用微縮模型 tilt-shift diorama 入 refs，30 秒後全錯（Alien v2 022） | 施工圖／模型圖當寫實錨圖 | **G-003 場景資產**：只用五步鏈出 `SCxx_CAM_A/B` 寫實空景（16:9 純空景、豎直牆角線、窗外轉角後牆）；**微縮模型／鳥瞰施工圖／白模／equirect／360° 全景永不入 refs**；提示詞不以 miniature/diorama 描述場景；np `miniature set, diorama, tilt-shift blur, tabletop model`。 |
+| AL-18 | P0 | 外星女瓷器肌、CG 娃娃臉（真人感 12/20）（Alien v2 023；60s 023） | 真人感模板直接套非人，或只寫空詞 | **G-003 角色材質卡＋G-004**：非人角色寫自身材質真實感（外星人＝細緻天然皮紋／細絨毛／啞光非瓷器／濕潤真眼／自然斑點），寫實光影但**不套人類毛孔**；np `porcelain skin, doll face, plastic skin, airbrushed, game CG, digital human, wax figure`；T-008 真人感 ≥18/20。 |
+| AL-19 | P1 | 床／床頭板被畫成掛牆、家具不落地（Alien v2 020） | 只寫家具位置沒寫落地 | **G-002/G-004**：每鏡寫 `all furniture rests on the floor with contact shadows`；床頭板貼牆；np `furniture floating, headboard floating, bed on wall`。 |
+| AL-20 | P0 | 「3C」被 TTS 讀成「CC」（Alien v2 021） | 字母數字縮寫沒寫讀法 | **G-002 `pronunciation`＋G-004 `Pronunciation lock`**：對白含 `[A-Za-z0-9]` → script.json 該鏡必填 `pronunciation`（如 `"3C":"san-C（三C）"`），G-004 加 `Pronunciation lock: "3C" is read "san-C"…`；`<d>` 保留原字；T-008 ASR 拼音比對。機檢 G2B-G10／G4-G18。 |
+| AL-21 | P0 | 0.17s 正臉閃切；轉場先見木地板踢腳板再溶接電路板（Alien v2 026/027） | 反應鏡太短；轉場寫了中間畫面 | **G-002 storyboard**：每鏡 ≥1.0 秒（G 系列動態時長）；相鄰鏡硬切寫 hard cut，不寫 dissolve 中間畫面；np `flash frame, single-frame insert, transitional floor shot, whip pan`。 |
+| AL-22 | P1 | 右下角藍斜光條、鏡頭光條／水印（Alien v2 028；r43） | 沒在負面禁 overlay | **G-004 np 通用**：`blue diagonal light streak, glowing light bar in corner, lens flare streak, light leak overlay, watermark, timestamp, UI overlay`；正向不寫「科技光條／炫光」除非劇情指定。 |
+| FP-01 | P0 | A2／A4 男主角認不出（臉太小／側背／無特徵）（fullPower 退回） | 分鏡給無識別度側背；缺面部錨點 | **G-002/G-004 主角識別鎖**：關鍵台詞鏡眼部平視、面部順光／柔補光、臉佔畫面足夠大；每主角寫 2–3 個可辨識特徵（臉型／眉／鬍／服裝主色）；不把主角放逆光剪影／純背影講台詞；np `unrecognizable face, face in shadow, back of head only, tiny face`。 |
+| FP-02 | P0 | A7 起身後背向銀幕、座位被突然填滿（fullPower 退回） | 沒鎖銀幕方向與座位密度 | **G-002 `compositionLock.axis`**：有銀幕／舞台寫 `SCREEN-SIDE LOCK`（銀幕在畫面指定側；角色面向銀幕、起身朝銀幕方向；背後 2–3 排空藍椅）；`AUDIENCE DENSITY LOCK` 全片統一（全滿／指定空位／空排）；同一場不切換；np `empty row filled with people, audience appearing from nowhere, facing away from screen`。 |
+| FP-03 | P1 | A12 單鏡 73 幀太長、尾 4 幀近靜止（fullPower 退回；A4 frozenRun） | 分鏡留無效停頓；提示詞寫定格 | **G-002 鏡長**：動作鏡只留必要節拍（起身＋出排＋小跑＝39 幀內）；**每鏡最後 0.3–0.5 秒仍有持續微動**（呼吸、眨眼、指節、衣角、重心）；禁止正向 `frozen/completely still/holds the pose`（除非特效定格並註明）；np `frozen frame, static pose, freeze frame, held frame`。 |
+| FP-04 | P1 | A20 只有單排反向觀眾（fullPower 退回） | 觀眾席寫太少／方向錯 | **G-002/G-004**：觀眾席寫「6–8 排以上觀眾背影，齊齊面向頂部發光青藍大銀幕（佔畫面上方約 1/3）；無反向坐的觀眾」；np `single row audience, audience facing camera, reversed spectators`。 |
+| FP-05 | P0 | V-008 漏檢語意／調度；A4 尾幀近靜止被 gate 擋（fullPower 退回） | 只查畫質，不查台詞歸屬／調度／尾幀 | **T-008／Step 1Z 自检**：逐鏡填 `semanticStagingAudit`、`characterLockAudit`、`dialogueReview`（ASR 拼音比對）、`audioReview`、`auditEvidence`；strict continuityGate（無 cutFrames／stutterSpike／frozenRun／head-tail bleed）；不得以「觀感連貫」放行。 |
+| FP-06 | P1 | 觀眾密度 A7 空排 vs A8/A12/A20 滿座（fullPower limitation） | 密度未锁 | 同 FP-02：全片一張 `audienceDensity` 表。 |
+
 ---
 
 ## 2. 必寫鎖模板（R-005／G-004／V-005 逐鏡選用；依觸發條件）
@@ -116,14 +169,20 @@
 - **負面（爆炸鏡必加進該鏡 negative）**：`starburst, star-shaped explosion, spiky rays, radial fan, radial streaks, radiating spokes, flower petals, pinwheel, bright seed core, glowing core, fireball, flames, sparks, embers, black smoke, translucent powder, see-through smoke, shockwave ring, lens flare, off-center blast, side-entry blast, blast from frame edge, powder before dialogue ends, explosion while speaking, person still visible inside smoke, face visible through powder, legs or shoes visible under cloud, silhouette inside smoke, character not erased, second explosion in aftermath, character reappears, clean smoke-free first frame, rainbow smoke, colour mixing, multicolour burst, gradient powder`。
 - **聲音**：`overall_soundscape` 寫 `one loud punchy explosion BOOM with deep low-end thump and air-blast transient at F<onset>, after the line ends, never overlapping speech`；多人逐目標 BOOM；延續鏡保留低頻尾音。
 
-### 2.3 `WALL-PLUG & PRODUCT STATE LOCK`（任何含 PRxx／充電器／牆插鏡）
-- 先判三態（`before_use`／`in_use`／`after_use`），只寫本鏡那一態。
-- `in_use` 英文骨架：`seated flush in the wall socket, both flat metal blades completely buried and hidden inside the socket, zero exposed metal, zero gap between the body and the wall plate, body upright and flush, single USB-C cable plugged into the bottom port only, port faces outward, one single unit only; plain matte casing with no logo and no light.`
-  CN 對應：`貼合插在牆上插座，兩片扁平插腳完全沒入插座內部，外露金屬為零，機身與牆面零縫隙，唯一一條 USB-C 線插在底部接口，接口朝外，只有一件，機身無 logo 無燈。`
-- 插入動作鏡：先寫手持狀態（`held in one hand, both flat blades pressed toward the palm and hidden from view, only the body and bottom port visible`）→ 手推入插座 → 貼合狀態；牆插鏡**不要寫橙／紅舌片、發光、指示燈**；負面加 `glowing port, LED light, indicator light, orange tongue, red tab`。
-- 手持展示鏡：`one unit only, fingers grip the left and right sides of the body, blades hidden against the palm, no second unit, no phone in hand`；負面 `second charger, duplicate product, extra sample, phone in hand, two phones, stand with product`。
-- 展示座／檯面：若產品本鏡已拿走，正面只寫 `empty bare display stand, nothing on it`，負面 `product on the display stand, sample charger on the counter`；若產品在牆上，正面寫 `charger stays flush and intact in the wall socket, untouched by the blast, no melt, no soot, no fall`。
+### 2.3 `WALL-PLUG & PRODUCT STATE LOCK`（任何含 PRxx／充電器／牆插鏡；r45 修正版）
+
+- 先判三態（`before_use`／`in_use`／`after_use`），**只寫本鏡那一態**；三態用互斥鎖句，不可混寫。
+- **`in_use` 牆插（靜鏡）英文骨架**（r45 為準；取代 r44 的「bottom port／插底部接口」舊寫法）：
+  `The back of the charger body sits completely flush against the white wall plate with zero gap; the only visible parts are the white wall plate (a thin white rim around the body) and the black charger body — nothing protrudes from its back or sides and no metal part is visible anywhere. The body projects perpendicular to the wall horizontally outward into the room — glossy piano-black half near the wall, matte dark-grey half toward the outside, a horizontal waistline between them. The outer end face pointing away from the wall (the USB-C port face) faces the camera; the single white USB-C plug is seated flush inside this outer face with zero gap, so the port interior is completely hidden and uniformly dark. The white cable leaves this outer face — the exact opposite direction from the wall — outward, then curves naturally downward. The whole charger surface is plain matte black with subtle fine-grain texture, uniform in colour. No indicator light, no glow, no logo, no text anywhere on the body. Exactly one charger in the whole frame.`
+  CN 對應：`機身背面完全貼實白色牆插面板、零縫隙；可見部分只有白色面板薄邊與黑色機身——機身背部與兩側無任何凸出物、全畫面看不到任何金屬件。機身垂直牆面向外水平伸出——靠牆半段亮黑、靠外半段啞光深灰，中間一條水平腰線。背向牆的朝外端面（USB-C 口面）朝鏡頭；白色 USB-C 插頭插實在此朝外端面、零縫隙，端口內部完全被遮住、均勻深黑。白線由此朝外端面向外（與牆完全相反方向）伸出，再自然向下彎垂。機身表面純黑啞光、帶細微磨砂、顏色均勻；全機無指示燈、無發光、無 logo、無文字。全畫面只有一部充電器。`
+  - **正向不要寫** `orange-red tongue / orange port / red or orange dot / prongs / metal blades / indicator light` 等色詞或禁物名（粉紅象只會召喚它們）；**正向只寫「純黑、均勻、無燈、無字」**，禁物禁色全放 negative。
+  - np 追加：`glowing indicator light, any light emitting from the charger, indicator LED, glowing dot, orange or red light, orange-red dot, red mark, coloured mark on the black body, light strip, glowing port rim, exposed orange-red port tongue, exposed metal prongs, protruding pins, plug blades, open socket holes, red-white socket-face pattern, floating charger, tilted charger, charger lying flat with its wide face against the wall, charger mounted sideways, port face pointing down, cable dropping from the bottom edge, cable attached to the wide face, power strip instead of a wall socket, more than one charger, second charger, extra cable`。
+- **插入動作鏡（手持→推入牆插）**：先寫「承接上一鏡尾幀：手持充電器（如實拍手持狀態：插腳可露、白線由朝外端面連住）」→「手腕轉向使兩片平插腳對準面板兩孔」→「拇指用力推到底，『咔』一聲，機身背面貼實面板零縫，插腳全沒入不可見；插實後只見白面板薄邊＋純黑機身＋朝外端面白插頭與白線」；**不得寫「已插實」開場**；不得只寫終態；若上鏡尾幀姿勢與本鏡動作矛盾（上鏡尾幀未轉向／線方向反），先改上鏡末幀或改 hard cut 重新起勢。動作鏡正向可提 `two flat metal prongs aligned with the socket slots`，但**插實後句子必須寫「no prong visible, no metal part showing, only the black body and white plate rim」**。
+- **`before_use` 直立未插（手持展示）**：`held upright in one hand, one unit only, fingers grip the left and right sides of the body; two parallel flat metal prongs visible at the plug side; the orange-red USB-C tongue sits deep inside the outer port on the opposite end face; plain matte black body, no indicator light, no logo, no text`；負面 `second charger, duplicate product, extra sample, phone in hand, glowing port, indicator light, logo`。
+- **`after_use` 屏幕／平板／手機**：線由充電器朝外端面出、接設備對應端口；屏幕 UI **逐字同款**（見 §2.12），不自行換符號；負面 `second cable, cable from wall outlet, cable from power strip, random icons, blue glow, infinity symbol`。
+- 展示座／檯面：若產品本鏡已拿走，正面只寫 `empty bare display stand, nothing on it`，負面 `product on the display stand, sample charger on the counter, phone on stand, white cable on stand`；若產品在牆上，正面寫 `charger stays flush and intact in the wall socket, untouched by the blast, no melt, no soot, no fall`。
 - 吸菸／爆炸後：產品無損壞除非劇本要求；任何爆炸不能把產品震飛或熔化。
+- **全片每一個充電器（含舊白充電器、排插上的）都要寫狀態與幾何**：排插上＝插腳全入孔、機身直立貼排插面、無懸空；不得「躺喺排插上」。
 
 ### 2.4 `PROP WHITELIST & STATE`（每鏡）
 - 分鏡先列：`propsVisible[]`（ID／位置／狀態／本鏡變化）；`propsForbidden[]`（本鏡不得出現：手機、第二件產品、第二杯、袋、線…）。
@@ -157,6 +216,40 @@
 - 每鏡標明畫幅（9:16／16:9）與 fps（24），與全片及錨圖一致；相鄰鏡不跳軸、不左右鏡像。
 - 負面：`mirrored room, flipped layout, window on the same wall as headboard, wrong corner, furniture behind camera in reverse shot, extra furniture, duplicated props, aspect ratio change, letterboxing`。
 
+### 2.9 `NAME LABEL / FIRST-APPEARANCE / REACTION-CUT / CLIMAX TIMING LOCK`（r45；G-15s 用戶退回）
+- **逐個首登單人主體**：每個主角第一次出場獨立一鏡；該鏡 `subject` 只屬該主角（背景可虛化聽者手指／肩，但唔係主體）。
+- **首登名牌句**：`First-appearance name label: in the empty sky directly above {角色}’s head floats one gold brush-calligraphy name "{名字}", vertically aligned above his {頭飾} with a clear gap above the headwear, large and crisp, and must NEVER overlap or cover his face, headwear, beard or body. The only allowed on-screen text in this shot is "{名字}"; no other subtitles, watermarks, logos or timecodes; no name labels for any other character.` 角色名牌全片只此一次。
+- **非首登鏡**：`No character name labels in this shot. The only allowed on-screen text is ...` 或 `No subtitles, no on-screen text, no name labels.`
+- **同鏡禁多名牌**：一鏡最多 1 個角色名牌；禁止開場全員同框＋各自名牌。
+- **半句切鏡反應鏡句**：`Cut to a solo close-up reaction of {聽者} only: ... {說話人}’s voice continues off-screen with: <d>[Cantonese] {後半句}</d>. In frame there is ONLY {聽者}; {說話人} is completely off-screen — absolutely no fingers, no sleeve, no robe, no shadow, no prop of {說話人} in frame. {聽者} closes his lips and does not speak; no lip movement.`
+- **口號／高潮拆句**：分鏡先標「首字鏡」到「收字鏡」；兩者相隔 **≤5.0 秒**；中間最多 1 個同氣勢鏡；不在中間插反應／產品／路人鏡。stoyboard 時間碼由 `g-duration-calc` 實算驗證。
+
+### 2.10 `HEAT ≠ FIRE LOCK`（發熱／升溫／阻燃／材料測試鏡）
+- 正向：`The chip grows hot: its surface glows with a uniform orange-red incandescent heat, fine heat-shimmer ripples and tiny drifting heat particles rise from it; the casing edge softens and sags slightly. NO flame, NO fire, NO smoke column, NO sparks, NO electric arc, NO blue lightning.`
+- 阻燃／耐熱：`the material surface beads and shrinks slightly where the heat touches it, self-extinguishing, no open flame, no sustained burning, no thick smoke.`
+- 負面：`flame, open fire, fire column, fireball, thick black smoke, smoke plume, burning, sparks, embers, electric arc, blue lightning, plasma, molten metal splash, charred surface, big flame`。
+- 電路／芯片局部熱：發光只限該局部；床頭、床邊、房間環境不加橙光／餘燼／光暈（np `orange glowing blob on nightstand, embers, glowing orb, ambient orange glow`）。
+
+### 2.11 `MICRO / POV SCALE LOCK`（微觀世界、芯片內部、放大結構鏡）
+- 正向只寫 POV：`the camera pushes in / macro lens moves inside the chip structure, the protagonist stays at normal human scale — only his hand / shoulder / voice remains at the edge or off-screen`；或純客觀放大內部結構（無主角）。
+- **禁止** `shrunk / shrunken / miniature people / tiny version of the hero / small clone of the protagonist`；**同一角色每鏡只出現一次**（除非鏡面反射且明寫）；越肩前景只給對手／聽者，不給同一角色。
+- 負面：`miniature people, tiny clone, two versions of the same person, duplicate character in frame, scale confusion, doll-sized human, toy figure`。
+
+### 2.12 `SCREEN / UI ICON LOCK`（手機、平板、充電屏幕鏡）
+- 選定**一套**符號並全片逐字一致：`On the phone/tablet screen: a white outlined battery icon with a solid green lightning bolt in the centre, steady and bright, no blue glow, no percentage text, no double ring, no infinity symbol, no data cards, no arrows, no warning triangle.`（若專案用白色電池框＋白色閃電，全片都用同一句，只改顏色詞並保持一致。）
+- 除指定字幕／名牌／屏幕文字外，畫面零文字零圖標：`NO on-screen text, NO logos, NO UI icons, NO warning triangles, NO data cards, NO arrows`。
+- 負面：`blue glow ring, infinity symbol, double ring charging icon, data cards, charts, warning triangle, arrows, random icons, changing UI, flipped icon, notification pill, garbled text, extra text, misspelled subtitles`。
+
+### 2.13 `PRONUNCIATION LOCK`（台詞含字母／數字／型號）
+- G-002 script.json 該鏡 `pronunciation` 欄（物件或字串）：`"3C": "san-C（三C）"`, `"UL94-V0": "U L nine-four-V-zero"`, `"PC/ABS": "P C A B S"`, `"USB-C": "U S B C"`, `"5V3A": "five-volt three-amp"`（按台詞實際出現）。
+- G-004 正向加一句：`Pronunciation lock: "3C" is read as "san-C" (三C); "UL94-V0" as "U L nine-four-V-zero". Keep the written form in <d> unchanged.`
+- `<d>` 內保留原文字幕，不改成同音字；T-008 用 ASR 拼音比對；負面 `misread letters, "CC" instead of "3C", swallowed letters, sped-up acronym`。
+
+### 2.14 `LEAD RECOGNIZABILITY / AUDIENCE / END-MOTION LOCK`（主角、觀眾席、尾幀）
+- 主角關鍵台詞鏡：`eye-level camera, soft key light on his face, face fills enough of the frame to read his features; distinctive anchors: ...`；禁逆光剪影、純背影講台詞、臉太小。
+- 有銀幕／舞台：`SCREEN-SIDE LOCK — the screen/stage is at the top/指定側 of frame; Cxx faces the screen and rises toward the screen; behind him are 2–3 rows of empty blue seats (or scripted audience density); no other spectators appear.`；`AUDIENCE DENSITY LOCK — exactly the same audience density in every shot of this sequence`。全片觀眾＝6–8 排以上背影朝頂部青藍大銀幕（佔畫面上方約 1/3），無反向坐觀眾。
+- 每鏡尾幀：`Throughout the shot — including the final 0.3 seconds — he keeps breathing, blinking and shifting his grip/weight subtly; cloth and hair keep moving in the breeze. Never freeze.` 負面 `frozen frame, static pose, freeze frame, held frame, lifeless statue`。
+
 ---
 
 ## 3. 詞彙黑名單 → 替代（正面描述禁用；要寫也只寫在 negative）
@@ -173,6 +266,12 @@
 | `orange/red tongue, orange port, glowing port, indicator LED`（牆插產品鏡） | 端口顏色被畫成指示燈 | 只寫本鏡看得見的接口朝外／貼牆；發光詞放 negative |
 | `8K, 超寫實, 真人感, 電影級, 完美五官, 無瑕肌, 冷白皮` | 空泛，無可拍控制 | 寫焦段光圈快門 ISO、主光位色溫、局部毛孔、眼神光形狀、布紋、汗、接觸陰影、高光滾降、噪點 |
 | `explosion, blew up` 單獨使用 | 生成火球／黑煙／星芒 | 先寫 `CUMULUS POWDER-BURST` 完整形狀＋顏色＋時序＋吞沒；`explosion` 只在必要時作事件詞，並配齊 §2.2 全鎖與負面 |
+| `orange-red tongue, orange port, red-orange dot, red dot, light strip, prongs, metal blades`（牆插 in_use 靜鏡正向） | 粉紅象：端口橙／紅被畫成指示燈；插腳被畫成外露 | 正向只寫「純黑啞光、顏色均勻、無燈無字」；禁物禁色只放 negative；只有插入動作鏡可寫「插腳對準插孔→推入→插實後不可見」 |
+| `bottom port, 底部接口, cable from bottom edge, cable from the bottom, charger lying flat against the wall, wide face against the wall, port face down` | 把插腳正對面（朝外端面）誤作底部；線由底出、寬面貼牆 | `outer end face pointing away from the wall (the USB-C port face) faces outward; white plug seated flush in it; cable leaves this outer face opposite the wall then curves downward; body projects perpendicular to the wall` |
+| `flame, fire, fire column, thick smoke, burning, electric arc, blue arc, plasma, sparks`（發熱／升溫／阻燃正向） | 物理發熱被畫成明火、火焰柱、濃煙、電弧 | 只寫 `uniform orange-red incandescent heat glow + heat-shimmer + surface softening/sagging`；這些詞只放 negative |
+| `warning triangle, data cards, charts, arrows, infinity symbol, double ring, blue glow ring, notification pill, random icons`（屏幕／外殼正向；指定 UI 除外） | 型號／充電提示被畫成警示符、數據卡、∞ 雙環 | 屏幕只寫一套固定 UI（§2.12）；其餘一律 negative；外殼保持 blank clean |
+| `shrunk, shrunken, miniature people, tiny version of hero, small clone of protagonist, two versions of the same person` | 微縮鏡主角變小人、同鏡分身、尺度混亂 | 微觀＝POV 推近／放大結構；主角正常比例只露前景手肩或畫外音；每鏡同角色只一次 |
+| `all three protagonists in one frame with three name labels`（開場／首次登場） | 三名牌齊彈、認唔清誰是誰 | 逐個主角首登單人主體＋該鏡只出 1 個名牌；同鏡 ≤1 名牌；非首登鏡 no name labels |
 
 ---
 
@@ -225,6 +324,61 @@
 - 舊 take 屬舊 prompt，改 prompt 後不得沿用；舊 `auditIntegrity`／`continuityGate` 必重跑；不能手改 PASS。
 - 遇不通過：記錄到本項目 `T-008` 但**同時回寫對應上游步**（若屬新類型，補進本文件 §1／§2 與技能），下一次生成前就避免。
 
+### 4.7 r45 跨項目補強與 Step 1Z 交付前 20 項自檢（2026-12-27）
+
+> 本節把 G-15s v1–v5 用戶退回、Alien 60s/60sV2 T-008、fullPower T-008 全部前移到 G-001～G-004；與 §4.1–4.6 並用。**r44 舊文若寫「bottom port／底部接口／orange port faces out」，一律按 §2.3 新句（outer end face / 朝外端面）改正。**
+
+**G-001 梗概**
+1. 主角逐個首登、首登單人主體；口號拆句標首字鏡→收字鏡 ≤5.0s；不寫「主角縮小成小人」；台詞不重複短語；結尾只留一個 CTA。
+2. 每個角色對他人稱呼固定（周瑜→諸葛亮「孔明」），首登名牌用全名。
+
+**G-002 劇本 `script.json`**
+3. 對白含 `[A-Za-z0-9]` 必填 `pronunciation`（3C／UL94-V0／PC/ABS／USB-C／5V3A／型號）；`<d>` 保留原文。
+4. 半句切鏡：`speaker` 標「（畫外音）」，`action` 寫明「講到『唔好——』尾音即切純聽者諸葛亮，後半『問！』畫外音」；聽者鏡零說話人身體／道具。
+5. 每句台詞 bind 唯一 speaker／addressee；不寫重複句；每個 scripted 動作 beat（如放枕頭、爆炸半拍）都要在 storyboard 對應鏡出現。
+6. 6–8 秒以上的長動作鏡精簡為必要節拍（例起身＋出排＋小跑 39 幀）；口號前後唔塞廢鏡。
+
+**G-002 分鏡 `storyboard.json`**
+7. 名牌：同鏡 ≤1 角色名；角色名牌只在首次登場單人主體鏡出現一次；`subject` 只屬該主角；`onScreenText` 逐字＝要顯示字串；之後鏡不再出該名牌（機檢 G2B-G10）。
+8. 產品三態：每鏡標 `productState`（before_use／in_use／after_use）；`in_use` 牆插用 §2.3 新句（插腳全沒入、背貼面板零縫、垂直牆面向外、朝外端面插白線、白線反向向外下彎、純黑無燈無字）；**舊 r44「底部接口」錯詞要改**；排插上舊白充電器同樣插腳全入、直立。
+9. 連續性：新增 `continuityFromPrev`（上鏡尾幀姿態→本鏡第一動作）；上鏡尾幀係手持充電器，本鏡就要「手持→轉向→對準插孔→推到底→咔→貼實」，禁止上鏡手持、本鏡寫「已插實」；大改姿態時改上鏡末幀或 hard cut 重新起勢。相鄰新角度硬切，不繼承錨（auditFailureDigest S8）。
+10. 人物：`handOwner`（邊個嘅手、膚色、袖口）、`costumeLock`（高領／披風花紋／髮冠）、主角面部識別錨點（2–3 個）＋眼部平視順光、背景路人逐人獨立描述不套主角臉、外星人等非人寫自身材質。
+11. 空間：家具落地貼牆有影；床頭櫃／枕頭／排插／充電器只在指定檯面，不畫到床上；反打不畫鏡後家具；場景錨只用 `SCxx_CAM_A/B` 寫實空景，微縮模型／白模／施工圖／equirect 永不入 refs。
+12. 觀眾／銀幕：有銀幕寫 `SCREEN-SIDE LOCK`（角色面向銀幕、起身朝銀幕）＋`AUDIENCE DENSITY LOCK`（全片統一；觀眾 6–8 排背影朝頂端大銀幕，無反向觀眾）；同鏡唔好出現同角色兩個比例分身；越肩前景只給對手／聽者。
+13. 節奏：每鏡 ≥1.0 秒；每鏡尾 0.3–0.5 秒仍有呼吸／眨眼／指節／衣角微動；震驚唔寫 `frozen`；0.17s 閃切、溶接中間地板鏡一律刪。
+14. 合規：全片無字幕／畫面文字／logo（除非指定）；無警示三角／數據卡／箭頭／∞／二維碼；賣點口語化；無瓦數／快充／絕對詞。
+15. `storyboard.md` 加 `## r45 前置避坑表`（見 §5.2）並在 `storyboard.json` 加 `riskFlags[]`。
+
+**G-003 資產**
+16. 產品三態圖齊：`PR01`（before_use 直立：兩片平金屬插腳、橙色 USB-C 舌片在朝外端口內、無燈無 logo 無字、無銀邊／彩點）、`PR01_WALL`（in_use：白面板薄邊＋黑機身貼實、腳全沒入不可見、朝外端面插白插頭、白線向外下彎、無燈無字）、屏幕 UI 參考（after_use：固定白電池框＋綠色或白色閃電，全片同款）。
+17. 場景錨（§C-04 五步鏈）：只用審計 PASS 的 `SCxx_CAM_A/B` 寫實空景入 refs；純空景無人物；家具方位同俯視圖；反打不含鏡後家具；16:9 2048×1152。
+18. 角色卡：主角全景＋臉錨；髮型／服飾／領口／鬍鬚／疤痕／體型不可改；非人角色寫材質；路人只文字描述、不生成角色卡、不餵主角參考。
+
+**G-004 提示詞與交付前自檢**
+19. 逐鏡照 §2 選鎖：人類鏡 2.1＋2.14 尾幀微動；產品鏡 2.3（in_use 用新句）；名牌／切點／口號 2.9；發熱／阻燃 2.10；微觀 2.11；屏幕 2.12；字母數字 2.13；每鏡 `overall_soundscape` 三層（無台詞也有環境底噪）；正向只寫要什麼、禁物只入 np。跑 `g-check-prompts.mjs`（G4-G18 必須 PASS）。
+20. **Step 1Z 交付前 20 項自检（抽帧＋聽看）**——Step 1Z 跳 T-008 Gate 不等於唔检；以下任一 FAIL 先回改 G-002/G-003/G-004 重抽，確認 PASS 才發「劇本審計版」：
+   - ①開場逐人首登單人＋每鏡 ≤1 名牌？無三主角同框齊報名？
+   - ②名牌不遮臉／頭飾／產品；非首登鏡無多餘名牌？
+   - ③牆插：插腳全沒入零外露？只見白面板薄邊＋黑機身？白插頭插朝外端面？白線向反方向（離牆）再下彎？無橙／紅光點、無燈、無 logo？
+   - ④產品狀態正確（before/in/after 互斥）？牆插鏡無直立產品圖污染、無殘腳？
+   - ⑤手持→插入動作：手真握、插腳對準、推到底「咔」、背貼面板，不是平移懸浮？
+   - ⑥產品不遮口鼻／臉／口型；字幕不遮產品？
+   - ⑦全畫面只有指定部數充電器？拿走後展示座／檯面保持空、無手機白線 icon 長返？
+   - ⑧屏幕 UI 每鏡同款？充電圖標固定（白電池框＋閃電，無藍光環／∞／數據卡／警示三角／亂碼）？
+   - ⑨主角臉每鏡可辨（不細、不逆光、不背對）？每人同臉同造型？服裝領口無漂移？非人角色自身材質（非瓷器／非人類膚）？
+   - ⑩背景路人各自真實臉、不盯鏡頭、不複製主角臉？
+   - ⑪微觀鏡主角正常比例（POV／放大），無縮小版小人、無同鏡分身？
+   - ⑫發熱／阻燃鏡是橙紅輝光＋熱浪，無火焰／濃煙／電弧？
+   - ⑬畫面無微縮模型底座／俯視視差／tilt-shift 假感？
+   - ⑭末幀持續微動（無靜幀／蠟像感）？
+   - ⑮半句切鏡：說話人半句即切純聽者、後半畫外；聽者鏡無說話人手指／衣袖／道具？
+   - ⑯畫外音歸屬正確、聽者／無台詞鏡嘴閉、說話人口型同步？
+   - ⑰口號拆句首字到收字 ≤5.0s？中間無無關鏡？無台詞重複／自己同自己說話？
+   - ⑱每鏡有環境底噪／音效、無 >0.3s 異常靜音、無削波（−14 LUFS／≤−1.0 dBTP）？
+   - ⑲字幕／名牌出現時段正確（不早退、不中段消失）、逐字無錯字／繁簡一致？
+   - ⑳結尾 CTA 是最後一句／最後一鏡？無多餘 slogan 鏡、無明顯拖時間廢鏡？
+   - 自检记录写入 `G-004/preflightReport.md` 或 `T-007`：逐項 PASS／FIXED＋鏡號＋抽帧秒數；未留檔視為未自检。
+
 ---
 
 ## 5. 分鏡階段「r44 前置避坑表」模板（逐鏡填）
@@ -238,6 +392,16 @@
 | … | … | … | … | … | … | … | … |
 
 **最少要有的勾選項**：REALISM（所有有人鏡）｜EXPLOSION／RESIDUAL｜WALL-PLUG／PRODUCT｜PROP｜SPEECH-SOUND｜SPEECH-WINDOW｜LIP-SYNC｜SMOOTHNESS｜NO-TEXT｜SCENE-ANCHOR｜FACE-REF（有 Cxx 時）。
+
+### 5.2 r45 前置避坑表（併入 `G-002/storyboard.md`，逐鏡填）
+
+| 鏡 | 名牌（首登單人？／角色名） | 台詞切點／口號時長（首字→收字 ≤5s？） | 產品狀態（before/in/after）＋朝向（牆插：腳全沒入／朝外端面插線／白線反向） | `continuityFromPrev`（上鏡尾幀姿態→本鏡第一動作） | 人物鎖（handOwner／costumeLock／主角識別錨點／路人特徵） | 屏幕 UI（固定圖示）＋micro/POV（正常比例） | 觀眾／銀幕（screenSide／density） | 尾幀微動（最後 0.3s 動作） | 發音／音效（pronunciation／soundscape 三層） |
+|---|---|---|---|---|---|---|---|---|---|
+| S01（示例） | 周瑜首登、單人、名牌「周瑜」 | — | — | — | C03 周瑜；眼部平視；黑金戰袍 | — | — | 嘴角冷笑、呼吸、衣角微動 | 掌拍木案「啪」＋江風 |
+| S12（示例） | 無名牌 | — | PR01 in_use（插的動作鏡）：手持→轉向→對準→推到底→咔→貼實；腳全沒入 | 上鏡尾幀：手持充電器、白線連朝外端面 → 本鏡第一動作：握緊轉向 | C02 關羽手（棗紅膚、深綠袖口）；粗大手 | — | — | 拇指仍按住、呼吸 | 推入「咔」＋木柱環境 |
+| … | … | … | … | … | … | … | … | … | … |
+
+**勾選項**：NAME-LABEL｜REACTION-CUT｜CLIMAX-TIMING｜WALL-PLUG（r45 朝向）｜PRODUCT-STATE｜CONTINUITY-PREV｜HAND-OWNER｜COSTUME-LOCK｜LEAD-ID｜REALISM｜HEAT-GLOW｜MICRO-POV｜UI-ICON｜SCREEN-SIDE｜AUDIENCE-DENSITY｜END-MOTION｜PRONUNCIATION｜SOUNDSCAPE。
 
 ---
 
@@ -256,3 +420,34 @@
 12. refs 有 Cxx 時是否 `Cxx`＋`Cxx_FACE` 都帶？路人鏡是否 0 主角 ref？`<Picture N>` 與 refs 對應對嗎？白模 `<Video 1>` 句在嗎？
 
 > 通過以上 12 問，才按 T-007 走；不是等 T-008 被退回才找原因。每一次新退回，先入本文件，再修技能，再生成。
+
+### 6.1 r45 追加 10 問（G-15s／Alien／fullPower 退回前檢）
+
+1. 是不是逐個主角首登單人主體＋每鏡最多 1 個名牌？有無三主角同框齊報名、或名牌遮臉／頭飾？
+2. 「唔好——問！」類半句切鏡，是否尾音未落即切**純聽者**、後半畫外音、聽者鏡零說話人手指衣袖道具？
+3. 口號／高潮拆句由首字到收字是否 ≤5.0 秒？中間有無塞無關反應／產品／路人鏡？
+4. 牆插 in_use 是否用 §2.3「朝外端面」新句：插腳全沒入、背貼面板零縫、垂直牆面向外、白插頭插朝外端面、白線反向向外下彎？有無「bottom port／底部接口」舊錯詞殘留？
+5. 正向提示詞有無出現 `橙紅舌片／orange-red tongue／red-orange dot／prongs／light strip`（牆插靜鏡）會召喚光點／殘腳的禁色禁物？是否全部只放 negative？
+6. 上鏡尾幀姿態＝下鏡第一動作？有無上鏡手持充電器、下鏡直接寫「已插實」？插入動作有無寫「轉向→對準→推到底→咔→貼實→腳不可見」？
+7. 發熱／阻燃鏡是否只寫橙紅輝光＋熱浪＋表面微軟化，無火焰／濃煙／電弧／明火？
+8. 手機／平板充電 UI 是否全片逐字同款（白電池框＋閃電；無藍光環／∞／數據卡／警示三角）？所有畫面是否零亂入文字／logo？
+9. 外星人／非人角色是否寫自身材質（非瓷器非人類膚）？主角服裝領口／披風／手部膚色袖口有無逐鏡 `costumeLock`／`handOwner`？有無縮小主角／同鏡分身？
+10. 有無檢查 `overall_soundscape` 每鏡三層、無台詞也有底噪、−14 LUFS／≤−1 dBTP 不削波？字母數字台詞有 `pronunciation`＋`Pronunciation lock`？Step 1Z 交付前有無跑完 §4.7 20 項自检並留檔？
+
+---
+
+## 7. 機檢落地（g-check-storyboard／g-check-prompts；r45 新增）
+
+| 機檢 ID | 規則 | 腳本 |
+|---|---|---|
+| G2B-G10 | 逐個角色首登單人主體才准名牌；同鏡 ≤1 個角色名牌；角色名只可等於 `onScreenText` 且只在首登鏡出現一次；`subject` 只屬該角色；對白含字母／數字或 `pronunciation` 缺欄即 FAIL | `g-check-storyboard.mjs`（全部 G 技能同步） |
+| G4-G18 | 每鏡有 on-screen text／名牌政策句；`onScreenText` 逐字出現於 prompt；首登角色名牌有 `first-appearance name label` 句；非名牌鏡無 `first-appearance name label`；牆插 in_use 鏡必含「貼牆零縫＋垂直牆面向外＋朝外端面＋白線由朝外端面向外／反方向＋無指示燈」五要素；牆插靜鏡正向禁 `two prongs`／`orange-red tongue`；含 pronunciation／字母數字台詞須有 `Pronunciation lock`；正向禁縮小主角詞 | `g-check-prompts.mjs`（全部 G 技能同步） |
+
+> 機檢是底線；§4.7 20 項抽帧＋聽看自检仍必須做，並寫入 `preflightReport.md`／`T-007` 留檔。
+
+---
+
+## 8. 變更記錄
+
+- **r44（2026-12-27）**：初版；來源＝`douyin-7720481542534991138` 21 鏡 T-007／T-008 退回＋用戶反饋＋r42／r43 真人感審計；建立 §1 問題總表、§2 八組鎖、§3 黑名單、§4 各步前置職責、§5 避坑表、§6 自檢 12 問。
+- **v2.0／r45（2026-12-27）**：合訂升級。新增來源：`kuFeiShaCharger/g15sTest` G-15s 劇審版 v1–v5 用戶退回＋v5 抽帧（名牌逐个首登／半句切鏡純聽者／口號 ≤5s／牆插朝外端面／正向禁色粉紅象／尾幀錨衝突）；`alienScience60sV2`、`alienScience60s` T-008 auditFindings／feedbackPlan；`fullPowerCharger` T-008 auditReport（主角識別／銀幕方向／觀眾密度／尾幀微動／長鏡）；`auditFailureDigest.md` v1.1。新增 §1.H 跨項目表、§2.3 牆插修正版（**廢止 r44「bottom port／底部接口」錯寫法**）、§2.9–2.14 鎖句、§4.7 各步補強＋Step 1Z 20 項交付前自检、§5.2 避坑表、§6.1 追加 10 問、§7 機檢 G2B-G10／G4-G18。同步 16 份鏡像＋12 個 G 技能 SKILL／promptSpec／optimization 文檔＋2 個 g-check 腳本；G-15s SKILL.md 新增 r45 鐵律段。
