@@ -338,10 +338,11 @@ export function buildShotPlan(branchDir) {
       if (declared && declared !== it.code) {
         throw new Error(`${series.label} segments.json ${it.shotId} 代號 ${declared} ≠ 分段規則應為 ${it.code}`);
       }
-      const refs = (it.refs || []).map((r) => resolveAssetRef(r, sdRefsDir, { refs: sd.pool || [] })).filter(Boolean);
+      const rawRefs = (it.refs || []).map((r) => resolveAssetRef(r, sdRefsDir, { refs: sd.pool || [] })).filter(Boolean);
+      const { refs, whiteboxClip } = withWhiteboxRef(rawRefs, branch, { ...it, code: it.code });
       const rawPrompt = it.promptFile ? (existsSync(it.promptFile) ? it.promptFile : join(sdDir, it.promptFile)) : join(sdDir, 'prompts', `${it.code}.txt`);
       const np = it.negativePromptFile ? (existsSync(it.negativePromptFile) ? it.negativePromptFile : join(sdDir, it.negativePromptFile)) : join(sdDir, 'prompts', 'np.txt');
-      return { ...it, refs, promptFile: rawPrompt, negativePromptFile: existsSync(np) ? np : null };
+      return { ...it, refs, whiteboxClip, promptFile: rawPrompt, negativePromptFile: existsSync(np) ? np : null };
     });
     return { branch, items, segments: assigned.segments, manifest: sd, t005, t005File: series.file, source: series.source };
   }
