@@ -5,7 +5,7 @@
 // 每個生成對話（分支）配一個自己的監控腳本（<分支>/T-007/continue-watch.cmd）＋設定（T-007/continueWatch.json）：
 //   1) 對話開始生成時 register：綁定 分支目錄 ↔ 原對話 conversationId，記錄 startedAt（該輪對話起點）。
 //   2) Windows 計劃任務每 1 小時跑 `run --all`（只讀檢查）：
-//        - 由 register／touch 起（進入 V 技能建立生成任務即登記），不需要等滿 2 小時；
+//        - 由 register／touch 起（進入 T 技能建立生成任務即登記），不需要等滿 2 小時；
 //        - 只檢查母版是否完成（某階段 first/second/upscale 全部鏡頭 done 且 master_<階段>.mp4 已重拼 mtime ≥ 最後鏡頭；
 //          T-009\final_master.mp4 存在亦算完成），**母版未完成 → 不發任何訊息**；
 //        - **每完成一個階段母版（一采／二采／超分）或完整成片 T-009\final_master.mp4 → 第一次被發現時於原對話發一次「继续」**；

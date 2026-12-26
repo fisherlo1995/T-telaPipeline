@@ -216,7 +216,7 @@ def main() -> int:
         "note": args.note,
         "downloadDate": datetime.now().isoformat(timespec="seconds"),
     }
-    doc: dict[str, Any] = {"skill": "v9-tela-sound-cover", "generator": "bgmAcquire.py", "records": []}
+    doc: dict[str, Any] = {"skill": "T-telaPipeline（T-009）", "generator": "bgmAcquire.py", "records": []}
     if prov_path.exists():
         try:
             old = json.loads(prov_path.read_text(encoding="utf-8-sig"))

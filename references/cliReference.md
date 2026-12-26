@@ -94,8 +94,8 @@
 | `--upscalerModel <模型>` | 超分模型，預設 `relayvsr-x2` |
 | `--url <URL>` | Tela WebUI 位址，預設 `http://127.0.0.1:3002` |
 | `--pollMs <3000>` | 輪詢間隔 |
-| `--generateMissing` | 素材缺失且已獲使用者同意時，以 V-004 提示詞（H3-Image）生成缺失素材 |
-| `--generateAssets <C01,SC01>` | 搭配 `--generateMissing`，只生成指定 V-004 資產 |
+| `--generateMissing` | 素材缺失且已獲使用者同意時，以 T-004 提示詞（H3-Image）生成缺失素材 |
+| `--generateAssets <C01,SC01>` | 搭配 `--generateMissing`，只生成指定 T-004 資產 |
 | `--faceFix` | 生成完成後自動對成片執行高清修臉 |
 | `--faceFixStrength <0.45>` | 高清修臉重繪幅度（0.01–1），預設 `0.45` |
 | `--faceFixPrompt <文字>` | 高清修臉提示詞 |
@@ -131,14 +131,14 @@ node T-telaPipeline/scripts/telaGenerate.mjs 試片 --folder "D:\素材\第1集"
 # 單鏡重抽（例：A 段第 11 秒的 SH06）：只送該分鏡提示詞＋np.txt，長度 = 該鏡對齊後秒數
 node T-telaPipeline/scripts/telaGenerate.mjs 抽卡 --folder "<分支目錄>" --aspect 9:16 --duration 3.75 \
   --promptFile "<分支目錄>/T-008/localRegen/prompts/SH06.txt" \
-  --negativePromptFile "<分支目錄>/V-006/telaAssets/prompts/np.txt" \
+  --negativePromptFile "<分支目錄>/T-006/telaAssets/prompts/np.txt" \
   --firstFrame "<分支目錄>/T-008/localRegen/SH06_firstFrame.png"
 
 # 分段參考圖預算（TELA 單次 render 上限 9 張）：素材池 >9 張時，逐段以 --refs 指定該段 ≤9 張（順序對應段內 <Picture 1..K>）
 node T-telaPipeline/scripts/telaGenerate.mjs 抽卡 --folder "<分支目錄>" --aspect 9:16 --duration 15.08 \
-  --promptFile "<分支目錄>/V-006/telaAssets/prompts/a.txt" \
-  --negativePromptFile "<分支目錄>/V-006/telaAssets/prompts/np.txt" \
-  --refs "<分支目錄>/V-006/telaAssets/refs/1.PNG,<分支目錄>/V-006/telaAssets/refs/2.PNG,<分支目錄>/V-006/telaAssets/refs/10.PNG"
+  --promptFile "<分支目錄>/T-006/telaAssets/prompts/a.txt" \
+  --negativePromptFile "<分支目錄>/T-006/telaAssets/prompts/np.txt" \
+  --refs "<分支目錄>/T-006/telaAssets/refs/1.PNG,<分支目錄>/T-006/telaAssets/refs/2.PNG,<分支目錄>/T-006/telaAssets/refs/10.PNG"
 
 # 人臉修復只修有問題分鏡再合成（先用 subShotPlan.mjs 產生 subShotPlan.json）
 node T-telaPipeline/scripts/telaGenerate.mjs 人臉修復 --folder "<分支目錄>" --source <舊jobId> \

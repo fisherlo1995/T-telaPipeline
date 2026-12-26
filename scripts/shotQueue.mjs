@@ -73,7 +73,7 @@ if (args.reset) saveQueueState(branch, state);
 
 // 畫幅鎖（2026-12-25 用戶退回「9:16 專案混入 16:9 再展開」後新增）：aspect 必須跟 segments.json 一致，禁止命令行硬寫覆蓋
 let projectAspect = null;
-for (const p of [join(branch, 'R-005', 'telaAssets', 'segments.json'), join(branch, 'G-004', 'telaAssets', 'segments.json'), join(branch, 'V-006', 'telaAssets', 'segments.json'), join(branch, 'V-005', 'telaAssets', 'segments.json')]) {
+for (const p of [join(branch, 'R-005', 'telaAssets', 'segments.json'), join(branch, 'G-004', 'telaAssets', 'segments.json'), join(branch, 'T-006', 'telaAssets', 'segments.json'), join(branch, 'T-005', 'telaAssets', 'segments.json')]) {
   if (existsSync(p)) {
     try { const j = JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, '')); if (j && j.aspect) { projectAspect = String(j.aspect); break; } } catch { /* ignore */ }
   }
@@ -93,7 +93,7 @@ function stageFlag(item, stage) {
   }
   return info.status === 'failed' ? `${STAGE_LABEL[stage]}✗` : `${STAGE_LABEL[stage]}—`;
 }
-// 提示詞來源：--promptDir 指定目錄優先；否則比較 V-006 源檔與 T-008/localRegen/prompts/<code>.txt 取較新者（改哪邊都生效）
+// 提示詞來源：--promptDir 指定目錄優先；否則比較 T-006 源檔與 T-008/localRegen/prompts/<code>.txt 取較新者（改哪邊都生效）
 function resolvePromptFile(item) {
   const candidates = [];
   if (args.promptDir) candidates.push(join(resolve(process.cwd(), String(args.promptDir)), `${item.code}.txt`));

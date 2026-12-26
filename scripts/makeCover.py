@@ -1008,7 +1008,7 @@ def main() -> int:
 
     sheet_path = build_contact_sheet(outputs, make_out / "coverSheet.jpg", args.font)
     manifest = {
-        "skill": "v9-tela-sound-cover",
+        "skill": "T-telaPipeline（T-009）",
         "generator": "makeCover.py",
         "generatedAt": datetime.now().isoformat(timespec="seconds"),
         "frame": str(frame_path),

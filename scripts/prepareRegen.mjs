@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // T-008 上游修改後「重新抽卡檔包」產生器（繁體中文註釋）：
-// 每次 T-008 審計回饋並修改上游（V-002–V-006）後，在 <分支目錄>/T-008/ 建立新資料夾：
+// 每次 T-008 審計回饋並修改上游（T-002–T-006）後，在 <分支目錄>/T-008/ 建立新資料夾：
 //   firstPass-<N>（一采）／secondPass-<N>（二采）
 // 內含每個需重新抽卡分鏡的「提示詞檔」＋「反向提示詞檔」（以分鏡時間命名），另附 regenManifest.json。
 // 用法：
@@ -65,18 +65,18 @@ if (args.list) {
   process.exit(0);
 }
 
-const t005File = pickLatest(join(branch, 'V-005'), /^videoPrompts.*\.json$/i);
-if (!t005File) fail(`找不到 V-005 videoPrompts JSON：${join(branch, 'V-005')}`);
+const t005File = pickLatest(join(branch, 'T-005'), /^videoPrompts.*\.json$/i);
+if (!t005File) fail(`找不到 T-005 videoPrompts JSON：${join(branch, 'T-005')}`);
 const t005 = JSON.parse(readFileSync(t005File, 'utf8'));
-const t003File = pickLatest(join(branch, 'V-003'), /^storyboard.*\.json$/i);
+const t003File = pickLatest(join(branch, 'T-003'), /^storyboard.*\.json$/i);
 const t003 = t003File ? JSON.parse(readFileSync(t003File, 'utf8')) : { shots: [] };
 const segments = t005.segments || [];
-if (!segments.length) fail('V-005 沒有 segments');
+if (!segments.length) fail('T-005 沒有 segments');
 
-// 反向提示詞：優先 V-006 prompts/np.txt，其次 V-005 globalNegativePrompt.en
-const npPath = join(branch, 'V-006', 'telaAssets', 'prompts', 'np.txt');
+// 反向提示詞：優先 T-006 prompts/np.txt，其次 T-005 globalNegativePrompt.en
+const npPath = join(branch, 'T-006', 'telaAssets', 'prompts', 'np.txt');
 const negative = existsSync(npPath) ? readFileSync(npPath, 'utf8').trim() : String(t005.globalNegativePrompt?.en || '').trim();
-if (!negative) fail('找不到反向提示詞（V-006 np.txt 或 V-005 globalNegativePrompt.en）');
+if (!negative) fail('找不到反向提示詞（T-006 np.txt 或 T-005 globalNegativePrompt.en）');
 
 // 選定要重新抽卡的分鏡
 const allShots = t003.shots?.length ? t003.shots : segments.flatMap((seg) => (seg.shotIds || []).map((id) => ({ id })));
@@ -158,7 +158,7 @@ const skipped = [];
 for (const shotId of chosen) {
   const shot = (t003.shots || []).find((s) => s.id === shotId);
   const seg = segments.find((s) => (s.shotIds || []).includes(shotId));
-  if (!seg) { skipped.push(`${shotId}（V-005 沒有包含此鏡的段）`); continue; }
+  if (!seg) { skipped.push(`${shotId}（T-005 沒有包含此鏡的段）`); continue; }
   const built = buildShotPrompt(seg, shotId);
   if (!built) { skipped.push(`${shotId}（${seg.id} H3 EN 找不到 [Shot N]）`); continue; }
   const startSec = Number(shot?.startSec ?? seg.startSec);
@@ -182,7 +182,7 @@ for (const shotId of chosen) {
 if (!created.length) fail(`沒有任何分鏡產生成功：${skipped.join('；')}`);
 
 const manifest = {
-  source: 'v8-tela-audit/prepareRegen.mjs',
+  source: 'T-telaPipeline（T-008）/prepareRegen.mjs',
   stage: stageName,
   stageLabel,
   round,
@@ -192,7 +192,7 @@ const manifest = {
   sources: {
     t005: t005File,
     t003: t003File || null,
-    negative: existsSync(npPath) ? npPath : 'V-005 globalNegativePrompt.en',
+    negative: existsSync(npPath) ? npPath : 'T-005 globalNegativePrompt.en',
   },
   namingRule: '以分鏡時間命名：<startSec>s-<endSec>s_<shotId>_prompt.txt（單鏡六段式 H3 提示詞）＋<startSec>s-<endSec>s_<shotId>_np.txt（反向提示詞）',
   shots: created,

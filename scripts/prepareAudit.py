@@ -1367,7 +1367,7 @@ def build_findings_template(manifest: dict[str, Any]) -> dict[str, Any]:
         "色調／質感", "風格", "空間／軸線", "動作承接", "說話人歸屬", "文字／Logo",
     ]
     return {
-        "skill": "v8-tela-audit",
+        "skill": "T-telaPipeline（T-008）",
         "generatedAt": datetime.now().isoformat(timespec="seconds"),
         "verdict": "CONDITIONAL PASS",
         "summary": "（在此填寫整體審計摘要：主要問題、廣告合規風險、是否可交付與建議。）",
@@ -1387,14 +1387,14 @@ def build_findings_template(manifest: dict[str, Any]) -> dict[str, Any]:
             "shotFileSha256": "（成片 T-007/<code>.mp4 的 sha256；填錯／換片後未更新 → auditIntegrity FAIL）",
             "reviewedFrames": ["sheets/shot01/sheet_001.jpg", "frames/shot01/f_000001.jpg", "frames/shot01/f_000030.jpg"],
             "layoutCheck": {
-                "anchor": "V-006/telaAssets/refs/SC01_1.PNG",
+                "anchor": "T-006/telaAssets/refs/SC01_1.PNG",
                 "comparisonImage": "evidence/layout_vs_SC01_1.jpg",
                 "verdict": "PASS | FAIL",
                 "notes": "（場景錨點逐項對照：床在左、木床頭板、唯一木床頭櫃在右下、壁燈在右上、百葉窗右後、人物站位；並排圖存 evidence/；出現軟包床頭板／床頭櫃貼床頭／左右鏡像 → FAIL）",
             },
             "productCheck": {
                 "applicable": True,
-                "reference": "V-006/telaAssets/refs/PR01_front.png",
+                "reference": "T-006/telaAssets/refs/PR01_front.png",
                 "comparisonImage": "evidence/product_vs_PR01.jpg",
                 "verdict": "PASS | FAIL",
                 "notes": "（PR01 外形逐項對照：單塊圓角長方體、亮面頂半＋啞面下帶、底部橙紅 USB-C 口；頭身兩截／頂蓋外挑／比例失衡 → FAIL。本鏡 props 不含 PR01 時 applicable=false 並寫原因）",
@@ -1498,7 +1498,7 @@ def build_findings_template(manifest: dict[str, Any]) -> dict[str, Any]:
         },
         "multiAngleOptimizations": [
             {
-                "id": "OPV-001",
+                "id": "OPT-001",
                 "perspective": "攝影語言／燈光色彩",
                 "skillSource": "skills/roger-摄影语言/SKILL.md",
                 "priority": "P1",
@@ -2006,7 +2006,7 @@ def main() -> int:
     limitations.extend(warnings)
 
     manifest = {
-        "skill": "v8-tela-audit",
+        "skill": "T-telaPipeline（T-008）",
         "createdAt": datetime.now().isoformat(timespec="seconds"),
         "auditDir": str(audit_dir),
         "server": args.server,

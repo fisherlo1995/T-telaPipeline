@@ -194,16 +194,16 @@ export function findLatestFile(dir, pattern) {
   return readdirSync(dir).filter((f) => pattern.test(f)).sort().reverse().map((f) => join(dir, f))[0];
 }
 
-// 取得逐鏡生成計畫：優先讀 V-006 telaAssetManifest.json 的 shots[]（由 V-005 shotPrompts 產生）；
-// 若無，直接由 V-005 videoPrompts*.json 的 shotPrompts[] 建立。回傳 { items, segments, manifest, t005, source }
+// 取得逐鏡生成計畫：優先讀 T-006 telaAssetManifest.json 的 shots[]（由 T-005 shotPrompts 產生）；
+// 若無，直接由 T-005 videoPrompts*.json 的 shotPrompts[] 建立。回傳 { items, segments, manifest, t005, source }
 export function buildShotPlan(branchDir) {
   const branch = resolve(branchDir);
-  const telaDir = join(branch, 'V-006', 'telaAssets');
+  const telaDir = join(branch, 'T-006', 'telaAssets');
   const refsDir = join(telaDir, 'refs');
   const promptsDir = join(telaDir, 'prompts');
   const manifestFile = join(telaDir, 'telaAssetManifest.json');
   const manifest = existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFile, 'utf8')) : null;
-  const t005File = findLatestFile(join(branch, 'V-005'), /^videoPrompts.*\.json$/i);
+  const t005File = findLatestFile(join(branch, 'T-005'), /^videoPrompts.*\.json$/i);
   const t005 = t005File ? JSON.parse(readFileSync(t005File, 'utf8')) : null;
   // G 系列（G-剧情带货15秒技能四步流程）：優先讀 G-004/telaAssets/segments.json（g004-tela-assets.v2，逐鏡模式）；R 系列回退 R-005
   const g4TelaDir = join(branch, 'G-004', 'telaAssets');
@@ -249,7 +249,7 @@ export function buildShotPlan(branchDir) {
     const items = assigned.items.map((it) => {
       const code = (t005.shotPrompts.find((s) => (s.shId || s.shotId) === it.shotId) || {}).code;
       if (code && code !== it.code) {
-        throw new Error(`V-005 shotPrompts ${it.shotId} 代號 ${code} ≠ 分段規則應為 ${it.code}`);
+        throw new Error(`T-005 shotPrompts ${it.shotId} 代號 ${code} ≠ 分段規則應為 ${it.code}`);
       }
       const refs = (it.refs || []).map((r) => resolveAssetRef(r, refsDir, manifest)).filter(Boolean);
       const rawPrompt = it.promptFile ? (existsSync(it.promptFile) ? it.promptFile : join(promptsDir, it.promptFile)) : join(promptsDir, `${it.code}.txt`);
@@ -290,7 +290,7 @@ export function buildShotPlan(branchDir) {
     return { branch, items, segments: assigned.segments, manifest: sd, t005, t005File: series.file, source: series.source };
   }
 
-  throw new Error('找不到逐鏡資料：需要 G-004 或 R-005 的 telaAssets/segments.json 的 shots[]，或 V-006/telaAssets/telaAssetManifest.json 的 shots[]，或 V-005 videoPrompts*.json 的 shotPrompts[]（逐鏡 A1… 格式）');
+  throw new Error('找不到逐鏡資料：需要 G-004 或 R-005 的 telaAssets/segments.json 的 shots[]，或 T-006/telaAssets/telaAssetManifest.json 的 shots[]，或 T-005 videoPrompts*.json 的 shotPrompts[]（逐鏡 A1… 格式）');
 }
 
 export function queueFile(branchDir) { return join(resolve(branchDir), 'T-007', 'shotQueue.json'); }
@@ -305,7 +305,7 @@ export function validateSegmentCommonRefs(segmentId, segmentItems) {
   const norm = (list) => (list || []).map((p) => resolve(String(p)).toLowerCase()).join('|');
   for (const item of segmentItems.slice(1)) {
     if (norm(item.refs) !== norm(base)) {
-      throw new Error(`段 ${segmentId} 分鏡 ${item.code} 的 refs 與 ${first.code} 不一致：TELA 分段 storyboard 一個 job 只支援一組全域 refs（${base.length} 張 ≤9），請先在 V-006 對齊同段各鏡 refs 順序與編號`);
+      throw new Error(`段 ${segmentId} 分鏡 ${item.code} 的 refs 與 ${first.code} 不一致：TELA 分段 storyboard 一個 job 只支援一組全域 refs（${base.length} 張 ≤9），請先在 T-006 對齊同段各鏡 refs 順序與編號`);
     }
   }
   return base;

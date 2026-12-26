@@ -67,15 +67,15 @@ function extractShotPrompt(segmentText, shotOrder) {
 function runLegacy(args, branchDir, outDir, promptsOutDir) {
   const atList = String(args.at || '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n >= 0);
   if (!atList.length) throw new Error('缺少 --at（問題時間戳秒數，例：--at "11,36"）或 --codes A5,A9');
-  const storyboardFile = findFile(join(branchDir, 'V-003'), 'storyboard');
-  const promptsFile = findFile(join(branchDir, 'V-005'), 'videoPrompts');
-  if (!storyboardFile) throw new Error(`找不到 V-003 storyboard*.json：${join(branchDir, 'V-003')}`);
-  if (!promptsFile) throw new Error(`找不到 V-005 videoPrompts*.json：${join(branchDir, 'V-005')}`);
+  const storyboardFile = findFile(join(branchDir, 'T-003'), 'storyboard');
+  const promptsFile = findFile(join(branchDir, 'T-005'), 'videoPrompts');
+  if (!storyboardFile) throw new Error(`找不到 T-003 storyboard*.json：${join(branchDir, 'T-003')}`);
+  if (!promptsFile) throw new Error(`找不到 T-005 videoPrompts*.json：${join(branchDir, 'T-005')}`);
   const storyboard = JSON.parse(readFileSync(storyboardFile, 'utf8'));
   const videoPrompts = JSON.parse(readFileSync(promptsFile, 'utf8'));
   const shots = storyboard.shots || [];
   const segments = videoPrompts.segments || [];
-  const telaPromptsDir = join(branchDir, 'V-006', 'telaAssets', 'prompts');
+  const telaPromptsDir = join(branchDir, 'T-006', 'telaAssets', 'prompts');
   const npFile = ['np.txt', 'NP.txt'].map((n) => join(telaPromptsDir, n)).find((f) => existsSync(f));
   const items = [];
   for (const atSec of atList) {
@@ -84,7 +84,7 @@ function runLegacy(args, branchDir, outDir, promptsOutDir) {
     const seg = segments[segIndex];
     const letter = 'abcdefghij'[segIndex];
     const promptPath = [join(telaPromptsDir, `${letter}.txt`), join(telaPromptsDir, `${letter.toUpperCase()}.txt`)].find((f) => existsSync(f));
-    if (!promptPath) throw new Error(`找不到 V-006 段提示詞檔：${letter}.txt（${telaPromptsDir}）`);
+    if (!promptPath) throw new Error(`找不到 T-006 段提示詞檔：${letter}.txt（${telaPromptsDir}）`);
     let shot = shots.find((s) => atSec >= s.startSec && atSec < s.endSec);
     if (!shot) shot = shots.reduce((best, s) => (Math.abs((s.startSec + s.endSec) / 2 - atSec) < Math.abs((best.startSec + best.endSec) / 2 - atSec) ? s : best), shots[0]);
     let shotOrder = (seg.shotIds || []).indexOf(shot.id) + 1;
@@ -105,7 +105,7 @@ function runLegacy(args, branchDir, outDir, promptsOutDir) {
       atSec, mode: 'legacy', segmentLetter: letter.toUpperCase(), segmentId: seg.id, shotId: shot.id, shotOrder,
       startSec: Number(rangeStart.toFixed(3)), endSec: Number(rangeEnd.toFixed(3)), durationSec: Number(durationSec.toFixed(3)),
       alignedFrames: aligned.frames, alignedSec: aligned.seconds, promptFile: shotPromptFile, negativePromptFile: npFile || null,
-      refsDir: join(branchDir, 'V-006', 'telaAssets', 'refs'), segmentPromptFile: promptPath,
+      refsDir: join(branchDir, 'T-006', 'telaAssets', 'refs'), segmentPromptFile: promptPath,
     });
   }
   items.sort((a, b) => a.startSec - b.startSec);
@@ -156,11 +156,11 @@ function runPerShot(args, branchDir, outDir, promptsOutDir) {
     const idx = items.findIndex((it) => it.code === item.code);
     const prev = idx > 0 ? items[idx - 1] : undefined;
     const next = idx + 1 < items.length ? items[idx + 1] : undefined;
-    const promptSrc = item.promptFile && existsSync(item.promptFile) ? item.promptFile : join(branchDir, 'V-006', 'telaAssets', 'prompts', `${item.code}.txt`);
+    const promptSrc = item.promptFile && existsSync(item.promptFile) ? item.promptFile : join(branchDir, 'T-006', 'telaAssets', 'prompts', `${item.code}.txt`);
     if (!existsSync(promptSrc)) throw new Error(`找不到 ${item.code} 提示詞檔：${promptSrc}`);
     const promptCopy = join(promptsOutDir, `${item.code}.txt`);
     copyFileSync(promptSrc, promptCopy);
-    const npSrc = item.negativePromptFile && existsSync(item.negativePromptFile) ? item.negativePromptFile : join(branchDir, 'V-006', 'telaAssets', 'prompts', 'np.txt');
+    const npSrc = item.negativePromptFile && existsSync(item.negativePromptFile) ? item.negativePromptFile : join(branchDir, 'T-006', 'telaAssets', 'prompts', 'np.txt');
 
     // 邊界錨點（只在 stage=first 的一采重抽使用）：上一鏡尾幀（frame N-1）、下一鏡首幀（frame 0）
     let anchorFirstFrame = null;
@@ -241,11 +241,11 @@ function main() {
 
   let perShotAvailable = false;
   try {
-    const manifest = join(branchDir, 'V-006', 'telaAssets', 'telaAssetManifest.json');
+    const manifest = join(branchDir, 'T-006', 'telaAssets', 'telaAssetManifest.json');
     if (existsSync(manifest) && Array.isArray(JSON.parse(readFileSync(manifest, 'utf8')).shots) && JSON.parse(readFileSync(manifest, 'utf8')).shots.length) perShotAvailable = true;
     if (existsSync(join(branchDir, 'T-007', 'shotQueue.json'))) perShotAvailable = true;
-    if (!perShotAvailable && existsSync(join(branchDir, 'V-005'))) {
-      const t005 = findFile(join(branchDir, 'V-005'), 'videoPrompts');
+    if (!perShotAvailable && existsSync(join(branchDir, 'T-005'))) {
+      const t005 = findFile(join(branchDir, 'T-005'), 'videoPrompts');
       if (t005 && Array.isArray(JSON.parse(readFileSync(t005, 'utf8')).shotPrompts) && JSON.parse(readFileSync(t005, 'utf8')).shotPrompts.length) perShotAvailable = true;
     }
   } catch { perShotAvailable = false; }

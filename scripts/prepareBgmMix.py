@@ -307,7 +307,7 @@ def main() -> int:
     plan_path = out_dir / "bgmMixPlan.json"
     output_path = video_path.with_name(f"{video_path.stem}_bgm.mp4")
     plan = {
-        "skill": "v9-tela-sound-cover",
+        "skill": "T-telaPipeline（T-009）",
         "createdAt": datetime.now().isoformat(timespec="seconds"),
         "recommendationsPath": str(rec_path),
         "planPath": str(plan_path),

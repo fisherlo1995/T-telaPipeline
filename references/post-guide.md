@@ -1,5 +1,5 @@
 ---
-name: v9-tela-sound-cover
+name: T-telaPipeline（T-009）
 version: 2.7.1
 description: T-009 廣告影片後期與交付技能（配樂＋聲音後期＋短視頻封面＋發布文案與 Hashtag）：BGM 必須先上網調研熱門且符合本片的候選（≥2 條查詢、≥4 個候選，逐條記熱度證據／來源 URL／授權；有原視頻如 R-001\source\source.mp4 或原音軌可作風格節奏參考並記錄觀察）；先不理版權，每個候選準備完整 BGM MP3（≥4 個、長度≥影片長度、內容不重複、經 bgmResearch.py --stage previews 驗證）並用 present_files 把全部 B 候選 MP3 發用戶試聽，發完停下等用戶明確選定 B#；用戶選定後才跑 bgmLibrary.py --stage selected-status 檢查版權：licenseCleared=true 可直接 bgmResearch.py --stage approve；如所選 B 有版權／未確認授權（needsFallback），才啟動同風格替換 Gate，且必須順序執行：先用 bgmLibrary.py --candidate B# 在 10 個免費商用／CC 素材庫搜同曲 exact 優先、冇同曲才下載相似風格 similar L1..Ln（國內直連、海外經香港代理；只取 CC0／PDM／CC BY／Pixabay／Mixkit，CC BY 保留署名；verify --candidate B# PASS），把全部 L* 用 present_files 發用戶選；只有素材庫完全冇可下載結果，或用戶聽完 L* 後回覆不合適／要求再試，才用 text_to_music／synthBgm 生成同風格 AI 替換 R*.mp3 並發用戶再選（選 L 用 apply-choice、選 AI 用 apply-ai 套用 bgmResearch.json）；必須用戶明確回覆後才 bgmResearch.py --stage previews→approve 並 bgmCompose.py 合成（強制驗證 status=approved＋userApproval，未經批准不得合成）；再產出電影級配樂總綱／Cue 提示詞（bgmScore.md），以 text_to_music 或本機 synthBgm.py 依調研選定風格與 BPM 合成 BGM，licensed-audio 路線只在授權確認後使用（bgmSources.md／bgmAcquire.py，留授權 provenance）；以 ffmpeg 混入成片（畫面不重編碼）；以 masterAudio.py 做 loudnorm 母帶（-14 LUFS／-1 dBTP／LRA 11）；四維配音與聲音後期規格（voiceAndSoundPost.md）；封面預設 faceoff 對立痛點大字報版式（只蒸餾排版／佈局 faceoffLayout.md，不固化文字內容；通用方法 coverBriefAndPrompt.md；viral／punch／suspense 僅按要求）；發布文案與 Hashtag 先上網搜尋熱門文案與對應 Hashtag 候選、記錄來源證據並決定用哪個，再寫文案（Hashtag 上限 5 個＝3 蹭熱度＋2 品牌／店鋪／產品，copyAndHashtags.md／makeCopyHashtags.py）；整理社交媒體發布包並上傳（YouTube API／Webhook／Chrome DevTools，海外可經香港 SSH SOCKS5）、上傳成片與報告到 GitHub。當使用者提到 BGM 推薦、BGM 試聽、配樂、BGM 合成、熱門背景音樂、BGM 調研、BGM 混音、音訊母帶、影片封面、爆款封面、封面文案、發布文案、熱門文案、Hashtag、標籤、蹭熱度、配音、聲音後期、社交媒體發布、GitHub 交付或 T-009 時使用。
 allowed-tools:
@@ -42,7 +42,7 @@ metadata:
   step: 9
 ---
 
-# v9-tela-sound-cover — 電影級配樂總綱、BGM 合成／查證、混音母帶、爆款封面、聲音後期與社交發布
+# T-telaPipeline（T-009） — 電影級配樂總綱、BGM 合成／查證、混音母帶、爆款封面、聲音後期與社交發布
 
 本 Skill 專注以下工作：
 
@@ -51,27 +51,27 @@ metadata:
 3. **合成／取得選定 BGM（只在用戶批准後）**：依 `selection.decisions[].composeRoute`——`text_to_music`（seed-music-doubao，純器樂不傳 lyrics、duration 1–360 整秒，用調研後的 Cue 提示詞與 BPM）或本機離線 `synthBgm.py`（numpy/scipy，8 種 mood、48kHz 立體聲，讀調研後 BPM／風格）合成；`licensed-audio` 只在 `licenseCleared=true` 時依 [references/bgmSources.md](references/bgmSources.md) 從授權素材站取得並用 `bgmAcquire.py` 下載、寫 `bgmProvenance.json` 留痕（授權欄必填）；未授權熱門曲只可作風格參考，不得直接混入。
 4. **用 ffmpeg 加入 BGM 與音訊母帶**：`prepareBgmMix.py` 產生 `bgmMixPlan.json`（可讀 `bgmRecommendations.synth.json` 或 `bgmRecommendations.json`），`mixBgm.py` 以 `-c:v copy` 不重編碼畫面混入各段 BGM＋`alimiter` 防削波；`masterAudio.py` 以兩段式 `loudnorm` 校正到 **-14 LUFS／-1 dBTP／LRA 11**。
 5. **配音與聲音後期**：依 [references/voiceAndSoundPost.md](references/voiceAndSoundPost.md) 的聲音四層 L1–L4、角色聲線卡、對白配音表、固定四維提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、混音規格、SRT 字幕與口型輸入規格。
-6. **短視頻封面（預設 faceoff 對立痛點大字報版式）**：先讀 V-002 劇本／V-003 分鏡，AI 只生成無字對峙主視覺背景（`--background`），文字一律由 `makeCover.py` PIL 排版；預設 `faceoff`＝左右人物對峙＋中央兩行痛點巨字＋頂部品類小字＋底部品牌，繁簡雙版、無徽章無賣點；只蒸餾排版／佈局規則（`faceoffLayout.md`，不固化任何文字內容；新片四段文字每次自劇本重新提煉），通用方法見 `references/coverBriefAndPrompt.md`；`viral`／`punch`／`suspense`／`classic`／`impact`／`concept` 僅在用戶要求時使用。
+6. **短視頻封面（預設 faceoff 對立痛點大字報版式）**：先讀 T-002 劇本／T-003 分鏡，AI 只生成無字對峙主視覺背景（`--background`），文字一律由 `makeCover.py` PIL 排版；預設 `faceoff`＝左右人物對峙＋中央兩行痛點巨字＋頂部品類小字＋底部品牌，繁簡雙版、無徽章無賣點；只蒸餾排版／佈局規則（`faceoffLayout.md`，不固化任何文字內容；新片四段文字每次自劇本重新提煉），通用方法見 `references/coverBriefAndPrompt.md`；`viral`／`punch`／`suspense`／`classic`／`impact`／`concept` 僅在用戶要求時使用。
 7. **發布文案與 Hashtag（先網上調研，再決定用哪個）**：先用 WebSearch／`general_search` 搜尋熱門文案與對應 Hashtag 候選（文案 ≥3 條、Hashtag ≥6 個，記 `sourceUrl`／`evidence`／`checkedAt`／`whyRelevant`），在 `copyResearch.json` 選定 1–3 條文案模式＋3 個 trending Hashtag；`makeCopyHashtags.py --stage research` 通過後才寫標題／正文／CTA（參考模式、不逐字抄襲，只用本片已確認事實）；Hashtag **上限 5 個，必須剛好 5 個＝3 個蹭熱度（從已選候選來、符合本片）＋2 個自建（品牌／店鋪／產品）**；再 `--stage finalize` 輸出 `T-009\copy\copyBrief.json` 等，見 `references/copyAndHashtags.md`。
 8. **社交媒體發布**：把成片、封面、文案與 5 個 Hashtag 整理成各平台發布包，透過 YouTube Data API、Webhook 或 Chrome DevTools 瀏覽器自動化上傳。
 9. **香港伺服器網路備援**：YouTube／Facebook／Instagram／TikTok 等海外平台在本地網路被阻斷或連線失敗時，透過香港伺服器的 SSH SOCKS5 通道（`hkProxy.py`，只監聽 `127.0.0.1`）改由香港出網；`uploadSocial.py --network auto` 會自動探測並切換。
 10. **GitHub 交付**：把生成好的成片、報告、BGM 推薦、封面、文案與發布包提交到 GitHub 倉庫（支援私有倉庫），回傳 commit 與 GitHub 連結。
 
-> **界線**：音效、環境音、對白、混音與同步檢查的「審計」在 **v8-tela-audit**；T-009 負責「製作端」的配樂、聲音後期規格、混音與母帶。需要音訊檢查時執行 T-008；T-009 可透過 `--t008Audit` 沿用其分鏡與對白資訊。
+> **界線**：音效、環境音、對白、混音與同步檢查的「審計」在 **T-telaPipeline（T-008）**；T-009 負責「製作端」的配樂、聲音後期規格、混音與母帶。需要音訊檢查時執行 T-008；T-009 可透過 `--t008Audit` 沿用其分鏡與對白資訊。
 
 ## V 系列 Projects 同步（每步開始 pull、完成 push）⛔ 不可跳
 
-> 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `E:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。注意：`uploadGithub.py` 是推去「提示詞源專案倉庫」（如 kuFeiShaCharger），**不是** Projects 倉庫；Projects 同步要用 `v0-sync.mjs`。
+> 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `E:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。注意：`uploadGithub.py` 是推去「提示詞源專案倉庫」（如 kuFeiShaCharger），**不是** Projects 倉庫；Projects 同步要用 `projectsSync.mjs`。
 >
 > 1. **開始 T-009 前必做（pull）**：
 >    ```powershell
 >    # cwd = D:\Los-TELA-WebUI-Windows
->    node skills\videoSkills\v0-projectsSync\scripts\v0-sync.mjs pull
+>    node skills\T-telaPipeline\scripts\projectsSync.mjs pull
 >    ```
 >    回傳 `ok:false` 先停低如實報告並解決，未同步不得開始。
 > 2. **T-009 完成後必做（sync）**：配樂／混音／封面／報告／發布包完成後，立即把 `<productSlug>/<videoSlug>/T-009` commit＋push：
 >    ```powershell
->    node skills\videoSkills\v0-projectsSync\scripts\v0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
+>    node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
 >    ```
 >    回傳 `ok:true` 且 `pushed:true` 才算同步成功，回覆要報 commit 短碼與連結。
 
@@ -331,13 +331,13 @@ py -3 skills\T-telaPipeline\scripts\masterAudio.py --video "<分支目錄>\T-009
 
 > 版式蒸餾（只固化排版／佈局，不固化文字內容）：[references/faceoffLayout.md](references/faceoffLayout.md)（視覺校準圖在 `references/examples/faceoffLayoutRef/`；圖中文字屬原案例，只作比例對照）。新片按這套版式的構圖、字位、字級比例、描邊、安全區與 QA 清單執行，但**四段文字必須每次重讀本片劇本重新提煉**，不得照抄舊案例字句。
 >
-> 完整規範見 [references/coverDesign.md](references/coverDesign.md)（三階段、九大視覺維度、AI 模型語法、爆款版式、安全區、faceoff 版式蒸餾規則）與 [references/coverBriefAndPrompt.md](references/coverBriefAndPrompt.md)（意圖分流、平台版位、六種年輕化風格、adaptive-composite、多語言 controlled-typeset、Prompt 9 維、QA Gate）。**做封面第一步一定是讀 `V-002` 劇本與 `V-003` 分鏡**，不要只看候選影格就排版。
+> 完整規範見 [references/coverDesign.md](references/coverDesign.md)（三階段、九大視覺維度、AI 模型語法、爆款版式、安全區、faceoff 版式蒸餾規則）與 [references/coverBriefAndPrompt.md](references/coverBriefAndPrompt.md)（意圖分流、平台版位、六種年輕化風格、adaptive-composite、多語言 controlled-typeset、Prompt 9 維、QA Gate）。**做封面第一步一定是讀 `T-002` 劇本與 `T-003` 分鏡**，不要只看候選影格就排版。
 
 0. **意圖與交付規格**：先判定新建／改版／局改／適配；比例優先級＝用戶明示 ＞ 平台版位預設（抖音／TikTok／Shorts 9:16、小紅書 3:4、微信公眾號 2.35:1、YouTube／Bilibili 16:9、IG 4:5、X 16:9/1:1、LinkedIn 1.91:1）；每項預設 1 張，要求多方案才出 2–4 個方向。跑 `prepareBgmCover.py` 時帶 `--platform`／`--surface`／`--purpose`／`--visualAnchor`／`--styleDirection`／`--textMode controlled-typeset`／`--language zh-Hant`，coverBrief 會寫入 route（faceoff）、adaptiveRoute、layerAction、platformSpec、promptFiles。
 
-1. **讀劇本定構圖與文字**：找出男女主／對立角色與核心衝突。預設 `faceoff` 版式＝**男女主在左右兩側面對面像吵架**＋**頂部小字品類詞（2–5 字）**＋**中央兩行痛點巨字（上行白 4–6 字、下行亮黃 7–10 字）**＋**底部品牌（原文不變）**；四段文字全部按本片 `V-002` 劇本／`V-003` 分鏡重新提煉，不得照抄任何舊案例。**不要**「必看」徽章、**不要** PC/ABS／國標 3C 等專業名詞賣點、不要 highlight 拆詞、不要副標題。
+1. **讀劇本定構圖與文字**：找出男女主／對立角色與核心衝突。預設 `faceoff` 版式＝**男女主在左右兩側面對面像吵架**＋**頂部小字品類詞（2–5 字）**＋**中央兩行痛點巨字（上行白 4–6 字、下行亮黃 7–10 字）**＋**底部品牌（原文不變）**；四段文字全部按本片 `T-002` 劇本／`T-003` 分鏡重新提煉，不得照抄任何舊案例。**不要**「必看」徽章、**不要** PC/ABS／國標 3C 等專業名詞賣點、不要 highlight 拆詞、不要副標題。
 2. **寫 9 維 Prompt 並生成無字對峙背景**（先寫 Prompt、核對一次再提交；逐維寫清絕對位置／元素類型／形態細節／內容描述〔中文引號逐字標上屏字〕／文字視覺樣式／狀態信息／關聯關係／風格特徵／視覺處理工藝；10 個以上獨立可數對象才用 `<point>中心X 中心Y 寬 高</point>` 0–1000 正規化；Prompt 檔存 `T-009\covers\prompts\cover_<case>_<route>_<ratio>[_trad|_simp].md`，生圖 Prompt 寫明「無文字、無水印、無平台 UI」）：
-   - 優先：用 `V-006\telaAssets\refs\` 的角色參考圖（C01／C02／SC01）＋影片對峙情緒幀作參考，以圖像生成／編輯工具生成 9:16 無字對峙主視覺（男女主左右對峙、身體前傾、表情像爭吵、中間留深色負空間；動作與道具依本片劇情），存 `T-009\covers\ai\faceoff_bg.png`。
+   - 優先：用 `T-006\telaAssets\refs\` 的角色參考圖（C01／C02／SC01）＋影片對峙情緒幀作參考，以圖像生成／編輯工具生成 9:16 無字對峙主視覺（男女主左右對峙、身體前傾、表情像爭吵、中間留深色負空間；動作與道具依本片劇情），存 `T-009\covers\ai\faceoff_bg.png`。
    - 生成後逐項核對：男女主臉／髮型／服裝／角色特徵、產品外觀與成片一致才採用；不一致就用影片截幀或重新生成。
    - 沒有理想素材時也可直接用「候選影格」拼合，但不得只放單人背影。
 3. **壓字排版（必出繁／簡兩版；四段文字用本片新提煉內容）**：
@@ -372,7 +372,7 @@ py -3 skills\T-telaPipeline\scripts\makeCover.py `
 
 > 完整方法與 QA 見 [references/copyAndHashtags.md](references/copyAndHashtags.md)。**兩條硬性規則**：(1) **先上網搜尋熱門文案和對應 Hashtag 候選、記來源證據、在 `copyResearch.json` 做選擇並通過 `--stage research`，才可寫文案**；(2) **Hashtag 上限 5 個，必須剛好 5 個＝3 個蹭熱度（從已選候選、要符合本片）＋2 個自建（品牌／店鋪／產品）**；未調研、多一個、少一個、名額錯、重複或廣告法禁詞都會被 `makeCopyHashtags.py` 擋下（exit 2）。
 
-1. **prepare**（讀 V-002 劇本／V-003 分鏡／封面，產生上下文、草稿模板與調研模板）：
+1. **prepare**（讀 T-002 劇本／T-003 分鏡／封面，產生上下文、草稿模板與調研模板）：
    ```powershell
    py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py `
      --stage prepare --folder "<分支目錄>" --platform douyin `
@@ -475,7 +475,7 @@ py -3 skills\T-telaPipeline\scripts\uploadGithub.py `
 
 ```powershell
 # cwd = D:\Los-TELA-WebUI-Windows
-node skills\videoSkills\v0-projectsSync\scripts\v0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
+node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
 ```
 
 - 回傳 `ok:true` 且 `pushed:true` 才在報告與回覆寫同步成功（附 `commit`／`commitUrl`）；未同步如實報告，不得當完成。
@@ -498,7 +498,7 @@ node skills\videoSkills\v0-projectsSync\scripts\v0-sync.mjs sync --path "<produc
 - **響度母帶用 loudnorm**：交片前用 `masterAudio.py` 校正到 -14 LUFS／-1 dBTP／LRA 11，並核對 `masterAudioResult.json` 的 `after`；不得未經量測就宣稱達標。
 - **聲音四層不漏**：對白、音效、環境音、配樂分層交付；配音固定用四維提示詞（場景／人物狀態／發聲方式／台詞）。
 - **封面先讀劇本**：預設 `faceoff` 對立痛點大字報——男女主左右對峙像吵架、中央兩行痛點巨字、頂部小字品類、底部品牌不變；不要徽章「必看」、不要專業名詞賣點；必須繁／簡兩版（`--variants zh-Hant,zh-Hans`）。AI 只生成無字背景（`--background`）；標題字級／短邊 ≥ 8%、安全區、200px 縮圖可讀為交付門檻。
-- **封面只蒸餾版式，不固化文案**：`references/faceoffLayout.md`——faceoff 只固定排版／佈局（左右對峙構圖、頂部小字品類 2–5 字、中央上行白字 4–6 字＋下行亮黃 7–10 字、底部品牌、字級公式 21.5%／11.0% 短邊、描邊、垂直 anchor、安全區、`thumbReadable` 全 true）；**四段文字每次按本片 V-002／V-003 重新提煉**，不得照抄舊案例字句；視覺校準圖在 `references/examples/faceoffLayoutRef/`（只作比例對照）。
+- **封面只蒸餾版式，不固化文案**：`references/faceoffLayout.md`——faceoff 只固定排版／佈局（左右對峙構圖、頂部小字品類 2–5 字、中央上行白字 4–6 字＋下行亮黃 7–10 字、底部品牌、字級公式 21.5%／11.0% 短邊、描邊、垂直 anchor、安全區、`thumbReadable` 全 true）；**四段文字每次按本片 T-002／T-003 重新提煉**，不得照抄舊案例字句；視覺校準圖在 `references/examples/faceoffLayoutRef/`（只作比例對照）。
 - **封面通用方法**：先分流意圖（新建／改版／局改／適配）→ 按平台版位定比例與安全區 → 先定主圖一句話再定標題（4–14 字、語義斷行、逐字保留指定原文、不虛構數字背書）→ 依情緒與品牌選風格（無指向優先六種年輕化風格，不固定黃色）→ 用 adaptive-composite（headline-first／proof-first／bridge-hybrid）＋層疊動作（person-over-type 5–12%／type-over-object／split-layer）→ Prompt 9 維逐張寫全 → 零錯字文字走 controlled-typeset（PIL 壓字）→ QA Gate 逐項核對；非 P0 語言或 RTL 標 `manual-review`。
 - **文案與 Hashtag 鐵則（先調研，後決定）**：先用 WebSearch／`general_search`／平台搜尋查熱門文案與對應 Hashtag 候選（文案 ≥3 條、Hashtag ≥6 個，逐條記 `sourceUrl`／`sourceTitle`／`evidence`／`checkedAt`／`whyRelevant`，不得捏造），在 `copyResearch.json` 的 `selection` 選 1–3 條文案模式＋3 個 trending Hashtag 並寫 `decisionRationale`；`makeCopyHashtags.py --stage research` exit 0 才可寫稿。文案參考選定句式的結構、不逐字抄襲，只用劇本與已確認事實，不用廣告法絕對化用語。Hashtag 上限 5 個，必須剛好 5 個＝3 個蹭熱度（從已選候選、符合本片）＋2 個自建（品牌／店鋪／產品，品牌名不轉繁簡）；`makeCopyHashtags.py --stage finalize` exit 0 且 `qa.allOk=true`、`qa.researchOk=true`，再用 `preparePublish.py --copyBrief` 生成發布包。
 - **網路備援有界線**：只有 `requiresVpn` 平台直連失敗才走香港 SSH SOCKS5；國內平台直連；通道只監聽 `127.0.0.1`，SSH 金鑰與 token 不進報告或版本控制。

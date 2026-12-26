@@ -84,10 +84,10 @@ if (state?.items?.length) {
     .sort((a, b) => a.startSec - b.startSec);
 }
 
-// 段順序：--segments 優先，其次佇列，其次 V-005 segments，最後目錄內 Vxx.mp4 排序
+// 段順序：--segments 優先，其次佇列，其次 T-005 segments，最後目錄內 Vxx.mp4 排序
 if (args.segments) baseOrder = String(args.segments).split(',').map((s) => s.trim()).filter(Boolean);
 if (!baseOrder.length) {
-  const t005Dir = join(branch, 'V-005');
+  const t005Dir = join(branch, 'T-005');
   if (existsSync(t005Dir)) {
     const json = readdirSync(t005Dir).filter((f) => /^videoPrompts.*\.json$/i.test(f)).sort().reverse()[0];
     if (json) {

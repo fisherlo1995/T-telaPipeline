@@ -7,7 +7,7 @@
 
 | 階段 | 必做 |
 | --- | --- |
-| Step 1.5（生成前） | 鎖定並核對「獲批錨點表」：`anchorSet.json` 每 scene 一組、`V-004 characterLock`（`Cxx`＋`Cxx_FACE.PNG`）、`V-003 sceneLock.spaceMap`、視覺聖經／已批准主視覺；填 `allowedVariations`（晝夜／情緒／場景切換／運動／平台裁切，須有 V-002／V-003 依據）。**缺錨點 STOP，不得提交生成。** |
+| Step 1.5（生成前） | 鎖定並核對「獲批錨點表」：`anchorSet.json` 每 scene 一組、`T-004 characterLock`（`Cxx`＋`Cxx_FACE.PNG`）、`T-003 sceneLock.spaceMap`、視覺聖經／已批准主視覺；填 `allowedVariations`（晝夜／情緒／場景切換／運動／平台裁切，須有 T-002／T-003 依據）。**缺錨點 STOP，不得提交生成。** |
 | Step 2（逐鏡審計） | 除 T-008 原逐項檢查外，必跑「步驟 3.8 跨鏡錨點矩陣」：八維矩陣、每格證據＋0–3 級、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、修復後同矩陣回歸。 |
 | Step 3（問題鏡重抽） | 先過 Retake 五判；一次只改一個變量；可局部修／後期修的不整鏡重抽；同類失敗連續 2 次停抽診斷；動作鏡按三通道驗收。 |
 | Step 4／5／6（Gate 1–3） | Gate 報告必須含錨點表、允許變化、矩陣摘要（3 級／2 級數量、L1–L4 路由、遺留批准）、`finalVerdict`；3 級未清零不得送 Gate；`CONDITIONAL PASS` 必須在 Gate 發送文字中明白列出遺留項與批准人。 |
@@ -17,7 +17,7 @@
 1. 每個 scene 只有一組 anchor（同一批檔名、同一 `<Picture N>` 順序）；禁止「有櫃版／去櫃版」混用；同一 scene 所有鏡的 `Room layout` 逐字相同。
 2. 每個角色有 `Cxx`＋`Cxx_FACE.PNG` 雙參考與逐字角色鎖段（`角色鎖（Cxx）：`／`CHARACTER LOCK (Cxx):`）；`segmentCheck.mjs` T5-G18 PASS 才可生成。
 3. 允許變化必須先寫「依據＋批准」；沒有依據的差異（即使好看）都算非預期漂移，不得以「鏡頭運動」「風格化」口頭免責。
-4. 錨點缺任何一項 → Step 1.5 直接 STOP，回 V-004／V-003／V-006 修好，不靠重抽碰運氣。
+4. 錨點缺任何一項 → Step 1.5 直接 STOP，回 T-004／T-003／T-006 修好，不靠重抽碰運氣。
 
 ## 3. 0–3 級與 L1–L4（審計與 Gate 共用同一把尺）
 
@@ -45,6 +45,6 @@
 
 ## 6. 與原技能邊界
 
-- 原 `v7-tela-generate`／`v8-tela-audit`／`v9-tela-sound-cover` 腳本契約不變；本次蒸餾只新增／更新 `v8-tela-audit` 的 SKILL.md 與 `references/crossShotConsistencyMatrix.md`、`references/modelQcRepair.md`，以及本流水線的編排規則與本文件。
+- 原 `T-telaPipeline（T-007）`／`T-telaPipeline（T-008）`／`T-telaPipeline（T-009）` 腳本契約不變；本次蒸餾只新增／更新 `T-telaPipeline（T-008）` 的 SKILL.md 與 `references/crossShotConsistencyMatrix.md`、`references/modelQcRepair.md`，以及本流水線的編排規則與本文件。
 - 場景錨點鐵律（2026-12-24）仍以 `references/scene-anchor-and-spatial-continuity.md` 為準；本文件補「獲批錨點表／允許變化／0–3 級／L1–L4／回歸／Retake」層。
 

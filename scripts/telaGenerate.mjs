@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// v7-tela-generate：透過 Tela WebUI 本機 API 執行抽卡、試片、成片、二采、二采+超分、超分六個指令（繁體中文註釋）
+// T-telaPipeline（T-007）：透過 Tela WebUI 本機 API 執行抽卡、試片、成片、二采、二采+超分、超分六個指令（繁體中文註釋）
 
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { existsSync, openAsBlob, mkdirSync, copyFileSync, readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -104,7 +104,7 @@ const PROMPT_EXTENSIONS = new Set(['.txt', '.md', '.markdown']);
 const sleep = ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms));
 
 function helpText() {
-  return `v7-tela-generate — Tela WebUI 六指令生成工具
+  return `T-telaPipeline（T-007） — Tela WebUI 六指令生成工具
 
 用法：
   node T-telaPipeline/scripts/telaGenerate.mjs <指令> [資料夾或來源] [選項]
@@ -145,8 +145,8 @@ function helpText() {
   --upscalerModel <模型>       超分模型，預設 relayvsr-x2
   --url <http://127.0.0.1:3002> Tela WebUI 位址
   --pollMs <3000>              輪詢間隔毫秒
-  --generateMissing            素材缺失且已獲使用者同意時，以 V-004 提示詞（H3-Image）生成缺失素材
-  --generateAssets <C01,SC01>  搭配 --generateMissing，只生成指定 V-004 資產
+  --generateMissing            素材缺失且已獲使用者同意時，以 T-004 提示詞（H3-Image）生成缺失素材
+  --generateAssets <C01,SC01>  搭配 --generateMissing，只生成指定 T-004 資產
   --faceFix                    生成完成後自動對成片執行高清修臉
   --faceFixStrength <0.45>     高清修臉重繪幅度（0.01–1），預設 0.45
   --faceFixPrompt <文字>       高清修臉提示詞，預設保持五官、表情、膚色與光照
@@ -179,9 +179,9 @@ function helpText() {
 
 素材完整性檢查：
   生成前檢查分鏡提示詞、NP 反向提示詞、refs 參考素材與模型／LoRA。
-  若缺失，會列出缺失項目與 V-004（assetExtraction.md）可用的資產提示詞並停止等待確認；
-  使用者同意後加 --generateMissing 重跑，即以 Tela H3-Image 依 V-004 提示詞生成缺失參考圖
-  （存為 refs/t003_<資產ID>.png；NP 缺失則以 V-004 負面詞合併寫入 np.txt），再繼續生成。
+  若缺失，會列出缺失項目與 T-004（assetExtraction.md）可用的資產提示詞並停止等待確認；
+  使用者同意後加 --generateMissing 重跑，即以 Tela H3-Image 依 T-004 提示詞生成缺失參考圖
+  （存為 refs/t003_<資產ID>.png；NP 缺失則以 T-004 負面詞合併寫入 np.txt），再繼續生成。
 
 人臉修復（facefix）：
   指令「人臉修復」對 --source 指定影片（預設最新成片）先以 Tela /api/face-mask 掃描人臉、
@@ -209,10 +209,10 @@ function helpText() {
 
 專案輸出：
   新目錄結構（同一產品不同視頻分支）：<repo>/<分支目錄>/T-00x/telaAssets，例如
-  E:/projects/kuFeiShaCharger/alienScience60s/V-006/telaAssets；完成後成片與分鏡影片複製到
+  E:/projects/kuFeiShaCharger/alienScience60s/T-006/telaAssets；完成後成片與分鏡影片複製到
   <分支目錄>/T-007/（例如 alienScience60s/T-007/），並產生可播放完整成片與所有分鏡的
   T-007-report-<jobId>.html 與 report.html。
-  舊目錄結構（<專案>/videos/V-006/telaAssets）仍支援，產物存到 <專案>/videos/T-007/。
+  舊目錄結構（<專案>/videos/T-006/telaAssets）仍支援，產物存到 <專案>/videos/T-007/。
 
 GitHub 私有倉庫：
   使用本機同一 GitHub 帳戶的認證（gh auth login 或 git 認證）；每次執行會先 fetch／pull 最新內容，
@@ -604,7 +604,7 @@ function normalizeOptions(raw, command, positional) {
     shotsFile,
     refsList,
     faceFixPlan,
-    // 素材缺失時，已獲使用者同意以 V-004 提示詞生成缺失素材
+    // 素材缺失時，已獲使用者同意以 T-004 提示詞生成缺失素材
     generateMissing: Boolean(raw.generateMissing),
     generateAssets: raw.generateAssets
       ? String(raw.generateAssets).split(',').map(item => item.trim()).filter(Boolean)
@@ -888,7 +888,7 @@ async function scanFolder(folder, refsDir = folder) {
       stem,
     });
   }
-  // 缺少提示詞時不再直接拋錯，交由素材完整性檢查列出缺失並詢問是否以 V-004 提示詞生成
+  // 缺少提示詞時不再直接拋錯，交由素材完整性檢查列出缺失並詢問是否以 T-004 提示詞生成
   const sortedPromptEntries = [...promptFiles.entries()].sort(([left], [right]) => left.localeCompare(right));
   const shots = [];
   for (const [letter, filename] of sortedPromptEntries) {
@@ -1010,11 +1010,11 @@ async function uploadMedia(baseUrl, absPath) {
   return body;
 }
 
-// 解析 V-004 assetExtraction.md 的資產提示詞（角色劇照／場景主視角／道具主視角與負面詞）
+// 解析 T-004 assetExtraction.md 的資產提示詞（角色劇照／場景主視角／道具主視角與負面詞）
 async function parseT003Prompts(projectDir) {
   const candidates = [
-    projectDir && join(projectDir, 'V-004', 'assetExtraction.md'),
-    projectDir && join(projectDir, 'videos', 'V-004', 'assetExtraction.md'),
+    projectDir && join(projectDir, 'T-004', 'assetExtraction.md'),
+    projectDir && join(projectDir, 'videos', 'T-004', 'assetExtraction.md'),
   ].filter(Boolean);
   const file = candidates.find(candidate => existsSync(candidate));
   if (!file) return { file: null, assets: [], negatives: [] };
@@ -1090,7 +1090,7 @@ async function parseT003Prompts(projectDir) {
   return { file, assets: simplified, negatives };
 }
 
-// 素材完整性檢查：回傳缺失清單與 V-004 可用資產提示詞
+// 素材完整性檢查：回傳缺失清單與 T-004 可用資產提示詞
 async function checkMaterialCompleteness({ scan, projectDir }) {
   const missing = [];
   if (!scan.shots.length) missing.push({ type: 'prompts', message: '缺少分鏡提示詞（A.txt／A.md、B.txt／B.md…）' });
@@ -1100,18 +1100,18 @@ async function checkMaterialCompleteness({ scan, projectDir }) {
   return { missing, t003 };
 }
 
-// 輸出素材缺失報告（含 V-004 可用提示詞摘要與 JSON），等待使用者確認
+// 輸出素材缺失報告（含 T-004 可用提示詞摘要與 JSON），等待使用者確認
 function reportMissingMaterials({ missing, t003 }) {
   console.log('[materials] 素材完整性檢查：發現缺失');
   for (const item of missing) console.log(`  - [${item.type}] ${item.message}`);
   if (t003.file) {
-    console.log(`[materials] 找到 V-004 提示詞：${t003.file}（可用資產 ${t003.assets.length} 個）`);
+    console.log(`[materials] 找到 T-004 提示詞：${t003.file}（可用資產 ${t003.assets.length} 個）`);
     for (const asset of t003.assets.slice(0, 20)) {
       const text = (asset.en || asset.cn || '').replace(/\s+/g, ' ');
       console.log(`  - ${asset.id} ${asset.name}（${asset.kind}${asset.heading ? `／${asset.heading}` : ''}）：${text.slice(0, 120)}${text.length > 120 ? '…' : ''}`);
     }
   } else {
-    console.log('[materials] 找不到 V-004 assetExtraction.md，無法以 V-004 提示詞生成缺失素材');
+    console.log('[materials] 找不到 T-004 assetExtraction.md，無法以 T-004 提示詞生成缺失素材');
   }
   console.log(JSON.stringify({
     ok: false,
@@ -1128,7 +1128,7 @@ function reportMissingMaterials({ missing, t003 }) {
   }, null, 2));
 }
 
-// 使用者同意後：以 Tela H3-Image 依 V-004 提示詞生成缺失參考圖，並補齊 NP 反向提示詞
+// 使用者同意後：以 Tela H3-Image 依 T-004 提示詞生成缺失參考圖，並補齊 NP 反向提示詞
 async function generateMissingMaterials({ baseUrl, completeness, layout, opts }) {
   const { missing, t003 } = completeness;
   const generated = [];
@@ -1136,15 +1136,15 @@ async function generateMissingMaterials({ baseUrl, completeness, layout, opts })
   const needNegative = missing.some(item => item.type === 'negativePrompt');
   const { paths } = await resolveDefaults(baseUrl);
   if (needRefs) {
-    if (!t003.assets.length) throw new Error('缺少 refs 且 V-004 沒有可用資產提示詞，無法生成');
+    if (!t003.assets.length) throw new Error('缺少 refs 且 T-004 沒有可用資產提示詞，無法生成');
     const wanted = opts.generateAssets?.length ? new Set(opts.generateAssets.map(item => item.toUpperCase())) : null;
     const targets = t003.assets.filter(asset => !wanted || wanted.has(asset.id.toUpperCase()));
-    if (!targets.length) throw new Error(`--generateAssets 指定的資產不在 V-004 內：${opts.generateAssets.join('、')}`);
+    if (!targets.length) throw new Error(`--generateAssets 指定的資產不在 T-004 內：${opts.generateAssets.join('、')}`);
     const dims = computeGridDimensions(opts.aspect, 1.0);
     for (const asset of targets) {
       const prompt = (asset.en || asset.cn || '').trim();
       if (!prompt) continue;
-      console.error(`[generateMissing] 以 V-004 提示詞生成 ${asset.id} ${asset.name} ...`);
+      console.error(`[generateMissing] 以 T-004 提示詞生成 ${asset.id} ${asset.name} ...`);
       const request = {
         mode: 'H3-Image',
         prompt,
@@ -1179,13 +1179,13 @@ async function generateMissingMaterials({ baseUrl, completeness, layout, opts })
     }
   }
   if (needNegative && t003.negatives.length) {
-    // 以 V-004 負面提示詞（優先 EN）合併寫入 np.txt
+    // 以 T-004 負面提示詞（優先 EN）合併寫入 np.txt
     const negatives = t003.negatives.filter(item => item.lang === 'EN').map(item => item.content);
     const merged = [...new Set(negatives.join(', ').split(/[,，]/).map(item => item.trim()).filter(Boolean))].join(', ');
     if (merged) {
       writeFileSync(join(layout.promptsDir, 'np.txt'), merged, 'utf8');
       generated.push({ type: 'negativePrompt', file: 'np.txt' });
-      console.log(`[generateMissing] 已以 V-004 負面詞寫入 ${join(layout.promptsDir, 'np.txt')}`);
+      console.log(`[generateMissing] 已以 T-004 負面詞寫入 ${join(layout.promptsDir, 'np.txt')}`);
     }
   }
   return { generated };
@@ -1195,15 +1195,15 @@ async function generateMissingMaterials({ baseUrl, completeness, layout, opts })
 async function prepareMaterials({ baseUrl, folder, opts, upload }) {
   const layout = await resolveMaterialLayout(folder);
   let scan = await scanFolder(layout.promptsDir, layout.refsDir);
-  // 素材完整性檢查：缺失時先報告並等待確認；已同意（--generateMissing）才以 V-004 提示詞生成
+  // 素材完整性檢查：缺失時先報告並等待確認；已同意（--generateMissing）才以 T-004 提示詞生成
   const projectDirForCheck = opts.projectDir ?? resolveProjectRoot({ ...opts, folder: layout.promptsDir });
   const completeness = await checkMaterialCompleteness({ scan, projectDir: projectDirForCheck });
   if (completeness.missing.length) {
     if (!opts.generateMissing) {
       reportMissingMaterials(completeness);
-      throw new Error('素材不完整：是否使用 V-004 提示詞生成缺失素材？確認後加 --generateMissing 重跑。');
+      throw new Error('素材不完整：是否使用 T-004 提示詞生成缺失素材？確認後加 --generateMissing 重跑。');
     }
-    console.log('[materials] 已獲同意（--generateMissing）：以 V-004 提示詞生成缺失素材 ...');
+    console.log('[materials] 已獲同意（--generateMissing）：以 T-004 提示詞生成缺失素材 ...');
     await generateMissingMaterials({ baseUrl, completeness, layout, opts });
     scan = await scanFolder(layout.promptsDir, layout.refsDir);
     const remaining = (await checkMaterialCompleteness({ scan, projectDir: projectDirForCheck })).missing;
@@ -1332,7 +1332,7 @@ function loadShotsFile(shotsFile) {
 }
 
 // 角色鎖硬檢（2026-12-24）：含 Cxx 的鏡頭必須同時有 Cxx 基準參考＋Cxx_FACE 專用臉部錨定參考，且 prompt 有角色鎖行與固定角色臉句。
-// 缺任一即拒生成，不呼叫 TELA；沿用既有項目時需先補齊 V-004/V-005/V-006。
+// 缺任一即拒生成，不呼叫 TELA；沿用既有項目時需先補齊 T-004/T-005/T-006。
 function assertCharacterLock(prompt, refPaths, context = '') {
   const text = String(prompt || '');
   const refIds = (refPaths || []).map((p) => basename(String(p)).replace(/\.[^.]+$/, '').toUpperCase());
@@ -1359,7 +1359,7 @@ function assertCharacterLock(prompt, refPaths, context = '') {
     }
   }
   if (problems.length) {
-    throw new Error(`[角色鎖硬檢失敗${context ? ` @ ${context}` : ''}] ${[...new Set(problems)].join('；')}。請先依 V-005 角色鎖規則補齊 prompt 與 refs，再生成角色鏡頭。`);
+    throw new Error(`[角色鎖硬檢失敗${context ? ` @ ${context}` : ''}] ${[...new Set(problems)].join('；')}。請先依 T-005 角色鎖規則補齊 prompt 與 refs，再生成角色鏡頭。`);
   }
 }
 
@@ -1607,7 +1607,7 @@ a{color:var(--accent)}
   </section>
 
   <footer>
-    v7-tela-generate · 報告產生於 ${escapeHtml(new Date().toISOString())} · 影片與本報告保存在 ${escapeHtml(saved.outputDir)}
+    T-telaPipeline（T-007） · 報告產生於 ${escapeHtml(new Date().toISOString())} · 影片與本報告保存在 ${escapeHtml(saved.outputDir)}
   </footer>
 </div>
 </body>

@@ -9,7 +9,7 @@
 ## 1. 流程總覽（調研 Gate 不可跳）
 
 ```text
-V-002 劇本 + V-003 分鏡 + 封面（coverBrief / coverManifest）
+T-002 劇本 + T-003 分鏡 + 封面（coverBrief / coverManifest）
         │
         ▼
 1) prepare：讀劇本 → copyContext.md（含建議查詢）+ copyDraft.json 模板 + copyResearch.json 調研模板
@@ -113,10 +113,10 @@ V-002 劇本 + V-003 分鏡 + 封面（coverBrief / coverManifest）
 
 ### 3.1 讀哪些資料
 
-- `V-002` 劇本：一句話故事、核心痛點、核心賣點、人物關係、金句（逐字引用不得改寫）。
-- `V-003` 分鏡：實際畫面有出現的動作／道具／結果（沒拍的不要寫進文案）。
+- `T-002` 劇本：一句話故事、核心痛點、核心賣點、人物關係、金句（逐字引用不得改寫）。
+- `T-003` 分鏡：實際畫面有出現的動作／道具／結果（沒拍的不要寫進文案）。
 - `T-009\covers\coverBrief.json` 與 `coverManifest.json`：標題、`eyebrow`、`title`、`line2`、品牌；文案要與封面同一鉤子，不可封面說 A、文案說 B。
-- `V-001` 產品分解（若有）：只使用已確認事實；標「待確認」的參數不得寫成肯定句。
+- `T-001` 產品分解（若有）：只使用已確認事實；標「待確認」的參數不得寫成肯定句。
 - `copyResearch.json` 選定的文案候選：借用其**句式結構／節奏／選題角度**，內容用本片事實重寫；不可直接貼上別人的原句。
 
 ### 3.2 結構（短文四段，60–160 字為主）
@@ -170,7 +170,7 @@ V-002 劇本 + V-003 分鏡 + 封面（coverBrief / coverManifest）
 - 必須先出現在 `copyResearch.json.hashtagCandidates`（有 `sourceUrl`、`evidence`、`checkedAt`、`whyRelevant`），再被 `selection.trendingHashtagIds` 選中；`copyDraft.json` 的 3 個 trending 必須與已選的 3 個**完全一致**（順序可跟 `trendingHashtagIds`，程式按 tag 比對）。
 - 三個方向可互補（但每個都要貼片）：
   1. **平台當期熱門話題／挑戰／季節詞**：只收和影片內容真的對得上的（例：用電安全月、冬季充電、居家安全週）；硬蹭明星八卦、災難事故、政治、性別對立一律不用。
-  2. **品類高搜索痛點／場景詞**：從 `V-002` 痛點與分鏡場景取詞（例：充電安全、床頭充電、居家用電安全、充電器發熱——按新片主題換詞）。
+  2. **品類高搜索痛點／場景詞**：從 `T-002` 痛點與分鏡場景取詞（例：充電安全、床頭充電、居家用電安全、充電器發熱——按新片主題換詞）。
   3. **受眾／情緒／科普類型詞**：影片受眾會搜的詞（例：生活冷知識、外星人科普、租房日常、睡前充電、科普一下）。
 - 熱度證據寫法：`evidence` 寫看到什麼（話題頁／榜單／貼文數／播放量／搜尋摘要）；`sourceUrl` 貼實際來源；`checkedAt` 寫查證日期。查不到即時熱度就標 `heatVerified:false` 並如實寫「未查得即時熱度」，不捏造。
 - 相關性檢查：把 tag 貼到影片的一句台詞／場景上，講得通才留；講不通就換。
@@ -207,7 +207,7 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py `
 
 輸出（預設 `<branch>\T-009\copy\`）：
 
-- `copyContext.md`：從 `V-002` 劇本／`V-003` 分鏡／`coverBrief.json` 提煉的痛點、賣點、金句、封面文字，以及**建議查詢清單**與調研步驟。
+- `copyContext.md`：從 `T-002` 劇本／`T-003` 分鏡／`coverBrief.json` 提煉的痛點、賣點、金句、封面文字，以及**建議查詢清單**與調研步驟。
 - `copyDraft.json`：待填草稿模板（含 `researchFile: "copyResearch.json"`、平台、語言、品牌、產品、店鋪）。
 - `copyResearch.json`：待填調研模板（`status: "pending"`、`suggestedQueries`、3 條文案候選位、6 個 Hashtag 候選位、`selection`）。
 

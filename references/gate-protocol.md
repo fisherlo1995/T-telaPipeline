@@ -84,7 +84,7 @@ node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage 
 
 ## 3.1 G／R 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；v1.5.0／R-remakeWorkflow v3.6.0／G 系列同）
 
-G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都已把**台詞審閱**由 `*-003` 移到 V 技能首輪一采之後。由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\R-003\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**；G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets；G 系列路徑換成 `G-002/script`、`G-002/storyboard`、`G-003/assets`、`G-004/telaAssets`，`z-check-*`／`r-dialogue-list.mjs` 換成 `G-剧情带货15秒技能\scripts\g-check-*`／`g-dialogue-list.mjs`（沒有 G-001 原片）：
+G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都已把**台詞審閱**由 `*-003` 移到 T 技能首輪一采之後。由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\R-003\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**；G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets；G 系列路徑換成 `G-002/script`、`G-002/storyboard`、`G-003/assets`、`G-004/telaAssets`，`z-check-*`／`r-dialogue-list.mjs` 換成 `G-剧情带货15秒技能\scripts\g-check-*`／`g-dialogue-list.mjs`（沒有 G-001 原片）：
 
 1. `shotQueue.mjs --folder "<branch>" --stage first --auto`（整段一采，持續輪詢到完成）。
 2. **唔做 T-008 審計**：`shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate` → `master_first.mp4`（`--skipAuditGate` **唯一允許**嘅地方就係呢步）。
@@ -196,7 +196,7 @@ G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都
 ## 跨鏡錨點矩陣
 
 - 錨點表：anchorSet／characterLock／sceneLock／視覺聖經（版本）
-- 允許變化：編號＋V-002／V-003 依據＋批准
+- 允許變化：編號＋T-002／T-003 依據＋批准
 - 八維矩陣摘要（每格 0–3 級；詳見 auditReport.html 跨鏡矩陣）
 - L1–L4 修復路由與遺留 2 級批准
 - 真人／AI 混合光照檢查：N/A 或 PASS（8 項）

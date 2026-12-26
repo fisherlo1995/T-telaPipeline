@@ -76,7 +76,7 @@
 | 問題 | 原因 | 修法（改 prompt／回上游時） |
 | --- | --- | --- |
 | 角色漂移／換臉 | 每段未重複身份／服裝錨點；角色鎖缺失 | 每段重寫 face／costume／posture anchor；核對 `Cxx`＋`Cxx_FACE` 與逐字角色鎖段（17aa） |
-| 場景漂移 | 未固定空間結構；anchor 不統一 | 寫 foreground／midground／background 與 fixed objects；回 V-006 `anchorSet` 統一（Step 1.5） |
+| 場景漂移 | 未固定空間結構；anchor 不統一 | 寫 foreground／midground／background 與 fixed objects；回 T-006 `anchorSet` 統一（Step 1.5） |
 | 後景人群消失 | 只在首個 CUT 寫群眾，後續全景／reaction cut 未重複 | 每段與每個 WS／EWS／全景重複 crowd density、位置層級、主方向、擁堵點；寫 `background crowd remains softly blurred but visible` |
 | 段落邊界重複 | 規劃未比較前段 OUT 與當前開場 | 在台賬改景別／機位／主體／動作狀態／空間尺度／信息焦點；prompt 只寫改好後的正向開場 |
 | 獨立段首句缺對象 | 用「停止／繼續／收好／沿來時路線」依賴前文 | 改「角色名＋身體部位／工具＋命名對象／目的地＋起始狀態＋路線／接觸點＋可見結果」 |
@@ -198,6 +198,6 @@
 ## 11. 來源
 
 - 主源：`参考SKILLS\4-提示词库\導演Seedance提示詞\knowledge\08_MODEL_QC_REPAIR.md`
-- 相鄰預檢：`08_FAST_PREFLIGHT.md`（蒸餾在 `v5-videoPrompts\references\fastPreflight.md`；V-006 `preflightAndCompliance.md`）
+- 相鄰預檢：`08_FAST_PREFLIGHT.md`（已內化進本技能 `references/preflightAndCompliance.md`）
 - 冷審／PROJECT_RULES 完整模板：回原文件 §密封冷審執行、§Sealed Preflight、§冷審調用邊界、§提示詞污染檢查。
 

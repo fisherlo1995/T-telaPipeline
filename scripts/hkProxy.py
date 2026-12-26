@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 def _find_repo_dir() -> Path:
-    """往上尋找包含 server/ 與 data/ 的專案根目錄（支援 skills/videoSkills 巢狀位置）。"""
+    """往上尋找包含 server/ 與 data/ 的專案根目錄（支援 skills 巢狀位置）。"""
     here = Path(__file__).resolve()
     for parent in here.parents:
         if (parent / "server").is_dir() and (parent / "data").is_dir():

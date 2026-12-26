@@ -3,7 +3,7 @@
 """T-009 發布文案與 Hashtag 工具（繁體中文註釋）
 
 功能：
-- prepare：讀 V-002 劇本／V-003 分鏡／封面，產出 copyContext.md、copyDraft.json 與 copyResearch.json 調研模板。
+- prepare：讀 T-002 劇本／T-003 分鏡／封面，產出 copyContext.md、copyDraft.json 與 copyResearch.json 調研模板。
 - research：驗證 copyResearch.json（已上網搜尋熱門文案＋對應 Hashtag 並做出選擇），產出 copyResearch.md。
 - finalize：驗證並輸出最終文案包（copyBrief.json、hashtags.json、caption.txt、caption_<lang>.txt、caption.md）。
 
@@ -540,7 +540,7 @@ def build_research_md(research: dict[str, Any], errors: list[str], warnings: lis
 def find_script(folder: Path | None) -> Path | None:
     if not folder:
         return None
-    t002 = folder / "V-002"
+    t002 = folder / "T-002"
     if not t002.is_dir():
         return None
     candidates = sorted(t002.glob("*.md"))
@@ -559,7 +559,7 @@ def find_script(folder: Path | None) -> Path | None:
 def find_storyboard(folder: Path | None) -> Path | None:
     if not folder:
         return None
-    t003 = folder / "V-003"
+    t003 = folder / "T-003"
     if not t003.is_dir():
         return None
     for pattern in ("*storyboard*.md", "*Storyboard*.md", "*.md"):
@@ -629,8 +629,8 @@ def build_context(folder: Path | None, platform: str = "douyin", brand: str = ""
 
     lines: list[str] = ["# T-009 文案與 Hashtag 上下文", ""]
     lines.append(f"- 分支目錄：`{folder}`" if folder else "- 分支目錄：（未提供）")
-    lines.append(f"- V-002 劇本：`{script_path or '找不到'}`")
-    lines.append(f"- V-003 分鏡：`{storyboard_path or '找不到'}`")
+    lines.append(f"- T-002 劇本：`{script_path or '找不到'}`")
+    lines.append(f"- T-003 分鏡：`{storyboard_path or '找不到'}`")
     lines.append(f"- 封面信息：`{cover.get('_path') or '找不到 coverBrief.json／coverManifest.json'}`")
     lines.append("")
     lines.append("## 1. 劇本速覽（先讀完再寫文案）")
@@ -639,7 +639,7 @@ def build_context(folder: Path | None, platform: str = "douyin", brand: str = ""
     if overview:
         lines.append(overview)
     else:
-        lines.append("（找不到 V-002 劇本；請手動補上產品、痛點、賣點與金句。）")
+        lines.append("（找不到 T-002 劇本；請手動補上產品、痛點、賣點與金句。）")
     lines.append("")
     dialogue = section(script_text, "對話台詞表", 45)
     if dialogue:
@@ -660,7 +660,7 @@ def build_context(folder: Path | None, platform: str = "douyin", brand: str = ""
     lines.append("")
     lines.append("## 4. 分鏡檔案摘要")
     lines.append("")
-    lines.append(f"`{storyboard_path or '未找到 V-003 分鏡'}`")
+    lines.append(f"`{storyboard_path or '未找到 T-003 分鏡'}`")
     if storyboard_text:
         lines.append("")
         lines.append("```text")
@@ -1216,7 +1216,7 @@ def main() -> int:
     configure_utf8()
     parser = argparse.ArgumentParser(description="T-009 發布文案與 Hashtag（先上網調研熱門文案＋Hashtag；Hashtag 3 蹭熱度＋2 品牌／店鋪／產品，上限 5）")
     parser.add_argument("--stage", choices=["prepare", "research", "finalize"], default="finalize")
-    parser.add_argument("--folder", type=Path, help="分支目錄（讀 V-002／V-003／T-009；預設輸出 <folder>\\T-009\\copy）")
+    parser.add_argument("--folder", type=Path, help="分支目錄（讀 T-002／T-003／T-009；預設輸出 <folder>\\T-009\\copy）")
     parser.add_argument("--outDir", type=Path, help="輸出目錄（預設 <folder>\\T-009\\copy）")
     parser.add_argument("--draft", type=Path, help="copyDraft.json 路徑（finalize 預設 <outDir>\\copyDraft.json）")
     parser.add_argument("--research", type=Path, help="copyResearch.json 路徑（預設 <outDir>\\copyResearch.json；research／finalize 用）")

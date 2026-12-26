@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """T-008 連續性硬閘門（continuityGate.py）
 
-用途：在逐鏡審計（v8-tela-audit）中，用可量化的方式抓出兩類過去被漏檢的缺陷：
+用途：在逐鏡審計（T-telaPipeline（T-008））中，用可量化的方式抓出兩類過去被漏檢的缺陷：
   A. 鏡頭內剪接／閃切（internal cut / anchor bleed）：一個 T-007 單鏡內出現與主鏡頭
      不同的畫面（多半是首錨＝上一鏡尾幀、尾錨＝下一鏡首幀被模型「先凍住再切」造成）。
   B. 首尾錨點 bleed：某鏡開頭 1–N 幀幾乎等於上一鏡尾幀，或末尾 1–N 幀幾乎等於下一鏡首幀。
@@ -289,7 +289,7 @@ def main():
 
     overall = "PASS" if all(r["verdict"] == "PASS" for r in results) else "FAIL"
     report = {
-        "skill": "v8-tela-audit",
+        "skill": "T-telaPipeline（T-008）",
         "tool": "continuityGate.py",
         "generatedAt": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
         "stage": args.stage,

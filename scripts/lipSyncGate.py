@@ -254,10 +254,10 @@ def main():
     folder = os.path.abspath(args.folder)
     t8 = os.path.join(folder, "T-008")
     q = load_json(os.path.join(folder, "T-007", "shotQueue.json"))
-    man = load_json(os.path.join(folder, "V-006", "telaAssets", "telaAssetManifest.json"))
+    man = load_json(os.path.join(folder, "T-006", "telaAssets", "telaAssetManifest.json"))
     ms = {str(s.get("code")): s for s in (man.get("shots") or [])}
     story = {}
-    for cand in ("R-004/storyboard_v3.json", "R-004/storyboard.json", "V-003/storyboard60s.json", "V-003/storyboard.json"):
+    for cand in ("R-004/storyboard_v3.json", "R-004/storyboard.json", "T-003/storyboard60s.json", "T-003/storyboard.json"):
         p = os.path.join(folder, cand)
         if os.path.exists(p):
             try:
@@ -316,7 +316,7 @@ def main():
             "measuredAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         })
     overall = "PASS" if results and all(r["verdict"] == "PASS" for r in results) else "FAIL"
-    out = {"skill": "v8-tela-audit", "gate": "lipSyncGate", "stage": args.stage, "overall": overall,
+    out = {"skill": "T-telaPipeline（T-008）", "gate": "lipSyncGate", "stage": args.stage, "overall": overall,
            "pass": sum(1 for r in results if r["verdict"] == "PASS"), "total": len(results), "shots": results,
            "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     out_path = args.out or os.path.join(t8, "lipSyncGate_%s.json" % args.stage)

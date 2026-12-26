@@ -1085,7 +1085,7 @@ def write_recommendations(plan: dict[str, Any], synth_results: dict[str, dict[st
             "recommendations": new_recs,
         })
     data = {
-        "skill": "v9-tela-sound-cover",
+        "skill": "T-telaPipeline（T-009）",
         "generator": "synthBgm.py",
         "createdAt": datetime.now().isoformat(timespec="seconds"),
         "theme": plan.get("theme"),
@@ -1120,7 +1120,7 @@ def main() -> int:
     cues = plan.get("cues") or []
     wanted = set(args.cue or [])
     synth_path = plan_dir / "bgmSynthesis.json"
-    synth_doc: dict[str, Any] = {"skill": "v9-tela-sound-cover", "generator": "synthBgm.py", "cues": {}}
+    synth_doc: dict[str, Any] = {"skill": "T-telaPipeline（T-009）", "generator": "synthBgm.py", "cues": {}}
     if synth_path.exists():
         try:
             old = load_json(synth_path)

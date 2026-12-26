@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """T-008 台詞 ASR 核對（繁體中文註釋）
 用法：py -3 T-telaPipeline/scripts/asrCheck.py --video <mp4> --auditDir <dir> --branch <branch> --startSec <段起始> --endSec <段結束>
-以 faster-whisper（CPU int8）轉寫整段音訊，輸出 transcript.json，並與 V-003 分鏡劇本台詞逐句比對（正規化後的字元序列比對）。
+以 faster-whisper（CPU int8）轉寫整段音訊，輸出 transcript.json，並與 T-003 分鏡劇本台詞逐句比對（正規化後的字元序列比對）。
 """
 import argparse
 import json
@@ -40,7 +40,7 @@ def main() -> int:
         rows.append({"start": round(float(seg.start), 3), "end": round(float(seg.end), 3), "text": to_trad(seg.text.strip(), "zh-hant")})
 
     # 讀取分鏡劇本台詞（落在本段時間範圍內的鏡頭）
-    sb = Path(args.branch) / "V-003" / "storyboard60s.json"
+    sb = Path(args.branch) / "T-003" / "storyboard60s.json"
     expected = []
     if sb.exists():
         data = json.loads(sb.read_text(encoding="utf-8"))

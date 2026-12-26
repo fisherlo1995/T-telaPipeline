@@ -43,7 +43,7 @@
 - **人物身份**：參考圖用於鎖定性別呈現、臉型、髮型、五官與氣質；表情、視線、姿勢、現場、道具與互動按劇本另寫。可用「男主／女主／角色A」等通用稱謂。
 - **實物保真**：產品／充電器要在每張 Prompt 隨原圖傳入，註明保持外形、部件順序、連接方式、可見標識，僅重設允許改動的周圍區域。
 - **只借風格**：傳參考圖時註明「僅供風格與版式使用」，人物、物件、動作、文案按本題重設，排除平台 UI、外部展板、水印。
-- **角色參考圖**（V 系列）：優先用 `V-006\telaAssets\refs\` 的 C01／C02／PR01／SCxx；產品圖 PR01 必傳。
+- **角色參考圖**（V 系列）：優先用 `T-006\telaAssets\refs\` 的 C01／C02／PR01／SCxx；產品圖 PR01 必傳。
 
 ## 4. 內容策劃：先主圖，再標題
 
@@ -196,9 +196,9 @@
   "painPoint": "枕頭蓋一晚會出事",
   "promptFiles": ["prompts/cover_faceoff_9x16_trad.md", "prompts/cover_faceoff_9x16_simp.md"],
   "assetReferences": {
-    "characters": ["V-006/telaAssets/refs/C01.PNG", "V-006/telaAssets/refs/C02.PNG"],
-    "scene": "V-006/telaAssets/refs/SC01_1.PNG",
-    "product": "V-006/telaAssets/refs/PR01.PNG"
+    "characters": ["T-006/telaAssets/refs/C01.PNG", "T-006/telaAssets/refs/C02.PNG"],
+    "scene": "T-006/telaAssets/refs/SC01_1.PNG",
+    "product": "T-006/telaAssets/refs/PR01.PNG"
   },
   "generationMode": "background-then-typeset"
 }
@@ -211,7 +211,7 @@
 
 ## 11. 生成流程（T-009 落地）
 
-1. 讀劇本 `V-002`／`V-003`（及 `V-006` 參考圖）→ 寫入 Brief（第 10 節欄位）。
+1. 讀劇本 `T-002`／`T-003`（及 `T-006` 參考圖）→ 寫入 Brief（第 10 節欄位）。
 2. 定比例與版位（第 2 節）→ 規劃主圖一句話 → 標題（第 4 節）。
 3. 選風格與 adaptive-composite 路線（第 5–6 節）。
 4. **寫完整 Prompt**：每個交付項一份，存 `T-009\covers\prompts\cover_<case>_<route>_<ratio>[_trad|_simp].md`；按第 9 節 9 維逐張寫全。

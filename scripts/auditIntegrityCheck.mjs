@@ -7,7 +7,7 @@
 //     B12「3C」讀成「飛C」全部漏檢。
 //
 // 本硬閘逐鏡核對「審計是否真的有做、做的是不是當前這條片」，任何一項不滿足 → 該鏡 FAIL、overall FAIL：
-//   1. auditFindings.json 存在、skill=v8-tela-audit、verdict 必須是純 PASS（CONDITIONAL PASS 不算）、無 S0/S1/S2 issue；
+//   1. auditFindings.json 存在、skill=T-telaPipeline（T-008）、verdict 必須是純 PASS（CONDITIONAL PASS 不算）、無 S0/S1/S2 issue；
 //   2. 審計時間（reviewedAt/generatedAt）必須晚於當前成片 mtime（重抽後必須重審，舊審計不能沿用）；
 //   3. continuityGate_<stage>.json overall PASS，且該鏡 gate verdict=findings.continuityGate.verdict=PASS；
 //   4. ASR 真的跑過：transcript.json 存在、status=completed、segments 非空；coverage.asrChecked=true、audioChecked=true；
@@ -85,7 +85,7 @@ const VIDEO_DIR = join(branch, 'T-007');
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
 const sha256 = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 let projectAspect = '9:16';
-for (const ap of ['R-005/telaAssets/segments.json','G-004/telaAssets/segments.json','V-006/telaAssets/segments.json','V-005/telaAssets/segments.json']) {
+for (const ap of ['R-005/telaAssets/segments.json','G-004/telaAssets/segments.json','T-006/telaAssets/segments.json','T-005/telaAssets/segments.json']) {
   const p = join(branch, ap);
   if (existsSync(p)) { try { const j = readJson(p); if (j && j.aspect) { projectAspect = String(j.aspect); break; } } catch {} }
 }
@@ -150,9 +150,9 @@ function actionCat(s) {
 }
 const lastActionStateByChar = new Map();
 
-// storyboard：code／shotId → shot（queue item 自帶 shotId）；dialogue / props / characters 用 V-003 或本專案 R-004 storyboard_v3.json
+// storyboard：code／shotId → shot（queue item 自帶 shotId）；dialogue / props / characters 用 T-003 或本專案 R-004 storyboard_v3.json
 let storyShots = [];
-for (const cand of ['V-003/storyboard60s.json', 'V-003/storyboard.json', 'V-003/script.json', 'R-004/storyboard_v3.json', 'R-004/storyboard.json']) {
+for (const cand of ['T-003/storyboard60s.json', 'T-003/storyboard.json', 'T-003/script.json', 'R-004/storyboard_v3.json', 'R-004/storyboard.json']) {
   const p = join(branch, cand);
   if (existsSync(p)) {
     try { const j = readJson(p); if (Array.isArray(j.shots)) { storyShots = j.shots; break; } } catch { /* ignore */ }
@@ -164,7 +164,7 @@ for (const s of storyShots) {
 }
 // telaAssetManifest：每鏡 refs／roleLocks 才是「本鏡是否真的帶了 C01/C02 角色參考、PR01 產品參考」的可信來源（R-004 舊分鏡的 characters/props 為空）
 const manifestByCode = new Map();
-for (const cand of ['V-006/telaAssets/telaAssetManifest.json']) {
+for (const cand of ['T-006/telaAssets/telaAssetManifest.json']) {
   const p = join(branch, cand);
   if (existsSync(p)) {
     try { const m = readJson(p); for (const s of (m.shots || [])) if (s && s.code) manifestByCode.set(String(s.code), s); } catch { /* ignore */ }
@@ -231,7 +231,7 @@ for (const it of selected) {
 
   if (findings) {
     // 1. verdict
-    if (String(findings.skill || '') !== 'v8-tela-audit') fails.push(`skill 欄位非 v8-tela-audit（${findings.skill || '空'}）`);
+    if (String(findings.skill || '') !== 'T-telaPipeline（T-008）') fails.push(`skill 欄位非 T-telaPipeline（T-008）（${findings.skill || '空'}）`);
     const verdictRaw = String(findings.verdict || '').trim().toUpperCase();
     if (verdictRaw !== 'PASS') fails.push(`verdict 不是純 PASS（${findings.verdict || '空'}）`);
     const issues = Array.isArray(findings.issues) ? findings.issues : [];
@@ -676,7 +676,7 @@ for (const it of selected) {
 const overall = results.every((r) => r.verdict === 'PASS') ? 'PASS' : 'FAIL';
 const out = args.out ? resolve(String(args.out)) : join(T008, `auditIntegrity_${stage}.json`);
 const report = {
-  skill: 'v8-tela-audit',
+  skill: 'T-telaPipeline（T-008）',
   tool: 'T-telaPipeline/scripts/auditIntegrityCheck.mjs',
   generatedAt: new Date().toISOString(),
   stage,

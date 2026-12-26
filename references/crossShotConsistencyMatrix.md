@@ -17,14 +17,14 @@
 
 | 錨點類別 | 本項目的權威來源 | 版本／批准 |
 | --- | --- | --- |
-| 全局風格／色彩／質感 | V-004 視覺聖經、已批准主視覺、`07` 風格路由（如有） | 版本號／批准時間 |
-| 每個 scene 的空間與光照 | `V-006\telaAssets\refs\anchorSet.json`、`V-003\sceneLock.spaceMap`、`sceneAnchors` | anchor 檔名 |
-| 每個主要角色 | `V-004 characterLock`、`Cxx.PNG`、`Cxx_FACE.PNG`、已批准角色定稿 | 角色鎖版本 |
-| 主要道具／產品 | V-004 道具卡、`PRxx` 產品圖、V-001 `inUseState` / `usagePhases` | 參考圖與狀態 |
+| 全局風格／色彩／質感 | T-004 視覺聖經、已批准主視覺、`07` 風格路由（如有） | 版本號／批准時間 |
+| 每個 scene 的空間與光照 | `T-006\telaAssets\refs\anchorSet.json`、`T-003\sceneLock.spaceMap`、`sceneAnchors` | anchor 檔名 |
+| 每個主要角色 | `T-004 characterLock`、`Cxx.PNG`、`Cxx_FACE.PNG`、已批准角色定稿 | 角色鎖版本 |
+| 主要道具／產品 | T-004 道具卡、`PRxx` 產品圖、T-001 `inUseState` / `usagePhases` | 參考圖與狀態 |
 | 關鍵光照狀態 | anchor 主光方向／色溫／光比、已批准關鍵幀 | 錨點圖／幀 |
-| 允許變化（有意差異） | V-002／V-003 的晝夜、情緒、場景切換、鏡頭運動、平台裁切 | 依據與批准人 |
+| 允許變化（有意差異） | T-002／T-003 的晝夜、情緒、場景切換、鏡頭運動、平台裁切 | 依據與批准人 |
 
-- **判停條件**：沒有獲批錨點或視覺聖經 → 停止「合格／不合格」判定，只交差異清單；先回 V-004／V-003／V-006 補 `anchorSet.json`、`characterLock`、`sceneLock`，再重審。不得用「模型都這樣」代替錨點。
+- **判停條件**：沒有獲批錨點或視覺聖經 → 停止「合格／不合格」判定，只交差異清單；先回 T-004／T-003／T-006 補 `anchorSet.json`、`characterLock`、`sceneLock`，再重審。不得用「模型都這樣」代替錨點。
 - 允許變化同時寫清：例如「A5→A6 由晝轉夜，色溫降為 3200K 為有意」「B2 為路人主體鏡，無主角參考為有意」；沒有依据的差異一律當非預期漂移。
 - 寫入 `auditFindings.json`：`anchorTable`、`allowedVariations[]`。
 
@@ -67,7 +67,7 @@
 | --- | --- | --- | --- |
 | `L1 局部後期` | 曝光、白平衡、局部飽和、銳度、顆粒、色帶、遮罩、邊緣、輕微材質 | 調色／遮罩／局部合成；保留原始版本 | 用同一 LUT 假裝全部匹配 |
 | `L2 定向匹配` | 參考圖／批准幀色光遷移、分層 relight、深度遮罩、接觸陰影、局部合成、狀態資產替換 | 以獲批錨點做定向匹配；寫明輸入與輸出 | 無證據的全局濾鏡 |
-| `L3 約束重建` | 身份、比例、軸線、空間、動作或關鍵光照關係錯誤 | 回 V-004／V-003／V-006 修 prompt、anchor、spaceMap，再重抽該鏡 | 盲抽碰運氣；用更多文字硬蓋錨點 |
+| `L3 約束重建` | 身份、比例、軸線、空間、動作或關鍵光照關係錯誤 | 回 T-004／T-003／T-006 修 prompt、anchor、spaceMap，再重抽該鏡 | 盲抽碰運氣；用更多文字硬蓋錨點 |
 | `L4 敘事裁決` | 兩鏡各自漂亮但敘事／空間無法並存 | 由具名導演／美術／品牌負責人裁決刪、換、改段落 | 演算法平均折中、無人批准硬放行 |
 
 - 每個問題只能有一個主修復路線、負責人、預估代價、複審條件。
@@ -110,6 +110,6 @@
 ## 9. 在 T-008 的執行位置
 
 - 先做 Step 3（逐張看聯繫表）與 Step 3.5–3.7（放大、continuityGate、角色鎖），再跑本矩陣；矩陣不取代逐幀證據。
-- 檢查時用 `V-006\telaAssets\refs\anchorSet.json`、`T-008\shots\_scene\<scene>\compare.jpg`、`Cxx_FACE.PNG` 並排圖；把矩陣截圖／拼圖另存 `T-008\shots\_matrix\`。
-- 若缺錨點（anchorSet、characterLock、sceneLock）→ 先記 `anchorGate: FAIL`，不得給最終 PASS，回 V-004／V-006 修上游。
+- 檢查時用 `T-006\telaAssets\refs\anchorSet.json`、`T-008\shots\_scene\<scene>\compare.jpg`、`Cxx_FACE.PNG` 並排圖；把矩陣截圖／拼圖另存 `T-008\shots\_matrix\`。
+- 若缺錨點（anchorSet、characterLock、sceneLock）→ 先記 `anchorGate: FAIL`，不得給最終 PASS，回 T-004／T-006 修上游。
 - 矩陣結果同步寫入 `auditReport.md` 第 6 節「跨鏡一致性矩陣」與 `auditReport.html` 的跨鏡矩陣區塊；Gate report 摘要引用 `finalVerdict`、3 級／2 級數量、遺留批准。

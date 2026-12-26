@@ -743,7 +743,7 @@ footer{margin-top:34px;border-top:1px solid var(--line);padding-top:12px;color:v
     </div>
     <div class="overview-grid">
       <div class="card">
-        <div class="cardhead"><h3>審計摘要</h3><span class="badge">${esc(manifest.skill || 'v8-tela-audit')}</span></div>
+        <div class="cardhead"><h3>審計摘要</h3><span class="badge">${esc(manifest.skill || 'T-telaPipeline（T-008）')}</span></div>
         <p style="white-space:pre-wrap;margin:0 0 8px">${esc(findings.summary || '尚未填寫摘要；請在 auditFindings.json 的 summary 欄位補充。')}</p>
         ${findings.coverage.notes ? `<p class="muted small">${esc(findings.coverage.notes)}</p>` : ''}
       </div>
@@ -865,7 +865,7 @@ footer{margin-top:34px;border-top:1px solid var(--line);padding-top:12px;color:v
   </section>
 
   <footer>
-    v8-tela-audit · 逐幀審計報告 · 產生時間 ${esc(manifest.createdAt || '')} · 證據來源：${esc(auditDir)}<br>
+    T-telaPipeline（T-008） · 逐幀審計報告 · 產生時間 ${esc(manifest.createdAt || '')} · 證據來源：${esc(auditDir)}<br>
     提醒：逐幀匯出與機器預掃描不等於語意審計；本報告結論須以實際查看全部聯繫表與回看原圖為依據。
   </footer>
 </div>

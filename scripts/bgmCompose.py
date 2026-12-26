@@ -728,7 +728,7 @@ def build_plan(brief: dict[str, Any], t008: dict[str, Any] | None, args: argpars
             "mix": cue["mixAdviceZh"] + " " + cue["ducking"],
         }
     plan = {
-        "skill": "v9-tela-sound-cover",
+        "skill": "T-telaPipeline（T-009）",
         "generator": "bgmCompose.py",
         "createdAt": datetime.now().isoformat(timespec="seconds"),
         "theme": theme,

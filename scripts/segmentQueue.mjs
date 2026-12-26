@@ -76,9 +76,9 @@ const branch = args.folder ? resolve(process.cwd(), String(args.folder)) : undef
 if (!branch || !existsSync(branch)) fail('缺少或找不到 --folder（分支目錄）');
 const videoDir = join(branch, 'T-007');
 const auditRoot = join(branch, 'T-008', 'segments');
-const promptsDir = join(branch, 'V-006', 'telaAssets', 'prompts');
-const refsDir = join(branch, 'V-006', 'telaAssets', 'refs');
-const manifestFile = join(branch, 'V-006', 'telaAssets', 'telaAssetManifest.json');
+const promptsDir = join(branch, 'T-006', 'telaAssets', 'prompts');
+const refsDir = join(branch, 'T-006', 'telaAssets', 'refs');
+const manifestFile = join(branch, 'T-006', 'telaAssets', 'telaAssetManifest.json');
 const stateFile = join(videoDir, 'segmentQueue.json');
 mkdirSync(videoDir, { recursive: true });
 
@@ -117,13 +117,13 @@ function resolveSegmentRefs(seg) {
   return (manifest?.refs || []).filter((r) => r.status === 'present' && r.file).map((r) => join(refsDir, r.file)).filter((f) => existsSync(f));
 }
 
-// 由 V-005 segments 建立初始佇列（V01..Vxx）
+// 由 T-005 segments 建立初始佇列（V01..Vxx）
 function buildBaseItems() {
-  const t005File = pickLatest(join(branch, 'V-005'), /^videoPrompts.*\.json$/i);
-  if (!t005File) fail(`找不到 V-005 videoPrompts JSON：${join(branch, 'V-005')}`);
+  const t005File = pickLatest(join(branch, 'T-005'), /^videoPrompts.*\.json$/i);
+  if (!t005File) fail(`找不到 T-005 videoPrompts JSON：${join(branch, 'T-005')}`);
   const t005 = JSON.parse(readFileSync(t005File, 'utf8'));
   const segments = [...(t005.segments || [])].sort((a, b) => Number(a.startSec) - Number(b.startSec));
-  if (!segments.length) fail('V-005 沒有 segments');
+  if (!segments.length) fail('T-005 沒有 segments');
   const letters = 'abcdefghijklmnopqrstuvwxyz';
   const npFile = ['np.txt', 'NP.txt', 'np.md'].map((name) => join(promptsDir, name)).find((p) => existsSync(p)) || null;
   const items = [];
@@ -270,7 +270,7 @@ function generateItem(item, stage) {
   if (stage === 'first') {
     const duration = Number(item.durationSec);
     if (!(duration >= 5)) {
-      console.error(`[segmentQueue] ${item.id} 生成片長 ${duration} 秒 < 5 秒：不得生成，請先依 V-005 規則併入前段或調整切點`);
+      console.error(`[segmentQueue] ${item.id} 生成片長 ${duration} 秒 < 5 秒：不得生成，請先依 T-005 規則併入前段或調整切點`);
       return false;
     }
     if (!item.promptFile || !existsSync(item.promptFile)) { console.error(`[segmentQueue] ${item.id} 找不到提示詞檔：${item.promptFile}`); return false; }
@@ -395,7 +395,7 @@ if (args.enqueueFix) {
     replaces.offsetSec = offsetSec;
   }
   const duration = Number(args.duration);
-  if (!(duration >= 5)) fail(`修正段生成片長 ${args.duration ?? '未提供'} 秒 < 5 秒：V-005 規則不得生成，請把 --duration 設為 ≥5 秒（合成時再裁到取代區間）`);
+  if (!(duration >= 5)) fail(`修正段生成片長 ${args.duration ?? '未提供'} 秒 < 5 秒：T-005 規則不得生成，請把 --duration 設為 ≥5 秒（合成時再裁到取代區間）`);
   const promptFile = args.promptFile ? resolve(process.cwd(), String(args.promptFile)) : undefined;
   if (!promptFile || !existsSync(promptFile)) fail('--enqueueFix 需要 --promptFile（修正段提示詞檔）');
   const refsArg = args.refs ? String(args.refs) : '';

@@ -1,5 +1,5 @@
 ---
-name: v7-tela-generate
+name: T-telaPipeline（T-007）
 version: 1.10.0
 description: T-007 Tela WebUI Ref2VA 影片生成技能（分段 storyboard 模式）：抽卡（一采）、試片、成片、二采、超分；每段只送 1 個 TELA storyboard job（A1→第 1 分鏡、A2→第 2 分鏡…，用 Tela 分鏡輸入各鏡提示詞，一整段生成），生成後才逐鏡 T-008 審計，問題鏡才單鏡雙錨重抽；一采全部 PASS 合成整段發給用戶確認，確認後才二采；二采全部 PASS 再發用戶審批，明確說通過後才超分；shotConcat frame-exact 拼接。**v1.10.0 硬規則：所有 TELA 生成（shotQueue／telaGenerate／server／watchdog）必須用 `scripts\launchHidden.vbs` 經 `wscript.exe //B //Nologo` 隱藏背景啟動，任何時候都不得開可見命令行窗口（用戶關窗會殺死子進程、打斷生成）。** 當使用者提到抽卡、試片、成片、二采、二采+超分、超分、Tela 生成、Ref2VA、storyboard、shotQueue、shotConcat、素材資料夾或 NP 反向提示詞時使用。
 allowed-tools:
@@ -25,25 +25,25 @@ metadata:
   step: 7
 ---
 
-# v7-tela-generate
+# T-telaPipeline（T-007）
 
 > **共用 TELA 隊列鐵則（2026-12-26 用戶定，不可違反）**：TELA WebUI（127.0.0.1:3002）係全機所有項目／session 共用嘅唯一隊列。所有生成（一采、單鏡重抽、二采、超分、試片）只准經正常渠道提交（`telaGenerate.mjs`／`shotQueue.mjs`／`generateRefAsset.mjs` 的 `POST /api/jobs`）並按先來後到排隊，只可以輪詢自己提交嘅 job；**禁止**：① 呼叫 `/api/jobs/:id/cancel` 取消任何 running／queued job（包括自己嘅排隊 job；要放棄只可以唔等佢）；② `DELETE /api/jobs/:id` 或改寫 TELA `server\data`／`outputs`；③ 直連常駐 `tela serve` 8765（`/v1/videos`、`/free` 等）繞過 3002 隊列插隊；④ `taskkill`／`Stop-Process`／`pkill` 或重啟 TELA server／serve 進程；⑤ 改 TELA 設定（`/api/system/*`、`/api/config`、`/api/models/init-dir`）。隊列被佔用只可以等，唔可以清隊。改技能腳本後必須跑 `node skills\T-telaPipeline\scripts\telaQueueGuard.mjs` PASS 才可交付（見「共用 TELA 隊列安全」）。
 
 
 > **現行標準＝分段 storyboard 模式（`shotQueue.mjs`＋`shotConcat.mjs`）**：**同段各鏡 refs 完全相同時**，每段（A、B…；每段 <60 秒、切點只在分鏡邊界）送 **1 個 TELA storyboard job**，把 `A1` 的提示詞放在該 job 第 1 個分鏡（shots[0]）、`A2` 第 2 個（shots[1]）…（依此類推），使用 Tela 的分鏡輸入各鏡提示詞，一整段一次生成（同段共用一組 ≤9 張全域 refs）；**若逐鏡 refs 不一致或任何一鏡 `refs` 為 0（典型：含路人／群眾鏡），`--stage first --auto` 會自動改為逐鏡生成（每鏡只送本鏡 refs；0 refs 走 T2VA 純文字），嚴禁把主角參考圖共用給路人鏡**。生成後才逐鏡 T-008 證據／審計，**審計後有問題的分鏡才單獨重抽**（`--code A5 --force` 單鏡重抽，其餘已通過鏡頭不動）。**人工確認 Gate**：一采全部通過→合成整段 `master_first.mp4` 發給用戶→用戶確認（`--approve first --note "…"`）→才二采（每段 1 個整段 canvas storyboard job）→二采全部通過→合成 `master_second.mp4` 發用戶審批→用戶明確說「通過」（`--approve second --note "…"`）→才超分（每段 1 個整段超分 job）。詳見「執行方式 9～11」。本文件下方「15 秒分鏡／A–E 字母檔／segmentQueue」段落只供舊 V01–V04 專案相容。
 >
-> **角色鎖前置硬規則（CHARACTER LOCK，2026-12-24 用戶定，不可跳）**：所有含 `Cxx` 角色（**男女主優先**）的鏡頭，生成／單鏡重抽前必須同時滿足：① prompt 含 `角色鎖（Cxx）：…`／`CHARACTER LOCK (Cxx): …` 且與 V-005／V-006 原文**逐字一致**（不得每鏡改寫）；② refs 同時含 `Cxx.PNG`（基準參考圖）＋`Cxx_FACE.PNG`（專用正面臉部錨定參考）；③ prompt 含固定角色臉身份句與負向詞（`不換臉／不變臉`、`no face morph／no identity drift／no face swap／no mid-shot face change`）。`telaGenerate.mjs` 在送出前執行硬檢，缺任一即 throw 拒生成、不呼叫 TELA；`shotQueue.mjs` 每次生成前必須確認 `shotQueue.json`／storyboard 的 refs 與最新 V-006 prompts 同步（不得沿用舊版缺 `Cxx_FACE.PNG` 的 9 圖共用池）。**單鏡重抽 A5／A6… 尤其不得漏帶 `Cxx_FACE.PNG` 或重寫角色鎖**；重抽後 T-008 先與前一通過鏡／`Cxx_FACE.PNG` 並排比對臉，臉一變即 FAIL。若同段各鏡 refs 不同（例如女主單人鏡只帶 C01＋C01_FACE＋場景），寧可逐鏡生成，不得為湊整段 storyboard 而把無關角色參考一起塞入。
+> **角色鎖前置硬規則（CHARACTER LOCK，2026-12-24 用戶定，不可跳）**：所有含 `Cxx` 角色（**男女主優先**）的鏡頭，生成／單鏡重抽前必須同時滿足：① prompt 含 `角色鎖（Cxx）：…`／`CHARACTER LOCK (Cxx): …` 且與 T-005／T-006 原文**逐字一致**（不得每鏡改寫）；② refs 同時含 `Cxx.PNG`（基準參考圖）＋`Cxx_FACE.PNG`（專用正面臉部錨定參考）；③ prompt 含固定角色臉身份句與負向詞（`不換臉／不變臉`、`no face morph／no identity drift／no face swap／no mid-shot face change`）。`telaGenerate.mjs` 在送出前執行硬檢，缺任一即 throw 拒生成、不呼叫 TELA；`shotQueue.mjs` 每次生成前必須確認 `shotQueue.json`／storyboard 的 refs 與最新 T-006 prompts 同步（不得沿用舊版缺 `Cxx_FACE.PNG` 的 9 圖共用池）。**單鏡重抽 A5／A6… 尤其不得漏帶 `Cxx_FACE.PNG` 或重寫角色鎖**；重抽後 T-008 先與前一通過鏡／`Cxx_FACE.PNG` 並排比對臉，臉一變即 FAIL。若同段各鏡 refs 不同（例如女主單人鏡只帶 C01＋C01_FACE＋場景），寧可逐鏡生成，不得為湊整段 storyboard 而把無關角色參考一起塞入。
 >
-> **重抽回歸＋場面調度硬規則（RETAKE REGRESSION，2026-12-25 用戶退回後定）**：單鏡重抽不能只修用戶點名的那一項；改 prompt 前先寫清楚「這次要在畫面上看到什麼」（例如：主角在鏡可辨、起身後空椅清楚可見、觀眾面向銀幕、鏡長只保留起身→小跑落樓梯）。重抽後必核對：① 角色鎖與 `Cxx_FACE.PNG`（連續鏡無臉部跳變）；② 場景錨點與前鏡一致（不得用舊記憶補背景造成佈局回漂）；③ 上位鏡／下一鏡動作、視線、座位狀態承接（起身後原位必須空著，不能被新觀眾填滿）；④ 有台詞鏡必跑 ASR 對字（`shotQueue` 已強制 `prepareAudit.py --asr`），無 `transcript.json` 不得 PASS；⑤ 產品／道具外形與狀態（PR01 正／側視比對）；⑥ 觀眾／群演朝向：screen-side 回望＝面向鏡頭（銀幕在鏡後）；越肩看銀幕＝多排背影面向畫面上方發光銀幕，禁止單排正面觀眾假裝看背後銀幕；⑦ 鏡長與動作覆蓋，多餘走道巡遊要刪。單鏡重抽的 `--aspect` 必須跟專案 `segments.json` 的 `aspect` 一致（R 系列本專案為 9:16，禁止硬寫 16:9；`shotQueue.mjs` 已加畫幅鎖，aspect 不一致直接拒跑）；反打／換機位／重抽帶 `--noChain`。若共用 `np.txt` 有與本鏡要求相反的詞（例如本鏡要觀眾背影＋銀幕入畫，但全局 negative 寫了 `audience showing backs to camera`／`rear-view back of the shirt`／`screen behind the audience`），必須為該鏡建專屬 `np_<code>.txt` 並同步 `shotQueue.json`（items[].negativePromptFile）與 manifest，唔可以照用衝突 negative。要改鏡長（frames）時：先停 shotQueue，再同步改 `shotQueue.json` 的 frames／alignedSec／timelineStartFrame／EndFrame／segments 與 V-006 manifest（及必要之上游），重算時間軸後才啟動 queue；不可跑途中改檔。重抽後母版必須重拼、邊界圖重看、T-008 語意審計（步驟 3.9）全 PASS 才可再發用戶。
+> **重抽回歸＋場面調度硬規則（RETAKE REGRESSION，2026-12-25 用戶退回後定）**：單鏡重抽不能只修用戶點名的那一項；改 prompt 前先寫清楚「這次要在畫面上看到什麼」（例如：主角在鏡可辨、起身後空椅清楚可見、觀眾面向銀幕、鏡長只保留起身→小跑落樓梯）。重抽後必核對：① 角色鎖與 `Cxx_FACE.PNG`（連續鏡無臉部跳變）；② 場景錨點與前鏡一致（不得用舊記憶補背景造成佈局回漂）；③ 上位鏡／下一鏡動作、視線、座位狀態承接（起身後原位必須空著，不能被新觀眾填滿）；④ 有台詞鏡必跑 ASR 對字（`shotQueue` 已強制 `prepareAudit.py --asr`），無 `transcript.json` 不得 PASS；⑤ 產品／道具外形與狀態（PR01 正／側視比對）；⑥ 觀眾／群演朝向：screen-side 回望＝面向鏡頭（銀幕在鏡後）；越肩看銀幕＝多排背影面向畫面上方發光銀幕，禁止單排正面觀眾假裝看背後銀幕；⑦ 鏡長與動作覆蓋，多餘走道巡遊要刪。單鏡重抽的 `--aspect` 必須跟專案 `segments.json` 的 `aspect` 一致（R 系列本專案為 9:16，禁止硬寫 16:9；`shotQueue.mjs` 已加畫幅鎖，aspect 不一致直接拒跑）；反打／換機位／重抽帶 `--noChain`。若共用 `np.txt` 有與本鏡要求相反的詞（例如本鏡要觀眾背影＋銀幕入畫，但全局 negative 寫了 `audience showing backs to camera`／`rear-view back of the shirt`／`screen behind the audience`），必須為該鏡建專屬 `np_<code>.txt` 並同步 `shotQueue.json`（items[].negativePromptFile）與 manifest，唔可以照用衝突 negative。要改鏡長（frames）時：先停 shotQueue，再同步改 `shotQueue.json` 的 frames／alignedSec／timelineStartFrame／EndFrame／segments 與 T-006 manifest（及必要之上游），重算時間軸後才啟動 queue；不可跑途中改檔。重抽後母版必須重拼、邊界圖重看、T-008 語意審計（步驟 3.9）全 PASS 才可再發用戶。
 >
-> **場景鎖＋人物站位鎖＋銀幕內容鎖（SCENE / BLOCKING / SCREEN CONTENT LOCK，2026-12-25 用戶定，不可跳）**：凡有固定影院／觀眾席／舞台座位等會跨鏡重複出現的場景，不可只靠提示詞文字讓模型每鏡自由發揮；生成前必須先在 `V-006/telaAssets/refs/` 建立 canonical 鎖定圖，並在 `telaAssetManifest.json` 的 `sceneLocks` 與相關鏡欄位登記：① **站位主圖 `SC03_BLOCKING`（或對應場景名）**：用 `image_edit` 以最新角色參考圖（`Cxx.PNG`＋`Cxx_FACE.PNG`）、場景圖（`SCxx.PNG`）與群眾圖（`C04.PNG`）生成，畫面要清楚看到主角固定座位（如第 4 排 7 座、畫面中右、非最前排非最側）、左右鄰座（衣著、眼鏡、髮型逐項寫死）、走道方向（house-right 在 screen-side 鏡頭＝畫面左側）、滿座觀眾密度與前景排數；② **銀幕內容只作審計對照，不是生成鎖（2026-12-25 用戶定）**：不要拿其他鏡頭裁出的「銀幕內容鎖」圖放入生成 refs——它只是一個鏡頭畫面，會把生成帶偏；`SCREEN_<角色>_LOCK` 只保留在 T-008 審計時作內容對照。A20 這類銀幕入畫鏡生成時 refs 必須齊備該角色 `Cxx.PNG`＋`Cxx_FACE.PNG`、產品 `PRxx.PNG`（**不放銀幕鎖圖**），prompt 用 `SCREEN CONTENT` 段把銀幕上的人物衣著／行為、產品外形、背景（青藍 bokeh）、無文字無其他主持寫死，讓模型按角色與產品參考圖正確生成該鏡；負向寫明禁止其他主持／白西裝女主持／成熟女性／文字字幕；③ **`SCENE_BLOCKING_LOCK.md`**：用文字寫死場景幾何、座位、鄰座、觀眾朝向與逐鏡套用清單。**所有站位相關鏡的 refs 必須包含站位鎖定圖（總數 ≤9）**，prompt 必須加入 `BLOCKING LOCK` 段，逐項寫死座位、左右鄰座、觀眾密度、走道方向；角色台詞與動作不得凌駕站位鎖。**禁止再出現**：左右鄰座一時空一時有人、主角一時像最前排一時在最側邊、全場觀眾突然消失或只剩一排、銀幕突然出現其他女主持／白西裝主持／字幕文字。單鏡重抽後回歸核對新增 `blocking` 五項（座位／左鄰／右鄰／觀眾密度／走道方向）＋銀幕內容（主持身份、衣著、產品）；任一項漂移即 FAIL，不得以 S3「觀感可接受」放行。
+> **場景鎖＋人物站位鎖＋銀幕內容鎖（SCENE / BLOCKING / SCREEN CONTENT LOCK，2026-12-25 用戶定，不可跳）**：凡有固定影院／觀眾席／舞台座位等會跨鏡重複出現的場景，不可只靠提示詞文字讓模型每鏡自由發揮；生成前必須先在 `T-006/telaAssets/refs/` 建立 canonical 鎖定圖，並在 `telaAssetManifest.json` 的 `sceneLocks` 與相關鏡欄位登記：① **站位主圖 `SC03_BLOCKING`（或對應場景名）**：用 `image_edit` 以最新角色參考圖（`Cxx.PNG`＋`Cxx_FACE.PNG`）、場景圖（`SCxx.PNG`）與群眾圖（`C04.PNG`）生成，畫面要清楚看到主角固定座位（如第 4 排 7 座、畫面中右、非最前排非最側）、左右鄰座（衣著、眼鏡、髮型逐項寫死）、走道方向（house-right 在 screen-side 鏡頭＝畫面左側）、滿座觀眾密度與前景排數；② **銀幕內容只作審計對照，不是生成鎖（2026-12-25 用戶定）**：不要拿其他鏡頭裁出的「銀幕內容鎖」圖放入生成 refs——它只是一個鏡頭畫面，會把生成帶偏；`SCREEN_<角色>_LOCK` 只保留在 T-008 審計時作內容對照。A20 這類銀幕入畫鏡生成時 refs 必須齊備該角色 `Cxx.PNG`＋`Cxx_FACE.PNG`、產品 `PRxx.PNG`（**不放銀幕鎖圖**），prompt 用 `SCREEN CONTENT` 段把銀幕上的人物衣著／行為、產品外形、背景（青藍 bokeh）、無文字無其他主持寫死，讓模型按角色與產品參考圖正確生成該鏡；負向寫明禁止其他主持／白西裝女主持／成熟女性／文字字幕；③ **`SCENE_BLOCKING_LOCK.md`**：用文字寫死場景幾何、座位、鄰座、觀眾朝向與逐鏡套用清單。**所有站位相關鏡的 refs 必須包含站位鎖定圖（總數 ≤9）**，prompt 必須加入 `BLOCKING LOCK` 段，逐項寫死座位、左右鄰座、觀眾密度、走道方向；角色台詞與動作不得凌駕站位鎖。**禁止再出現**：左右鄰座一時空一時有人、主角一時像最前排一時在最側邊、全場觀眾突然消失或只剩一排、銀幕突然出現其他女主持／白西裝主持／字幕文字。單鏡重抽後回歸核對新增 `blocking` 五項（座位／左鄰／右鄰／觀眾密度／走道方向）＋銀幕內容（主持身份、衣著、產品）；任一項漂移即 FAIL，不得以 S3「觀感可接受」放行。
 > **場景資產五步流程（SCENE ANCHOR CHAIN r13，2026-12-26 用戶定，不可跳）**：場景錨圖一律按「① 施工圖 `SCxx_PLAN`（室內＝鳥瞰俯視圖／戶外＝微縮模型圖；只作布局母版，不入 refs）→ ② 標注圖 `SCxx_PLAN_annot`（A／B 機位＋人物站位：A＝俯視圖左上角面向右下角、B＝右下角面向左上角）→ ③ A／B 白模圖 `SCxx_clay_CAM_A`／`SCxx_clay_CAM_B`（3D 光線投射幾何真值）→ ④ 渲染寫實空景錨圖 `SCxx_CAM_A`／`SCxx_CAM_B`（16:9、純空景無人物）→ ⑤ 場景資產審計 PASS 才入 refs」生成；**每鏡 refs 只放自己機位嗰張**（A 機位鏡用 CAM_A、B 機位鏡用 CAM_B）；施工圖／標注圖／白模圖不得入 refs；wide 主視角 BLOCKING→反打 OTS_A／OTS_B 派生鏈、逐分鏡角度圖、360° 白模視頻一律已廢止；重投用 `--noChain --firstFrame <該機位錨圖>` 硬錨。
 
 > **開場站姿硬錨規則（2026-12-26 用戶退回 A10 r2「F1–F12 又重新坐著起身」後定，不可跳）**：凡本鏡要求開場已站立／已起身（actionState.stateIn 為 standing／moving／aisle），而站位鎖圖（SC03_BLOCKING 等）上主角仍是坐姿時，**不得只靠 prompt 的 STATE IN LOCK 文字**——Tela 會把站位鎖圖的坐姿複製成開場：r2 即使 prompt 寫了「ALREADY FULLY STANDING / NO sitting」，成片仍在 F1–F5 坐著、F6–F12 重新起身（T-008 必須判 S1 FAIL）。必須改用**站姿首幀硬錨**：`shotQueue.mjs --stage first --code <鏡> --force --noChain --firstFrame <站姿首幀.png>`（首幀取自已通過的站立鏡原幀，或本鏡正確站姿首幀，存檔如 `T-007/logs_v36/v312_review/A10_r1_F1_anchor.png`），並在 prompt 明寫「站位鎖圖只作座位／鄰座／走道／觀眾密度佈局，圖中坐姿主角不是姿勢參考，任何一幀都不得複製其坐姿」，negative 加 `C02 seated at start / sitting up out of cinema chair / seated-to-standing transition / hands pushing on armrests`。重抽後第一幀目視若見坐姿／起身＝S1 FAIL，不接受「之後有站起來」放行。
 >
 > **口型＋跨鏡動作狀態＋主角銀幕覆蓋硬規則（2026-12-25 用戶退回 v3.9 後新增，不可跳）**：
 > ① **口型（LIP-SYNC）**：凡主角在鏡說話的台詞鏡（正／四分之三面、近景或中景），manifest 必須標 `lipSyncRequired: true`；prompt 必須寫 `LIP-SYNC SPEECH LOCK` 段——F1 起說話者臉大、亮、清晰、正面/四分之三、全程在框且無遮掩，台詞在鏡長 80% 前講完，逐字對應嘴形開合（唇、下頜、牙齒可見），說完才收笑／停住；臉在台詞期間移出畫框、只露肩背、嘴閉著或嘴動與語音包絡不符 → 一采 FAIL 重抽。台詞不要與「畫外音」混在同一鏡：**同一鏡只准一個說話人**；若上一句是 C01 畫外音、下一句是 C02 在鏡說話，必須拆成兩鏡（C01 那句要有 C01 本人正面銀幕鏡）——嚴禁 `speaker:"C01（畫外）→C02"` 這種混合鏡。C01／C02 的畫外音台詞（例：反應句）必須在 manifest 明寫 `voiceOverApproved: true`，否則主角金句一律要有本人在鏡／銀幕鏡頭；C01 在鏡台詞鏡 refs 必須同時有 `C01.PNG`＋`C01_FACE.PNG`＋`SC02*.PNG`。畫外音時畫面人物必須嘴唇閉合、下頜不動。
-> ② **跨鏡動作狀態鎖（ACTION STATE）**：凡連續出現同一角色身體動作的鏡頭，manifest 每鏡必須寫 `actionState: {character:"C02", stateIn, stateOut, note}`，prompt 必須寫 `STATE IN LOCK` 段講明 F1 起角色姿勢（例：「F1 已完全直立、自己的椅翻起留空、本鏡沒有任何坐下或起身動作」）。上一鏡 `stateOut` 是 standing／moving，下一鏡 `stateIn` 只准 standing／moving（逐字狀態鏈要能對上），**嚴禁又 seated／rising／半坐起／重新起身**；已起身後的下一個身體鏡要按上一鏡尾幀姿態起拍（A7 起身 → A10 已站立 → A12 已在走道小跑，禁止 A10/A12 回到坐姿）。改動作鏈時要同步 R-004 分鏡、V-006 manifest、T-007 shotQueue、prompt 四層，並在 T-008 `actionStateAudit` 交首／尾幀證據。
+> ② **跨鏡動作狀態鎖（ACTION STATE）**：凡連續出現同一角色身體動作的鏡頭，manifest 每鏡必須寫 `actionState: {character:"C02", stateIn, stateOut, note}`，prompt 必須寫 `STATE IN LOCK` 段講明 F1 起角色姿勢（例：「F1 已完全直立、自己的椅翻起留空、本鏡沒有任何坐下或起身動作」）。上一鏡 `stateOut` 是 standing／moving，下一鏡 `stateIn` 只准 standing／moving（逐字狀態鏈要能對上），**嚴禁又 seated／rising／半坐起／重新起身**；已起身後的下一個身體鏡要按上一鏡尾幀姿態起拍（A7 起身 → A10 已站立 → A12 已在走道小跑，禁止 A10/A12 回到坐姿）。改動作鏈時要同步 R-004 分鏡、T-006 manifest、T-007 shotQueue、prompt 四層，並在 T-008 `actionStateAudit` 交首／尾幀證據。
 > ③ **重抽前自我回歸**：任何重抽提交前先把「這次畫面必須看到什麼」寫進 prompt：① 角色姿勢 F1 是什麼（不可與前鏡矛盾）；② 台詞由誰講、畫面哪一位開口、嘴何時停；③ 主角在鏡鏡頭是否有本人正面／四分之三臉在框；④ 銀幕內外位置與銀幕鎖；⑤ 鏡長是否容納全部動作（17k+5 對齊：22/39/56/73 幀）。T-008 會用 `lipSyncGate.py` 真量測口型、用 `auditIntegrityCheck.mjs` 硬檢 `lipSyncAudit`／`actionStateAudit`／主角畫外音批准，未 PASS 不得交付母版。
 
 透過本機 Tela WebUI API 執行六個指令。所有指令都支援多鏡頭 `shots`、二采、超分、`saveShots`、LoRA 與 `refs`（不使用 RefMod，`refmods` 一律清空）。
@@ -53,15 +53,15 @@ metadata:
 
 > 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `E:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。
 >
-> 1. **開始 T-007 前必做（pull）**：先拉取 GitHub 最新版（包括上游 V-006 `telaAssets`），`ok:true` 才開始：
+> 1. **開始 T-007 前必做（pull）**：先拉取 GitHub 最新版（包括上游 T-006 `telaAssets`），`ok:true` 才開始：
 >    ```powershell
 >    # cwd = D:\Los-TELA-WebUI-Windows
->    node skills\videoSkills\v0-projectsSync\scripts\v0-sync.mjs pull
+>    node skills\T-telaPipeline\scripts\projectsSync.mjs pull
 >    ```
 >    回傳 `ok:false`（衝突／認證）先停低如實報告並解決，未同步不得開始。
 > 2. **T-007 完成後必做（sync）**：每完成一輪 run／生成（或整步完成）立即把 `<productSlug>/<videoSlug>/T-007` commit＋push 到 `fisherlo1995/projects`，回傳 `ok:true` 且 `pushed:true` 才算同步成功：
 >    ```powershell
->    node skills\videoSkills\v0-projectsSync\scripts\v0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：<productSlug>/<videoSlug> 逐鏡生成"
+>    node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：<productSlug>/<videoSlug> 逐鏡生成"
 >    ```
 > 3. 同步後本機與 GitHub 一致；下一個 T-008 開始時會再 pull 檢查更新。
 
@@ -85,7 +85,7 @@ metadata:
 >
 > **重抽決策規則（避免無限抽卡；2026-12-22 alienScience60sV2 實例）**：
 > 1. 一采 FAIL → 先判問題類型：台詞重複／缺字（隨機）→ 可直接再抽 1–2 次；場景漂移／插腳外露／角色膚色（結構性）→ 不要盲抽，先改提示詞再抽。
-> 2. 同類問題**連續 2 次重抽仍出現** → 停止抽卡，回饋 V-005 改提示詞（正面描述取代否定句、簡化背景、對齊成功鏡頭的鏡頭句）；改完再抽 1–2 次。
+> 2. 同類問題**連續 2 次重抽仍出現** → 停止抽卡，回饋 T-005 改提示詞（正面描述取代否定句、簡化背景、對齊成功鏡頭的鏡頭句）；改完再抽 1–2 次。
 > 3. 同一段累計重抽 **≥5 次**仍 FAIL → 停下來回報用戶（列出各次結果與最佳版本），不要無限重抽（V01 一采曾重抽 10 次，最佳 1817bae6 僅床頭板方向仍左後）。
 > 4. 每階段（一采／二采／超分）都要獨立全套審計（T-008 17p–17v）；一采 PASS 才進二采（避免把漂移帶到二采／超分）。
 
@@ -121,8 +121,8 @@ metadata:
 ```text
 E:/projects/kuFeiShaCharger/
   alienScience60s/
-    V-002/ … V-005/           ← 前期腳本、分鏡、素材
-    V-006/telaAssets/         ← 本次提示詞與參考素材
+    T-002/ … T-005/           ← 前期腳本、分鏡、素材
+    T-006/telaAssets/         ← 本次提示詞與參考素材
       prompts/a.txt … e.txt、np.txt
       refs/1.PNG … 9.PNG
     T-007/                    ← T-007 生成產物與 HTML 報告
@@ -132,9 +132,9 @@ E:/projects/kuFeiShaCharger/
   shortDrama15s/ …
 ```
 
-舊結構 `<專案>/videos/V-006/telaAssets/` 仍支援（產物存到 `<專案>/videos/T-007/`）。
+舊結構 `<專案>/videos/T-006/telaAssets/` 仍支援（產物存到 `<專案>/videos/T-007/`）。
 
-G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/`，`G-剧情带货15秒技能` 四步流程）與 R 系列分支（`<branch>/R-005/...`）同樣直接支援：`shotQueue.mjs` 會讀 `G-004`（沒有才回退 `R-005`）的 `telaAssets/segments.json` 的 `shots[]`（欄位 `code`、`shotId`、`segment`、`orderInSegment`、`startSec`、`endSec`、`frames`、`alignedSec`、`promptFile`、`negativePromptFile`、`refs`），refs 解析自同目錄 `telaAssets/refs/`，產物仍存到 `<branch>/T-007/`。優先順序：V-006 manifest → V-005 `shotPrompts` → G-004 `segments.json` → R-005 `segments.json`。
+G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/`，`G-剧情带货15秒技能` 四步流程）與 R 系列分支（`<branch>/R-005/...`）同樣直接支援：`shotQueue.mjs` 會讀 `G-004`（沒有才回退 `R-005`）的 `telaAssets/segments.json` 的 `shots[]`（欄位 `code`、`shotId`、`segment`、`orderInSegment`、`startSec`、`endSec`、`frames`、`alignedSec`、`promptFile`、`negativePromptFile`、`refs`），refs 解析自同目錄 `telaAssets/refs/`，產物仍存到 `<branch>/T-007/`。優先順序：T-006 manifest → T-005 `shotPrompts` → G-004 `segments.json` → R-005 `segments.json`。
 
 - `--folder`／`--repo` 可指向：
   - 分支目錄本身（例如 `E:/projects/kuFeiShaCharger/alienScience60s`，會自動尋找唯一 `telaAssets`）
@@ -196,10 +196,10 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
    - 回報時提供 `reportPath` 與 `[HTML 報告](computer:///...)` 連結。
 6. **素材完整性檢查（生成前自動）**：
    - 生成前檢查：分鏡提示詞（A–E）、NP 反向提示詞、`refs/` 參考素材、模型與 LoRA。
-   - 若缺失，腳本會停止並輸出缺失清單、V-004（`V-004/assetExtraction.md`）可用資產提示詞摘要與 JSON（`needsUserConfirm: true`）。
-   - **必須詢問使用者**：「素材缺失（列出項目），是否使用 V-004 中的提示詞生成缺失素材？」
-   - 使用者同意後，加 `--generateMissing` 重跑：腳本以 Tela `H3-Image` 依 V-004 提示詞生成缺失參考圖（存為 `refs/t003_<資產ID>.png`；可用 `--generateAssets C01,SC01` 指定資產）；NP 缺失則以 V-004 負面詞合併寫入 `prompts/np.txt`。
-   - 分鏡提示詞（A–E）缺失時 V-004 無法補（需 V-003／V-005），腳本會報錯提示先補分鏡提示詞。
+   - 若缺失，腳本會停止並輸出缺失清單、T-004（`T-004/assetExtraction.md`）可用資產提示詞摘要與 JSON（`needsUserConfirm: true`）。
+   - **必須詢問使用者**：「素材缺失（列出項目），是否使用 T-004 中的提示詞生成缺失素材？」
+   - 使用者同意後，加 `--generateMissing` 重跑：腳本以 Tela `H3-Image` 依 T-004 提示詞生成缺失參考圖（存為 `refs/t003_<資產ID>.png`；可用 `--generateAssets C01,SC01` 指定資產）；NP 缺失則以 T-004 負面詞合併寫入 `prompts/np.txt`。
+   - 分鏡提示詞（A–E）缺失時 T-004 無法補（需 T-003／T-005），腳本會報錯提示先補分鏡提示詞。
 7. **人臉修復（facefix）**：
    - 獨立指令：`人臉修復 --folder <分支目錄> --source <jobId或影片路徑>`（省略 `--source` 取最新完成成片）。
    - 人臉有問題時**優先使用 Tela 高清修臉**（`facefix`），不要為人臉問題重抽整鏡。
@@ -224,7 +224,7 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
    - 之後**必須自動接續執行 T-008 流程**（逐張查看聯繫表、必要時回看原圖、輸出審計報告），不可只停在生成完成。
    - 可用 `--noAutoAudit` 關閉自動 T-008。
 11. **分段 storyboard 佇列（`shotQueue.mjs`，現行標準）：一整段＝一個 Tela storyboard job、A1→第 1 分鏡／A2→第 2 分鏡…、生成後才逐鏡審計與問題鏡重抽、兩道人工確認 Gate**
-   - 依據：`V-005` `shotPrompts[]` → `V-006` `prompts/A1.txt…`＋`telaAssetManifest.json` `shots[]`（每鏡 frames／refs；**同段各鏡 refs 必須同序同內容且 ≤9 張**）。T-007 把全片按原順序**平均分段、每段少於 60 秒、切點只在分鏡邊界**（例 63.792 秒＝1531 幀→A1–A12、B1–B12 兩段）；`A1`＝第一段第一個分鏡；`A1` 提示詞放 Tela 分鏡第 1 鏡、`A2` 第 2 鏡…。**已移除「每段不得少於 5 秒」規則**（TELA 最短 5 幀）。
+   - 依據：`T-005` `shotPrompts[]` → `T-006` `prompts/A1.txt…`＋`telaAssetManifest.json` `shots[]`（每鏡 frames／refs；**同段各鏡 refs 必須同序同內容且 ≤9 張**）。T-007 把全片按原順序**平均分段、每段少於 60 秒、切點只在分鏡邊界**（例 63.792 秒＝1531 幀→A1–A12、B1–B12 兩段）；`A1`＝第一段第一個分鏡；`A1` 提示詞放 Tela 分鏡第 1 鏡、`A2` 第 2 鏡…。**已移除「每段不得少於 5 秒」規則**（TELA 最短 5 幀）。
    - 佇列狀態存 `<分支目錄>/T-007/shotQueue.json`（version 4、mode `storyboard`：`segments[]`、`segmentStages`、`approvals{first,second}`、逐鏡 `items[]`）；逐鏡成片命名：一采 `A1.mp4`、二采 `A1_second.mp4`、超分 `A1_upscale.mp4`；段 job 原片 `T-007/segments/<seg>_<stage>_job.mp4`；storyboard 計畫 `T-007/plans/<seg>_<stage>_storyboard.json`；母版 `T-007/master_first.mp4`／`master_second.mp4`／`master_upscale.mp4`（段母版 `A_first.mp4`…）；審計目錄 `<分支目錄>/T-008/shots/<A1>／<A1_second>／<A1_upscale>`。
    - **一采（整段 storyboard 單一 job）**：
      ```bash
@@ -302,7 +302,7 @@ TELA 的「接上一分鏡」**不是重疊幀**——重疊 0 幀。`shots[].ch
 
 - **重抽 prompt 最低要求（2026-12-25 影院 v3.7 退回後定）**：① 主角鏡的 `[Shot 1]` 必須寫明主角在畫面的可見度（如 `C02 fills the centre of the frame from the chest up, face large and sharp`；禁止只寫 `Near shot of audience rows` 而讓模型生成萬人大遠景）；② 動作完成後的可見狀態要寫進畫面主體（起身鏡：`the vacated seat flips up and stays clearly empty beside him`；小跑鏡：`rise and step out in first third, jog down stairs in last two thirds`），不要只寫「起身」；③ 觀眾席鏡要明確寫攝影機與銀幕方向（screen-side vs over-the-shoulder-to-screen），越肩鏡用 `three to four tiered rows seen from behind, backs of heads and shoulders toward camera, glowing screen visible in upper third`；④ 同段既有 `np.txt` 若與新鏡頭要求衝突，改用該鏡專屬 negative 檔；⑤ 重抽後必須看全部聯繫表與原幀，按 T-008 步驟 3.9 六項語意清單逐項寫 `semanticStagingAudit`，不是只量 gate。
 
-- **分段 storyboard 模式（現行）**：初次一采一律 `shotQueue.mjs --stage first --auto --segment A`——**同段各鏡 refs 完全相同時**才整段一個 storyboard job；**逐鏡 refs 不一致或任何一鏡 refs 為 0 時，`shotQueue` 自動改為逐鏡生成（每鏡只送本鏡 refs）**，避免 TELA 整段共用一組 refs 把主角圖送給路人鏡。只有 T-008 審計後的問題鏡才用 `shotQueue.mjs --stage first --code A5 --force`（單鏡雙錨，不自動尾錨），二采／超分問題鏡用 `--stage second|upscale --code A5 --force` 只重做該鏡該階段；提示詞改 `<分支目錄>/V-006/telaAssets/prompts/A5.txt` 或 `T-008/localRegen/prompts/A5.txt`（取較新）；不要用舊 `--onlyShot 15 秒段` 整段重抽。
+- **分段 storyboard 模式（現行）**：初次一采一律 `shotQueue.mjs --stage first --auto --segment A`——**同段各鏡 refs 完全相同時**才整段一個 storyboard job；**逐鏡 refs 不一致或任何一鏡 refs 為 0 時，`shotQueue` 自動改為逐鏡生成（每鏡只送本鏡 refs）**，避免 TELA 整段共用一組 refs 把主角圖送給路人鏡。只有 T-008 審計後的問題鏡才用 `shotQueue.mjs --stage first --code A5 --force`（單鏡雙錨，不自動尾錨），二采／超分問題鏡用 `--stage second|upscale --code A5 --force` 只重做該鏡該階段；提示詞改 `<分支目錄>/T-006/telaAssets/prompts/A5.txt` 或 `T-008/localRegen/prompts/A5.txt`（取較新）；不要用舊 `--onlyShot 15 秒段` 整段重抽。
 - **逐鏡 refs／路人鏡硬規則（2026-12-24 用戶定）**：
   - 每鏡 `refs` 0–9 張，只列本鏡實際使用的圖；**禁止「Fixed four-image reference pool（C01/C12/SC09/PR01）」或列出未使用圖名**——故事版整段 job 一組 refs 共用是路人套主角臉的根因。
   - **含路人、群眾、店員群、同伴的鏡**：`refs` 不得包含主角參考圖；沒有本鏡角色資產時 `refs: []`，`telaGenerate` 會自動用 `mode:'T2VA'` 純文字生成（已實測 A2 73 幀）；每個路人要有獨立外貌描述（年齡／臉型／髮型／身高體型／衣著顏色款式／配件／舉止）與 `Background extras lock:`，負面詞含 `background extras cloned from reference faces`、`lead face duplicated on any extra`、`background people resembling C01 or C12`、`crowd wearing white aprons copied from character sheets`、`duplicated faces`、`cloned people` 等。
@@ -315,7 +315,7 @@ TELA 的「接上一分鏡」**不是重疊幀**——重疊 0 幀。`shots[].ch
 
 1. **鏡長要夠**：爆炸消失鏡的 frames 必須容納「完整台詞＋停半拍（0.15–0.25s）＋爆炸吞噬（2–3 幀起爆、尾幀完全消失）」；原鏡一句話被硬塞進 2 秒、模型就會邊說邊爆或講完即黑。需要加長時，改 nearest `17k+5` 幀（24fps），同步更新 `shotQueue.json` `frames/alignedSec/timelineStartFrame/EndFrame`、`R-005/telaAssets/segments.json`、`videoPrompts.json`、`R-003/script.json`、`R-004/storyboard.json`，並重跑 `r-check-prompts.mjs` PASS、保持 A/B 分段均分（例 A 段總幀不得大於 B 段＋最後一鏡過多，否則 z-check 會把最後一鏡切去 B 段）。**edit queue 前先停掉正在跑的 shotQueue**——shotQueue 啟動時把 frames 讀進記憶體，跑途中改檔之後仍會用舊 frames 生成。
 2. **錨點**：爆炸起爆鏡（角色被炸沒）`chain` 可 `false`（避免上一鏡角色／尾幀污染，尤其上鏡是不同人物）；爆炸延續鏡（同場景、同位置、上一鏡已完全炸沒）必須用上一鏡「濃煙尾幀」作 `--firstFrame` 錨點（`--refs` 同時只放該尾幀、切勿放主角參考圖）自然接續。**教訓（2026-12-24 A10）**：延續鏡若用 T2VA 無錨生成，即使 prompt 寫了 `CONTINUITY LOCK`／`Reference images supplied: none`，模型仍會從乾淨畫面重置、把已炸沒的人重新生成出來；拍板驗收必須看「第 1 幀」是否已濃煙全屏，首幀乾淨即 FAIL。`--firstFrame` 只支援 Ref2VA，單放 `--refs <上一鏡尾幀.png>`＋`--firstFrame <同一張>`，prompt 的 reference 段改寫「`<Picture 1>` is ONLY the previous shot's final smoke frame (continuity anchor, no face, no person); never bring back the muscular man」；`shotQueue` 對延續鏡 `chain=true` 也要核對送出的 refs 只有尾幀圖。**不得**用 `--lastFrame` 指向下一鏡（避免尾錨跳幀）。
-3. **提示詞**：必須含 V-005 `Step 3c` 五鎖（Speech→Pause→Blast 時序鎖／Total Erasure 消失鎖／Audible BOOM 音效鎖／Post-blast Continuity 延續鎖／Center-of-Body Origin 起爆中心鎖），`overall_soundscape` 寫清 `one loud punchy explosion BOOM ... at the exact burst onset`，negative 必須是該鏡專屬爆炸 negative（見 V-005 Step 3c），不可只共用一條 A_negative。
+3. **提示詞**：必須含 T-005 `Step 3c` 五鎖（Speech→Pause→Blast 時序鎖／Total Erasure 消失鎖／Audible BOOM 音效鎖／Post-blast Continuity 延續鎖／Center-of-Body Origin 起爆中心鎖），`overall_soundscape` 寫清 `one loud punchy explosion BOOM ... at the exact burst onset`，negative 必須是該鏡專屬爆炸 negative（見 T-005 Step 3c），不可只共用一條 A_negative。
 4. **重抽批次**：只重抽審計 FAIL 或爆炸／路人硬規則不符的鏡（`--stage first --code ... --force`）；一批 10+ 鏡時背景執行、逐 job 監控；**不要中途改 frames/refs 後仍用同一 shotQueue 進程**（見第 1 條），要改就先停進程、改完 `r-check-prompts` PASS 再重啟批次。
 5. **音效驗收**：TELA 生成後若爆炸鏡 LUFS 低於周圍正常台詞鏡明顯偏低（例 < -20 LUFS）、音軌近靜音或只有悶響，T-008 判 FAIL，不可放行；後期用 T-009／合成 SFX 在爆炸起始格補 `BOOM（低頻 thump＋air blast＋debris）`，不得蓋台詞、不得蓋下句；延續鏡（如 A10）保留 boom 尾音＋room tone，不能乾淨重置成靜音。合成 BOOM 驗收：爆炸起爆後 0.4s 內 RMS 需明顯高於台詞段（實測 A4 原音 explosion/dialogue≈0.5 不合格，補 boom 後 explosion RMS≈0.39 vs dialogue≈0.12），峰值 limiter ≤ -0.5 dBFS，不得 clipping。
 6. **台詞時序、口型同步與禁止後期改速（ASR＋Lip-Sync 硬驗收，2026-12-24 音畫錯位教訓）**：TELA 的畫面爆炸時間與語音長度常不一致——長台詞塞短幀數時，視覺已起爆但 ASR 顯示最後一字落在爆炸後（A2 原版語音到 3.32s、爆炸 2.79s；A7 原版語音 2.02s、爆炸 1.33s）。**ASR 實測只證明語音內容與時間，不代表口型同步**：每個爆炸鏡用 `faster_whisper`（CPU int8、word_timestamps）量 `speech_end_sec`，要求 `blast_sec（起爆幀/24） ≥ speech_end_sec + 0.04s`（理想 +0.1–0.25s）。**絕對禁止**對有可見說話人（on-screen lips）的鏡頭做後期 `atempo`／剪接／平移／變速重組台詞音軌——這會令嘴型與聲音完全對不上（A2 後期把原音切出、atempo=1.22、提前到 0.18s，正是用戶退回的主因）；`ASR 通過` 不能當成口型同步。時序不合格的處理次序：① 改 prompt 加入幀級 `TIMING LOCK (N frames / X.XXXs): line occupies frames A–B ONLY; lips close frame B+1; silent pause frames B+1–C; explosion begins at frame C+1 and NOT earlier`（A2 90 幀寫 frames 2–66 台詞、67–72 靜默、73 起爆），保持原鏡長重抽；② 同類問題連續 2 次仍 FAIL 才考慮加長 frames（nearest 17k+5，同步更新 segments／videoPrompts／shotQueue／R-003／R-004 並維持 A/B 平均分段），不可用壓縮音軌硬塞；③ **即使純畫外音亦禁止後期 atempo／剪接／變速重組台詞音軌**（2026-12-24 A7 二次教訓：畫外音被 atempo 1.40 壓速後觀眾一聽就覺語速／音畫不對）；畫外音時序不足（例 A7 原版在「誰撒謊」後 1.33s 即起爆、整句到 2.02s 才完）一律改 prompt 加「開頭即講、兩句完整念完」的幀級 TIMING LOCK 重抽，必要時加 frames，不可用後期壓速硬塞。**口型同步驗收（必做）**：每個有出鏡說話人的鏡，逐幀對照嘴唇開合與音訊語音包絡／ASR 字詞，誤差須 ≤ 0.08s（2 幀內）：最後一字收音時嘴已閉合，停頓期間嘴唇靜止；語音不得早於嘴型、不得晚於嘴型、不得伸縮重組。後期只可**疊加** BOOM 音效（不改台詞原音軌），BOOM 必須在起爆格且不蓋台詞；若曾改動台詞音軌（非純疊加）即視為口型同步自動 FAIL，必須重抽。**
@@ -330,14 +330,14 @@ TELA 的「接上一分鏡」**不是重疊幀**——重疊 0 幀。`shots[].ch
 
 > 背景：`alienScience60sV2` r7 全片有 10 鏡家具漂移（多一個床頭櫃、多一盞壁燈、窗跑到床頭後牆），B9–B12 插牆方向錯（寬面貼牆、線由底部垂落）。根因是送 Tela 前沒有人核對「refs 是否帶了站位鎖圖與正確使用狀態錨點、prompt 有沒有把直立方位詞帶進使用姿態」。送 Tela 前（`shotQueue --stage first --code X --force` 或整段 `--auto`）必跑以下 preflight，任何一項不過先修上游再送：
 
-1. **鎖檔存在**：`V-006/telaAssets/SCENE_BLOCKING_LOCK.md` 與 manifest `sceneLocks` 存在（新專案在 V-004 就要建立）。
+1. **鎖檔存在**：`T-006/telaAssets/SCENE_BLOCKING_LOCK.md` 與 manifest `sceneLocks` 存在（新專案在 T-004 就要建立）。
 2. **refs 必含**（讀 `T-007/shotQueue.json` 該鏡 `items[].refs`，≤9 張）：
    - 同場景 wide 站位型鏡（如 SC01 A1、B1–B8）：`refs/SC01_BLOCKING.PNG`（wide 主視角站位鎖圖）；
    - **A／B 機位鏡**：用自己機位嗰張寫實空景錨圖 `refs/SCxx_CAM_A.PNG`／`refs/SCxx_CAM_B.PNG`（由 鳥瞰俯視施工圖 → 標注 A／B 機位＋人物站位 → A／B 白模圖（3D 光線投射）→ 渲染 image_edit 而來；`anchorSet.json` 有 `plan`／`annot`／`clayA`／`clayB`／`anchorA`／`anchorB`／`diagonalCheck`／`shots{code}`）；**施工圖 `SCxx_PLAN`、標注圖、白模圖不得入任何 refs；wide 主視角／OTS 舊錨圖已廢止**；
    - 反向／背影／過肩空景型（如 B9–B12）：`refs/SC01_1_916.PNG`（9:16 空景錨點），不可只放 16:9 的 `SC01_1.PNG`；
    - 產品使用中（插牆／插入）鏡：`refs/PR01_plugged_outward.png`（**唯一**正確使用狀態錨點）；`PR01_plugged_clean.png`、`PR01_plugged.png` 已作廢（`_deprecated/`），refs 出現其一即拒送。
    - 插隊 refs 時不得把 `C01_FACE`／`C02_FACE` 之外的身份錨全部擠掉；如 9 格已滿，移除該鏡用不到的 SC02 微觀圖或前景不露臉那位的 FACE 圖（見各鏡 prompt 的 `<Picture N>` 定義）。
-3. **prompt 與 refs 編號一致**：`V-006/telaAssets/prompts/<code>.txt` 內每個 `<Picture N>` 定義必須對應 `items[].refs[N-1]` 這張圖；NG：refs 換了圖但 prompt 還寫舊的 `<Picture 4> = SC02_1` 或 `PR01_plugged_clean`（審計 `layoutCheck`／`productCheck` 會對不上）。
+3. **prompt 與 refs 編號一致**：`T-006/telaAssets/prompts/<code>.txt` 內每個 `<Picture N>` 定義必須對應 `items[].refs[N-1]` 這張圖；NG：refs 換了圖但 prompt 還寫舊的 `<Picture 4> = SC02_1` 或 `PR01_plugged_clean`（審計 `layoutCheck`／`productCheck` 會對不上）。
 4. **正面 prompt 禁語掃描**（regex 掃該鏡 prompt，命中即修正再送）：
    - 直立方位詞錯用到使用姿態：`port facing down`、`bottom end face pointing down`、`cable straight down from the bottom`、`cable from the bottom edge`、`wide face flat against the wall`、`charger lying flat on the wall`；
    - 舊參考名：`SC01_1`（9:16 鏡）、`PR01_plugged_clean`、`PR01_plugged.png`；
@@ -346,7 +346,7 @@ TELA 的「接上一分鏡」**不是重疊幀**——重疊 0 幀。`shots[].ch
 4c. **首幀禁寬景（r8.1 2026-12-25 用戶定）**：過肩／特寫鏡 prompt 不得寫「opens on <Picture N>」，若 <Picture N> 是空景／站位鎖／寬景參考圖（SC01_BLOCKING、SC01_1_916 等），Tela 會真把該圖當首幀渲染再硬切去目標構圖 → continuityGate 報 `internalCut`（r8.1 A2 F5 60.9／A3 F2 21.6／B10 F5 69.1、A5 F6 11.1 已中招）。一律改寫成 `NO FIRST-FRAME WIDE SHOT — FRAME 1 IS ALREADY THIS EXACT … ANGLE (…)`，並明寫「<Picture N> is only the layout reference, NEVER the opening frame; no wide establishing shot, no cut, no jump at any frame」。 **4c-2（r8.1b）**：過肩／反打鏡亦不得寫「The first frame continues directly from the previous shot's last moment」——Tela 會真的先渲染上一鏡的寬景再硬切（A2 首投 F1–F10 寬景→F11 切 OTS，diffMax 63.3）。改寫成 `HARD CUT — ZERO CONTINUATION FRAMES …`，明寫上一鏡寬景／人物「not even for a single frame」。 **4d（r8.1c）**：文字已寫 NO FIRST-FRAME 仍反覆出現「前幾幀寬景／反打→硬切 OTS」＝站位鎖圖本身是寬景，Tela 以該圖當錨。解法：把 OTS 構圖的正確首幀（自視頻原幀抽全分辨率，或 image_edit 去除重複人物後）另存 `refs/SC01_BLOCKING_OTS*.PNG` 取代該鏡 refs 內的 `SC01_BLOCKING.PNG`；prompt 的 `<Picture 5>`／`SCENE BLOCKING LOCK`／`HEAD-SIDE LOCK` 三段同步改寫為 OTS 站位（前景只留過肩背影，明寫 never face-on / never duplicated），auditIntegrityCheck 以 `sc01_blocking*` 前綴認可。A2 四投、A3 二投、A5 二投（r8.1c）皆因此改錨。若只把錨圖放 refs（軟錨）仍出現前奏寬景（A2 四投 F1–F10 仍是 C02 獨坐寬景、F11 才硬切，diff 60.1），須改硬錨：`shotQueue --stage first --code <鏡> --force --noChain --firstFrame refs/SC01_BLOCKING_OTS*.PNG`（錨圖＝本鏡正確 OTS 首幀，非上一鏡尾幀，不會有首錨 bleed；A2 五投 job 7fbb1606 首幀即 OTS，gate PASS med 2.66／max 5.8）。**r13（2026-12-26）起**：錨圖一律用 `SCxx_CAM_A`／`SCxx_CAM_B`（由俯視圖＋A／B 白模圖渲染，唔再派生 OTS 錨圖），不得再由舊片抽格；錨圖本身必須過 sceneAssetAudit（壁燈全程亮、唯一床頭櫃貼床頭、牆插在燈下、A／B 180° 對角）先可入庫。
 5. **blocking 段存在**：SC01 鏡 prompt 必須含 `SCENE BLOCKING LOCK` 段（唯一床頭櫃／唯一壁燈／唯一牆插面板／唯一百葉窗／床左／不鏡像／C01/C02 站位）＋ `auditRequirements.json` 該鏡 `blockingLock:true`；B9–B12 另加 `plugOrientation:true`。
 6. **出圖即驗（送 Tela 後第一幀）**：job 完成第一時間抽首／中／尾幀對照 `SC01_BLOCKING.PNG`（家具逐件清點）與 `PR01_plugged_outward.png`（插腳面貼牆、端口面朝外、線由朝外面先朝外再下垂）；一見放寬立即重抽，不等 T-008。
-7. **失敗回退規則**：若同一鏡同類漂移連續 2 次重抽仍出現，停手回退改 prompt／鎖定圖（或補參考圖），不得第 3 次盲抽；改完上游（V-001 使用狀態錨點／V-003 action／V-004 產品鎖圖）再送。
+7. **失敗回退規則**：若同一鏡同類漂移連續 2 次重抽仍出現，停手回退改 prompt／鎖定圖（或補參考圖），不得第 3 次盲抽；改完上游（T-001 使用狀態錨點／T-003 action／T-004 產品鎖圖）再送。
 
 ## 參數與指令（完整見 `references/cliReference.md`）
 
@@ -407,7 +407,7 @@ node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage ups
 
 ```powershell
 # cwd = D:\Los-TELA-WebUI-Windows
-node skills\videoSkills\v0-projectsSync\scripts\v0-sync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：<productSlug>/<videoSlug> 逐鏡生成"
+node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：<productSlug>/<videoSlug> 逐鏡生成"
 ```
 
 回傳 `ok:true` 且 `pushed:true` 才在回報中寫同步成功；同步 commit 短碼與連結要寫入回報。未同步（`pushed:false`／認證失敗）要如實報告，不得當完成。大檔 >100MB 先壓縮或 Git LFS。
@@ -450,7 +450,7 @@ eportsMissing），唔硬性卡死檔名。
 > 【第二步｜標注圖】在鳥瞰俯視圖（或微縮模型圖）上標注 **A／B 機位＋人物站位**：**A 機位＝俯視圖左上角、面向右下角；B 機位＝俯視圖右下角、面向左上角**（俯視圖兩條對角線角位；A／B 按人物站位命名，例：男主身後＝A、女外星人身後＝B）；圖上同時標 C01／C02 站位點、面向箭頭、牆 A–D 標籤、視野楔線。存 `SCxx_PLAN_annot.png`，只作核對母版，不入 refs。
 > 【第三步｜A／B 白模圖（幾何真值）】按俯視圖尺寸（長×寬×高，例 3.2×3.0×2.7m）搭 3D 盒模型，光線投射出 A、B 兩個對角角位的白模（clay）圖：人眼高度 1.5m、水平平視、水平視場約 84°、16:9 → `SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png`；白模圖＝家具位置／牆角線／窗牆朝向／透視的幾何真值，不入 refs。
 > 【第四步｜渲染寫實空景錨圖】以白模圖為第一參考圖餵 image_edit（俯視圖＋風格圖輔參），按場景提示詞渲染成寫實空景：`SCxx_CAM_A.png`／`SCxx_CAM_B.png`——16:9、2048×1152、**純空景無人物**（不畫主角、不畫站位人形、不畫前景肩背）；主牆與窗牆是相互垂直的兩面牆並須畫出清晰豎直牆角線，窗只嵌在轉角後側牆上帶強斜透視、不得與主牆共面；家具方位與俯視圖一致不鏡像；靠機位一側的床頭板／枕貼近前景角落。
-> 【第五步｜審計（生成後必跑，PASS 才可入 refs）】逐張寫入 sceneAssetAudit.json（T：<branch>/V-006/telaAssets/sceneAssetAudit.json；R：<branch>/R-004/sceneAssetAudit.json），逐項核：16:9、純空景無人物、與俯視圖家具數量／位置一致、A／B 兩張互為 180° 對角（窗左右對調、壁燈亮與位置、牆插在燈下、唯一床頭櫃貼床頭、桌面道具對應、人物站位朝向）、無鏡像；再跑硬閘 `node skills/videoSkills/v4-assetExtraction/scripts/sceneAssetAuditCheck.mjs --folder "<branch>"` 要求 exit 0；任何 FAIL → 自動重生該圖再審。
+> 【第五步｜審計（生成後必跑，PASS 才可入 refs）】逐張寫入 sceneAssetAudit.json（T：<branch>/T-006/telaAssets/sceneAssetAudit.json；R：<branch>/R-004/sceneAssetAudit.json），逐項核：16:9、純空景無人物、與俯視圖家具數量／位置一致、A／B 兩張互為 180° 對角（窗左右對調、壁燈亮與位置、牆插在燈下、唯一床頭櫃貼床頭、桌面道具對應、人物站位朝向）、無鏡像；再跑硬閘 `node skills\T-telaPipeline\scripts\sceneAssetAuditCheck.mjs --folder "<branch>"` 要求 exit 0；任何 FAIL → 自動重生該圖再審。
 > 【分鏡套用】一鏡只用自己角度那張錨圖（A 機位鏡用 `SCxx_CAM_A`、B 機位鏡用 `SCxx_CAM_B`）；施工圖、標注圖、白模圖一律不入 refs；16:9 錨圖只作 <Picture N> 參考（不加 --firstFrame），9:16 鏡頭不得用 9:16 裁切圖當錨圖；人物站位靠人物站位鎖＋Space Map 世界座標，場景靠場景鎖。
 > 【已廢止，不得再用】a) wide 主視角 `SCxx_BLOCKING` → 反打 `SCxx_OTS_A`／`SCxx_OTS_B` 的「同源錨圖鏈」派生寫法（不得由 wide 派生反打、不得獨立文生圖、不得由舊片抽格）；b) 逐分鏡角度逐張出圖；c) 斜視微縮模型當室內施工圖；d) 360° 白模環視視頻（固定中心機位原地旋轉）與 equirect 360° 全景圖——用戶 2026-12-26 實測判定無用，不再生成、不作參考視頻；場景錨圖回到 A／B 兩角位（白模圖→渲染錨圖）。
 

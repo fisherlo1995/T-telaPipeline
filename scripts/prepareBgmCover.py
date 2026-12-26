@@ -594,7 +594,7 @@ def build_cover_brief(probe: dict[str, Any], candidates: list[dict[str, Any]], a
         "allStyles": ["faceoff", "viral", "punch", "suspense", "classic", "impact", "concept"],
         "safeArea": {"vertical": {"bottomReserve": "15–20%（平台標題／帳號列）", "rightReserve": "12–15%（點讚／評論／分享按鈕）", "sideMargin": "≥6%"}, "horizontal": {"bottomReserve": "10%", "sideMargin": "≥5%"}},
         "viralFormulas": [
-            {"style": "faceoff", "name": "對立痛點大字報（預設主推）", "formula": "先讀劇本：左右兩側角色對峙（像吵架）＋頂部小字品類＋中央兩行痛點巨字（上行白、下行黃）＋底部品牌；無徽章、無專業名詞賣點副標；必出繁／簡兩版", "useFor": "劇情衝突、人物對立、痛點反思（文字內容每片按 V-002／V-003 重新提煉）"},
+            {"style": "faceoff", "name": "對立痛點大字報（預設主推）", "formula": "先讀劇本：左右兩側角色對峙（像吵架）＋頂部小字品類＋中央兩行痛點巨字（上行白、下行黃）＋底部品牌；無徽章、無專業名詞賣點副標；必出繁／簡兩版", "useFor": "劇情衝突、人物對立、痛點反思（文字內容每片按 T-002／T-003 重新提煉）"},
             {"style": "viral", "name": "爆款大字報", "formula": "頂部鉤子＋底部超大字主標題＋關鍵詞高亮＋副標題", "useFor": "帶貨／劇情反轉／避坑種草"},
             {"style": "punch", "name": "強對比衝擊", "formula": "臉部／產品特寫超放大＋巨型貼紙字＋彩色外描邊＋斜徽章", "useFor": "衝突瞬間、驚訝表情、強情緒"},
             {"style": "suspense", "name": "懸念電影感", "formula": "頂部小眉題＋中央堆疊巨字＋暗角冷調＋紅色關鍵詞", "useFor": "懸疑／反轉／深度故事"},
@@ -602,8 +602,8 @@ def build_cover_brief(probe: dict[str, Any], candidates: list[dict[str, Any]], a
         "candidateFrames": candidates,
         "recommendedFrame": candidates[0] if candidates else None,
         "designNotes": [
-            "【必做】封面先讀劇本（V-002 劇本、V-003 分鏡）：找出男女主／對立角色與核心衝突，主視覺把兩人放左右兩側面對面像吵架（--title 上行痛點、--line2 下行後果、--eyebrow 頂部品類詞、--brand 底部品牌）。faceoff 只蒸餾版式（references/faceoffLayout.md），四段文字每次依本片重新提煉，不照抄舊案例。",
-            "【版式蒸餾，不固化文案】faceoff 只固定排版／佈局：左右對峙背景＋頂部小字品類（2–5 字）＋中央上行白字痛點（4–6 字）＋中央下行亮黃後果（7–10 字）＋底部品牌；四段文字每次按本片 V-002／V-003 重新提煉，不得照抄舊案例字句；不要「必看」徽章、不要專業名詞賣點；繁／簡兩版都要出（--variants zh-Hant,zh-Hans）。",
+            "【必做】封面先讀劇本（T-002 劇本、T-003 分鏡）：找出男女主／對立角色與核心衝突，主視覺把兩人放左右兩側面對面像吵架（--title 上行痛點、--line2 下行後果、--eyebrow 頂部品類詞、--brand 底部品牌）。faceoff 只蒸餾版式（references/faceoffLayout.md），四段文字每次依本片重新提煉，不照抄舊案例。",
+            "【版式蒸餾，不固化文案】faceoff 只固定排版／佈局：左右對峙背景＋頂部小字品類（2–5 字）＋中央上行白字痛點（4–6 字）＋中央下行亮黃後果（7–10 字）＋底部品牌；四段文字每次按本片 T-002／T-003 重新提煉，不得照抄舊案例字句；不要「必看」徽章、不要專業名詞賣點；繁／簡兩版都要出（--variants zh-Hant,zh-Hans）。",
             "【調研先行】發布文案與 Hashtag 必須先上網搜尋熱門文案與對應 Hashtag 候選（記來源／證據），再決定用哪個；Hashtag 剛好 5 個＝3 蹭熱度（符合本片）＋2 品牌／店鋪／產品。",
             "封面須在 160–240px 手機縮略圖下一眼看清主體與主標題；主標題 4–10 字，最多 3 行，每行 ≤ 6–8 字。",
             "短視頻爆款預設主推 faceoff（對立痛點大字報，9:16）；另出 3:4 與 16:9。其他可選：viral／punch／suspense（關鍵詞高亮、徽章、鉤子僅在非 faceoff 使用）。",
@@ -799,7 +799,7 @@ def main() -> int:
         reference = {"available": False, "error": str(exc)}
         ensure_template = None  # type: ignore[assignment]
     bgm_brief = {
-        "skill": "v9-tela-sound-cover",
+        "skill": "T-telaPipeline（T-009）",
         "createdAt": datetime.now().isoformat(timespec="seconds"),
         "video": probe,
         "reference": reference,
@@ -818,7 +818,7 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"[warn] 未能自動建立 bgmResearch.json：{exc}")
     bgm_template = {
-        "skill": "v9-tela-sound-cover",
+        "skill": "T-telaPipeline（T-009）",
         "generatedAt": "",
         "segments": [
             {
@@ -841,7 +841,7 @@ def main() -> int:
     (audit_dir / "bgmRecommendations.template.json").write_text(json.dumps(bgm_template, ensure_ascii=False, indent=2), encoding="utf-8")
 
     manifest = {
-        "skill": "v9-tela-sound-cover",
+        "skill": "T-telaPipeline（T-009）",
         "createdAt": datetime.now().isoformat(timespec="seconds"),
         "auditDir": str(audit_dir),
         "jobId": job.get("id") if job else None,
