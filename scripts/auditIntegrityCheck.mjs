@@ -463,13 +463,14 @@ for (const it of selected) {
       }
     }
 
-    // 8.5b 影視金句覆蓋＋畫外音批准（2026-12-25 用戶退回「應有女主在屏幕的鏡頭」後新增）：
+    // 8.5a-2 同鏡「在鏡＋畫外」雙台詞（v3.14 用戶指定：A10 C02 在鏡「借過借過」＋C01 畫外「你去哪？」）\n    // 必須在 manifest 明確聲明 lipSyncSegments（逐句 speaker/onCamera/text）並有 voiceOverApproved:true 批准；\n    // lipSyncGate 只量在鏡句子的口型，且必須確認畫外句已由 ASR 檢出、且在在鏡句結束之後才開始。\n    if (Array.isArray(mshot.lipSyncSegments) && mshot.lipSyncSegments.length) {\n      const ls = mshot.lipSyncSegments;\n      const onLines = ls.filter((x) => x && x.onCamera === true);\n      const offLines = ls.filter((x) => x && x.onCamera === false);\n      if (!onLines.length || !offLines.length) fails.push('lipSyncSegments 必須同時含至少一句 onCamera:true 與一句 onCamera:false');\n      for (const seg of ls) {\n        if (!seg || typeof seg !== 'object' || !String(seg.speaker || '').trim() || !String(seg.text || '').trim() || typeof seg.onCamera !== 'boolean') fails.push('lipSyncSegments 每項必須有 speaker／text／onCamera(boolean)');\n      }\n      if (offLines.some((x) => /C0[12]/i.test(String(x.speaker || ''))) && mshot.voiceOverApproved !== true) fails.push('lipSyncSegments 含主角畫外句但 manifest voiceOverApproved 不是 true（未經批准不得混用）');\n      if (!/(畫外|画外|off-screen|offscreen)/i.test(String(story.speaker || ''))) fails.push('lipSyncSegments 有畫外句，但 storyboard.speaker 未標明「畫外」');\n      const joined = normText(ls.map((x) => x.text || '').join(''));\n      if (joined !== normText(expectedDialogue)) fails.push(`lipSyncSegments 逐句文字拼接「${joined}」與 storyboard.dialogue「${normText(expectedDialogue)}」不一致`);\n      const lg2 = lipShots.get(code);\n      if (!lg2 || String(lg2.mode || '') !== 'mixed') fails.push('lipSyncGate 未以 mixed 模式量測此鏡（須重跑 lipSyncGate.py）');\n      else {\n        if (lg2.offCameraLineVerified !== true) fails.push('lipSyncGate 未確認畫外句已被 ASR 檢出且在在鏡句之後（offCameraLineVerified≠true）');\n        const lm = lg2.metrics || {};\n        if (Number(lm.offCameraSegmentCount || 0) < 1) fails.push('lipSyncGate 未在 ASR 找到畫外句語音段');\n        if (Number(lm.onCameraSegmentCount || 0) < 1) fails.push('lipSyncGate 未在 ASR 找到在鏡句語音段');\n      }\n    }\n\n    // 8.5b 影視金句覆蓋＋畫外音批准（2026-12-25 用戶退回「應有女主在屏幕的鏡頭」後新增）：
     //   ① 同一鏡不得同時有畫外音台詞＋在鏡主角台詞（舊 A10「C01（畫外）→C02」漏洞）；
     //   ② C01/C02 的畫外音台詞必須在 manifest voiceOverApproved:true 明確批准（否則主角金句必須有本人銀幕在鏡鏡頭）；
     //   ③ C01 在鏡台詞鏡的 refs 必須同時有 C01.PNG／C01_FACE.PNG／SC02.PNG（銀幕鏡配置）。
     if (hasDialogue) {
       const spStr = String(story.speaker || '');
       const isOffSp = /(畫外|画外|旁白|off-screen)/i.test(spStr);
+      if (Array.isArray(story.lipSyncSegments) && story.lipSyncSegments.length && !(Array.isArray(mshot.lipSyncSegments) && mshot.lipSyncSegments.length)) fails.push('storyboard 有 lipSyncSegments 但 manifest 未同步聲明（不得繞過 mixed 口型／畫外批准硬閘）');
       if (isOffSp && /(→|->)/.test(spStr)) fails.push(`speaker 混用畫外音與在鏡角色（${spStr}）→ 必須拆成獨立鏡：主角在鏡台詞要有本人正面在鏡鏡頭`);
       if (isOffSp && /C0[12]/i.test(spStr) && mshot.voiceOverApproved !== true) fails.push(`主角畫外音台詞（${spStr}）未經 manifest voiceOverApproved:true 批准（主角金句須有本人銀幕在鏡鏡頭）`);
       // R 系列商業短片（無 T-006 manifest／無銀幕場景）的 C01 是外景在鏡主持人，並無 SC02 銀幕參考；
