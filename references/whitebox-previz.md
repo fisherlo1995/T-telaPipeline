@@ -1,0 +1,171 @@
+# 白模 previz 影片（whitebox-previz.v1）— R／G／T 共用規範
+
+> 2026-12-27 用戶定：**渲染太慢，先用白模看機位、走位、時序，再進 TELA 渲染**。
+> 本檔為白模 previz 的唯一規範；工具在 `T-telaPipeline/scripts/`（Blender 無頭 + Node 入口），R 技能、G 系列技能、T 技能共用同一支工具。
+> ⚠ 與已廢止的「360° 白模環視影片／equirect 全景」無關：白模 previz 是**逐鏡頭、與成片同畫幅、同幀數**的灰盒預演影片，不做 360° 環視、不做 equirect。
+
+---
+
+## 1. 三個必做使用點
+
+| # | 時機 | 是什麼 | 輸出目錄 | 幀數依據 |
+|---|---|---|---|---|
+| ① | **R-001 拆解＋原片資產圖之後**（R 技能） | **原片白模影片**：按 `R-001/teardown.json` 的 `shots[]`（鏡號／時間碼／鏡長／景別／運鏡／主體走位）用白模重現原片的機位、走位與時序，先看「原片結構白模」 | `R-001/whitebox/` | `teardown.shots[].startSec/endSec`（24fps 換算；每鏡一 clip） |
+| ② | **R-004 資產圖全部生成並獲通過之後、R-005 之前**（R 技能） | **分鏡白模影片**：按 `R-004/storyboard.json`（逐鏡 `compositionLock`：景別／機位／角度／主體位置／視線／軸線／焦段）＋`R-003/script.json` 時間碼，用白模演一遍改編後的分鏡 | `R-004/whitebox/` | 每鏡 `frames = 5 + 17k`（與 R-005 `segments.json` 對齊後逐字一致） |
+| ②' | **G-003 資產圖全部生成並獲通過之後、G-004 之前**（G 系列） | 同上（分鏡白模影片），先看白模再整理素材 | `G-003/whitebox/` | 每鏡 `frames = 5 + 17k`（與 G-004 `segments.json` 一致） |
+| ③ | **T-007 一采**（T 技能） | 逐鏡白模 clip 直接送入 TELA 當**參考影片 `<Video 1>`**（機位／走位／動作時序參考）；T 不另生成白模，只「使用」 | 由 `shotPlanLib` 自動從 `R-004/whitebox/clips/<code>.mp4`（或 `G-003/whitebox/clips/<code>.mp4`）接入該鏡 `refs` | 與 segments.json 的 `frames` 相同（白模 clip 幀數＝該鏡生成幀數） |
+
+> ②/②' 的「分鏡白模」＝**進 R-005／G-004 整理素材之前**的預演：先看白模確認機位、走位、時序無誤，再寫提示詞與 `telaAssets`；白模 clip 同時就是 T-007 的 `<Video 1>` 參考。
+
+### 白模的目的與邊界
+- 目的：**用最少時間（Workbench 灰盒，無貼圖、無 GI、無粒子）檢查**：景別／焦段、機位高度與角度、主體走位與朝向、道具位置、爆炸／粉霧等特效的起爆格與持續、逐鏡時長（幀數）。
+- 邊界：白模**不是**成片美術、**不是**角色設計、**不是**場景錨圖（場景錨圖仍是 T-004/R-004 的五步資產圖流程）；白模**不取代**資產圖、不取代提示詞、不取代 T-008 審計。
+- **禁止**：360° 全景／equirect；鏡像（左右反轉）；用白模 clip 當最終交付影片發用戶當「成片」；把白模 mp4 放進 `telaAssets/refs/`（那裏只放圖片參考素材；白模 mp4 一律留在 `whitebox/clips/`）。
+
+---
+
+## 2. 工具與命令
+
+工具位置（所有技能共用，不要複製改寫）：
+- `D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.mjs` — Node 入口：校驗 spec → 逐鏡呼叫 Blender 無頭渲染 mp4 → ffprobe 驗幀數 → ffmpeg concat 拼 `whitebox_master.mp4` → 寫 `whitebox_manifest.json`（含 sha256、逐鏡耗時）。
+- `D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.py` — Blender 4.x 無頭渲染腳本（`--factory-startup -b -P`）。
+- Blender：`D:\Blender\blender-4.5.18-windows-x64\blender.exe`（可用 `--blender` 或環境變數 `WHITEBOX_BLENDER` 覆蓋；預設自動搜 `D:\Blender\blender-*\blender.exe`）。
+- ffmpeg／ffprobe：`D:\Los-TELA-WebUI-Windows\bin\`（可用 `--ffmpeg`／`--ffprobe`／環境變數覆蓋；預設找 PATH）。
+
+### 命令
+```powershell
+$WB = "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.mjs"
+
+# 0) 只校驗 spec（不渲染）
+node $WB --spec "<branch>\R-004\whitebox\previz.json" --validate-only
+
+# 1) 抽靜格 QA（先看機位／走位對不對；一次 Blender 進程可出多格）
+node $WB --spec "<branch>\R-004\whitebox\previz.json" --stills "A1:1,28,56;A2:5,40"
+
+# 2) 正式渲染（逐鏡 clips/<code>.mp4 → 自動拼 whitebox_master.mp4 → whitebox_manifest.json）
+node $WB --spec "<branch>\R-004\whitebox\previz.json" --out "<branch>\R-004\whitebox"
+
+# 3) 只重渲染某幾鏡（改了分鏡／走位時；--resume 會略過其他已存在且幀數正確的 clip，最後自動重拼 master）
+node $WB --spec "<branch>\R-004\whitebox\previz.json" --shots A5,A9 --resume
+
+# 4) 其他
+node $WB --spec "…\previz.json" --dry-run              # 只列每鏡將渲染幾幀，不寫檔
+node $WB --spec "…\previz.json" --samples 4            # 降 Workbench AA（更快出草稿）；正式交付用預設 8
+node $WB --spec "…\previz.json" --no-master            # 只出逐鏡 clips，不拼 master
+```
+
+- 路徑：`<branch>`＝`<Projects>\<productSlug>\<videoSlug>`（本機 Projects 根預設 `E:\projects`）。
+- R 技能在 `R-001/whitebox/`、`R-004/whitebox/`；G 技能在 `G-003/whitebox/`；spec 檔名一律 `previz.json`。
+- **渲染耗時（本機 RTX 3070 Ti／i7-12700K 實測）**：Workbench 1080×1920@24fps 約 **0.2–0.6 s／幀**（含 Blender 每鏡一次進程啟動開銷約 7–15 秒）；一段 60 秒（1440 幀）約 **10–18 分鐘**；3–5 秒單鏡約 **15–30 秒**。靜格（`--stills`）每次進程啟動 7–15 秒但只出 1 格，**不要逐格啟動**。
+- 執行建議：白模渲染喺本機 GPU 上跑，**若 TELA 隊列正忙（GPU 滿載），先等空檔或排在其他 TELA 生成前後**；不得 cancel／kill／重啟 TELA 進程（見 T 鐵則 15）。`spawnSync` 已 `windowsHide`，無窗口彈出。
+
+---
+
+## 3. 產物契約
+
+```
+<白模目錄>/                        ← R-001/whitebox｜R-004/whitebox｜G-003/whitebox
+├── previz.json                   ← 白模劇本（whitebox-previz.v1；agent 按 teardown／storyboard 撰寫）
+├── clips/
+│   ├── A1.mp4、A2.mp4…（或原片鏡號 S01.mp4…）  ← 逐鏡白模 clip（H.264 MP4，無音軌，24fps，畫幅＝成片）
+│   └── _concat_list.txt          ← ffmpeg concat 清單（工具自動寫）
+├── qa/                           ← 可選：--stills 抽的靜格 PNG（過程 QA，不是交付）
+├── whitebox_master.mp4           ← 全部 clip 順序拼接的整片白模（無縫、無音軌）
+└── whitebox_manifest.json        ← {schema:"whitebox-previz-manifest.v1", fps,width,height,totalFrames,totalSec,shots[{code,shotId,frames,clip,renderSec}],master,masterSha256,generatedAt,blender}
+```
+
+**硬性規則**
+1. **逐鏡 clip 幀數必須等於 spec `frames`，亦必須等於該鏡成片幀數**：R-004／G-003 分鏡白模的 `shots[].code` 與 `frames` 必須與（之後寫的）`R-005/telaAssets/segments.json`／`G-004/telaAssets/segments.json` 的 `code`、`frames` **逐字一致**（`5+17k` 對齊，24fps）。原片白模（R-001）按 `teardown.shots[]` 的 `id`／`startSec`／`endSec` 換算 24fps 幀數（`round((end-start)*24)`，最少 1 幀），並在 `previz.json` 的 `shotId` 對應 `teardown` 鏡號。
+2. **畫幅與 fps 跟成片**：讀 `R-001/teardown.json`（或 `R-002`／`P-001`）的 `aspect`；9:16 → `width:1080,height:1920`；16:9 → `1920×1080`；fps 一律 24。`previz.json` 的 `width/height/fps` 是硬鎖，不可用 720p 草稿交付（草稿可 `--samples 4`，但解析度不變）。
+3. **每鏡一 clip、順序＝分鏡順序**：`spec.shots[]` 順序＝時間軸順序；`whitebox_master.mp4` 由工具按 `spec.shots[]` 順序拼。
+4. **每鏡都要有 `camera.keys`**（≥1 個 `[frame,[cx,cy,cz],[tx,ty,tz]]`；運鏡用多個 key，段內 smoothstep 插值；`lensKeys` 可選做變焦；`handheld` 為手持抖動幅度，米）。
+5. **角色分色與朝向**：`cast[]` 每個角色一個 `char`（＝劇本角色 ID `C01…`，或用 `S1` 等原片人物代號，但全片一致）＋固定顏色 `c`（RGB 0–1；同一角色全片同色、不同角色不同色）；人形＝圓柱身＋球頭＋**鼻球（+Y 方向＝臉朝方向）**；`face` 角度：`0`＝朝 +Y、`90`＝朝 +X、`180`＝朝 −Y、`270`＝朝 −X；`anim[]` 用 `{f, p:[x,y], face, rot:[rx,ry,rz], vis}` 打關鍵點（線性插值；`vis:false` 或 `scale:0.001` 即消失）。
+6. **產品／道具**：`props[]`（`id` 用 `PR01`／`P01` 等資產 ID、`t: box|cyl|sph`、`size`／`r`／`h`、`p`、`c`、`anim`）；產品建議用高飽和對比色與角色區分。
+7. **特效（爆炸／粉霧）**：`fx[]` `type:"puff"`（9 球簇）或 `"sphere"`；`birth`＝出生幀（爆炸鏡＝**台詞完結後起爆格**）、`grow`＝長成幀數、`scale`、`drift:[dx,dy,dz]`、`death`（可選，消失幀）、`endScale`（默認 1，<1 為收縮）、`spin`（度／幀）。爆炸延續鏡用 `birth:1`（或很小）＋大 `scale` 表現殘霧。
+8. **布景**：`sets.<名>.items[]`：`{t:"box"|"plane"|"cyl"|"sph", s:[w,d,h]／r,h／r, p:[x,y,z], rz, c}`；尺寸單位米，Z 向上；`plane` 自動做地板厚度。
+9. **白模只做灰盒**：不要放任何文字、logo、貼圖、材質、特效粒子；顏色只用來區分角色／產品／特效。
+10. **白模改動後要同步下游**：R-004／G-003 分鏡白模 clip 改了（幀數或走位）→ 若改的是 `frames`／`code`，必須同步 segments.json／videoPrompts／prompts（重跑 check）；只改走位／機位（frames 不變）→ 重渲染該鏡 clip 即可（`--shots <code> --resume`），T-007 下一輪 `shotQueue` 會自動重新對齊 refs 用新 clip（已生成的鏡要用 `--code <鏡> --force` 重抽才吃到新白模）。
+
+---
+
+## 4. `previz.json` schema（whitebox-previz.v1）
+
+```jsonc
+{
+  "schema": "whitebox-previz.v1",
+  "title": "kuFeiShaCharger / douyin-7720481542534991138 — R-004 分鏡白模",
+  "width": 1080, "height": 1920, "fps": 24,
+  "defaults": { "lens": 35, "handheld": 0.012, "world": [0.55, 0.57, 0.60], "samples": 8 },
+  "sets": {
+    "SC01": { "items": [
+      { "t": "plane", "s": [6, 8], "p": [0, 0, 0], "c": [0.52, 0.52, 0.55] },              // 地板
+      { "t": "box",  "s": [1.8, 0.6, 0.9], "p": [0, 2.2], "c": [0.66, 0.62, 0.58] },          // 櫃檯（p 可只寫 [x,y]，z 自動 = h/2）
+      { "t": "cyl",  "r": 0.25, "h": 0.9, "p": [1.2, 1.4], "c": [0.60, 0.64, 0.68] },         // 柱/桶
+      { "t": "sph",  "r": 0.3, "p": [0, 0.5, 1.2], "c": [0.7, 0.7, 0.72] }                      // 球
+    ]}
+  },
+  "shots": [
+    {
+      "code": "A1",                      // 必填：＝segments.json shots[].code（原片白模＝teardown 鏡號）
+      "shotId": "S01",                    // ＝storyboard.json 鏡號／teardown.shots[].id
+      "set": "SC01",                      // ＝spec.sets 的 key（可省；或用 setItems 內聯）
+      "frames": 90,                       // 必填：與成片該鏡 frames 相同
+      "world": [0.55, 0.57, 0.60],       // 可選：背景色（夜景可壓暗）
+      "cast": [
+        { "char": "C01", "h": 1.72, "c": [0.85, 0.55, 0.30], "p": [-0.6, 0.4], "face": 20,
+          "anim": [ { "f": 1, "p": [-0.6, 0.4], "face": 20 }, { "f": 40, "p": [0.1, 0.9], "face": 75 }, { "f": 74, "p": [0.1, 0.9], "face": 75 }, { "f": 74, "vis": false } ],
+          "pose": { "armRaise": 15 }        // 可選：手臂前抬角度（度）
+        }
+      ],
+      "props": [
+        { "id": "PR01", "t": "box", "size": [0.30, 0.16, 0.22], "c": [0.20, 0.50, 0.90], "p": [0, 1.2, 0.95],
+          "anim": [ { "f": 1, "p": [0, 1.2, 0.95], "rz": 0 }, { "f": 48, "p": [0, 1.2, 0.95], "rz": 0 }, { "f": 62, "p": [0.15, 1.35, 0.2], "rz": 130 } ] }
+      ],
+      "fx": [
+        { "type": "puff", "p": [0.1, 0.9, 1.15], "c": [0.90, 0.86, 0.80], "birth": 75, "grow": 4, "scale": 0.55, "drift": [0, 0, 0.15], "endScale": 0.8 }
+      ],
+      "camera": {
+        "lens": 35, "handheld": 0.012,
+        "lensKeys": [[1, 50], [73, 35]],                       // 可選：變焦
+        "keys": [                                              // 必填：[[frame,[cx,cy,cz],[tx,ty,tz]], …]
+          [1,  [0.0, -3.4, 1.50], [0.0, 0.6, 1.05]],
+          [90, [0.3, -2.4, 1.45], [0.1, 0.6, 1.05]]
+        ]
+      }
+    }
+  ]
+}
+```
+
+- `camera.keys` 的 frame 可超出該鏡 `frames` 亦無妨（按 1…frames 取樣）；只有一個 key 即固定機位。
+- 想快速迭代：先 `--stills "A1:1,45,90"` 看首／中／尾格 → 改 spec → `--validate-only` → 正式渲染。
+- 每個白模目錄建議同時留一份 `previz.md`（人讀：逐鏡機位／走位／起爆格對照表，供審計與回退）。
+
+---
+
+## 5. 白模審計（`whiteboxAudit`，寫入 `whitebox_manifest.json` 旁的 `whiteboxAudit.json`）
+
+在白模渲染完成後、進 R-005／G-004／T-007 之前，逐項核對並寫 `whiteboxAudit.json`（`result:"PASS"|"FIXED"`）：
+1. **幀數對齊**：每鏡 `clips/<code>.mp4` 實測幀數（ffprobe `nb_read_frames`）＝spec `frames`；分鏡白模＝segments.json 的 `frames`；原片白模＝teardown 換算幀數。`whitebox_master.mp4` 幀數＝Σ frames。
+2. **畫幅／fps**：＝成片 aspect（9:16 1080×1920／16:9 1920×1080）、24fps、H.264、無音軌。
+3. **鏡位對得上分鏡**：每鏡抽首／中／尾 3 格（`--stills` 或 master 抽幀），對 `R-004/storyboard.json`（或 G-002）`compositionLock`：景別（特寫／中景／全景）、機位角度（平視／俯／仰）、主體在畫面位置（左／中／右、前景／後景）、軸線方向一致；**反打鏡不得拍到鏡頭後方家具**（見 T 反向機位規則）。
+4. **走位／動作時序**：角色進出畫、倒地、遞物、轉身時刻與 script 的 `startSec/endSec`／`actionSec` 一致；爆炸鏡起爆格 `birth` ≥ 台詞結束幀（`speech_end`換算）。
+5. **角色可讀**：同一角色全片同色；鼻球朝向在首格清晰可辨；不出現角色被鏡頭誤遮擋而無法辨認朝向。
+6. **特效讀得清**：爆炸鏡粉霧在起爆格出現、grow 4–8 幀內覆蓋主體；延續鏡首幀即有殘霧、被炸角色不在畫。
+7. **沒有禁項**：無 360°／equirect、無鏡像、無文字、無貼圖。
+8. 審計 PASS 才把白模交給下游（R-005／G-004／T-007）；FAIL → 改 `previz.json` 對應鏡 → `--shots <code> --resume` 重渲染 → 重審。
+
+---
+
+## 6. T 技能（T-007）如何使用白模影片
+
+- **T 不生成白模**，只讀 `<branch>/R-004/whitebox/clips/<code>.mp4`（R 系列）或 `<branch>/G-003/whitebox/clips/<code>.mp4`（G 系列）；亦可用 `segments.json` 的 `shots[].whiteboxClip` 明確指定（相對 branch 或絕對路徑）。
+- `T-telaPipeline/scripts/shotPlanLib.mjs` 的 `buildShotPlan` 會自動把該鏡白模 clip **附到該鏡 `refs` 尾端**（`item.whiteboxClip` 記錄路徑；每次 `shotQueue` 啟動用 `syncWhiteboxRefs` 對齊既有 `shotQueue.json`）；`shotQueue` 傳 `--refs` 給 `telaGenerate`，TELA 將影片獨立編號為 **`<Video 1>`**（圖片仍是 `<Picture 1..N>`，最多 9 張；白模影片不佔 9 張圖片名額，且每鏡只准 1 支影片）。
+- 由於同段各鏡各自有不同白模 clip（refs 簽名不同），`shotQueue` 會自動走**逐鏡生成（perShotRefs）**，每鏡只送本鏡圖片 refs＋本鏡白模 `<Video 1>`（符合「路人鏡不共用主角圖」的原有規則）。
+- **提示詞硬規則**：R-005／G-004 的每鏡 `h3.cn`／`h3.en`／`telaAssets/prompts/<code>.txt`（及 `videoPrompts.json`）必須有一行白模參考句（同一角色全片一致寫法）：
+  - EN：`WHITEBOX PREVIZ REFERENCE: <Video 1> is a low-poly gray-box blocking previz for this shot only — follow its camera angle, lens/framing, subject blocking, screen direction and action timing; do NOT copy its clay colors, primitive shapes or lighting; final look comes from <Picture N> references and the description below.`
+  - CN：`白模預演參考：<Video 1> 僅為本鏡灰盒走位預演——鏡位、焦段構圖、主體走位、螢幕方向與動作時序一律跟 <Video 1>；不得照抄其白模顏色、幾何造型或燈光；最終質感以 <Picture N> 資產參考與以下描述為準。`
+  - 同時在 `np.txt`／`globalNegativePrompt` 加：`copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, previz overlay text`（避免生成出灰模質感）。
+- **二采／超分**：沿用 T 原流程（源＝上一階段母版），**不重複附白模**；只有一采（含一采單鏡重抽）帶 `<Video 1>`。
+- **缺白模**：`shotQueue --stage first` 會列出缺 clip 的鏡號並警告（舊項目／純文字路人鏡可照跑）；新項目依本規範必須全部補齊才可一采。
+- T-008 審計（`references/audit-guide.md`）：如成片機位／走位明顯偏離白模（`<Video 1>`），按「構圖／走位偏離」記問題並引導 `shotQueue --stage first --code <鏡> --force` 重抽（先確認 prompt 的白模參考句與 clip 正確）。
