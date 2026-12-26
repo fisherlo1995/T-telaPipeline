@@ -62,6 +62,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 
 - 路徑：`<branch>`＝`<Projects>\<productSlug>\<videoSlug>`（本機 Projects 根預設 `E:\projects`）。
 - R 技能在 `R-001/whitebox/`、`R-004/whitebox/`；G 技能在 `G-003/whitebox/`；spec 檔名一律 `previz.json`。
+- 場景同源母版（`--clay`）輸出到 `R-004/sceneAssets/`、`G-003/sceneAssets/`（默認 `<previz.json 所在目錄>\scene`）；每 scene 約 3 秒內出齊 `SCxx_PLAN_TOPDOWN.png`／`SCxx_PLAN_annot.png`／`SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png`＋`clay_manifest.json`（2048×1152）；只作母版，**不入 refs**；寫實空景錨圖 `R-004/refs/SCxx_CAM_A.png`／`SCxx_CAM_B.png` 以 clay 為第一參考圖渲出，經 `sceneAssetAuditCheck.mjs --folder <branch>` PASS 才入 refs。
 - **渲染耗時（本機 RTX 3070 Ti／i7-12700K 實測）**：Workbench 1080×1920@24fps 約 **0.2–0.6 s／幀**（含 Blender 每鏡一次進程啟動開銷約 7–15 秒）；一段 60 秒（1440 幀）約 **10–18 分鐘**；3–5 秒單鏡約 **15–30 秒**。靜格（`--stills`）每次進程啟動 7–15 秒但只出 1 格，**不要逐格啟動**。
 - 執行建議：白模渲染喺本機 GPU 上跑，**若 TELA 隊列正忙（GPU 滿載），先等空檔或排在其他 TELA 生成前後**；不得 cancel／kill／重啟 TELA 進程（見 T 鐵則 15）。`spawnSync` 已 `windowsHide`，無窗口彈出。
 
@@ -91,6 +92,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 8. **布景**：`sets.<名>.items[]`：`{t:"box"|"plane"|"cyl"|"sph", s:[w,d,h]／r,h／r, p:[x,y,z], rz, c}`；尺寸單位米，Z 向上；`plane` 自動做地板厚度。
 9. **白模只做灰盒**：不要放任何文字、logo、貼圖、材質、特效粒子；顏色只用來區分角色／產品／特效。
 10. **白模改動後要同步下游**：R-004／G-003 分鏡白模 clip 改了（幀數或走位）→ 若改的是 `frames`／`code`，必須同步 segments.json／videoPrompts／prompts（重跑 check）；只改走位／機位（frames 不變）→ 重渲染該鏡 clip 即可（`--shots <code> --resume`），T-007 下一輪 `shotQueue` 會自動重新對齊 refs 用新 clip（已生成的鏡要用 `--code <鏡> --force` 重抽才吃到新白模）。
+11. **`sets` 是場景資產的幾何母版（2026-12-27 r15）**：`sets.<SCxx>` 要按 Space Map 建真實尺寸（地板、牆＋清晰牆角線、門窗、傢具、燈位、牆插、桌面道具；+Y＝北、+X＝東、Z 向上、不鏡像），因為 R-004／G-003 場景資產的 施工圖 `SCxx_PLAN_TOPDOWN.png`／標注圖 `SCxx_PLAN_annot.png`／clay `SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png` 都由它經 `--clay` 同源導出（見第 7 節）；改咗 `sets` 要重跑 `--clay` → 用新 clay 重渲受影響寫實錨圖 → 重審 PASS，才可再渲 clips。`sets` 綁定規則不變：`shots[].set` 指向同一個 `SCxx`。
 
 ---
 
