@@ -30,7 +30,7 @@ import {
   loadQueueState, saveQueueState, probeFrameCount, extractFirstFrame, extractLastFrame,
   parseGenOutput, shotAuditPassed, auditDirFor, expectedStageFile, nowIso, buildQueueState,
   segmentMasterFile, fullMasterFile, segmentJobFile, storyboardPlanFile, fileSha256,
-  stageStateDigest, splitVideoByFrames, validateSegmentCommonRefs,
+  stageStateDigest, splitVideoByFrames, validateSegmentCommonRefs, syncWhiteboxRefs,
 } from './shotPlanLib.mjs';
 import { conformAndMux, detectVfxPrompt, splitShotAudioVideo } from './temporalAv.mjs';
 

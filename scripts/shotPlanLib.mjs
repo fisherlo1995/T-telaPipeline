@@ -389,6 +389,7 @@ export function buildQueueState(branchDir) {
       promptFile: it.promptFile,
       negativePromptFile: it.negativePromptFile || null,
       refs: it.refs || [],
+      whiteboxClip: it.whiteboxClip || null,
       chain: it.chain !== false,
       stages: { first: blankStage(), second: blankStage(), upscale: blankStage() },
     };
