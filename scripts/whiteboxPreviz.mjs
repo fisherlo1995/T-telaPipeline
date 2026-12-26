@@ -101,6 +101,94 @@ function sha256File(file) {
   return createHash('sha256').update(buf).digest('hex');
 }
 
+function pngSize(file) {
+  try {
+    const b = readFileSync(file);
+    if (b.length < 24 || b[0] !== 0x89 || b[1] !== 0x50) return null;
+    return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------- --clay：場景資產同源母版
+// 同一份 sets（Space Map 建的 3D 盒模型）導出：SCxx_PLAN_TOPDOWN.png／SCxx_PLAN_annot.png／SCxx_clay_CAM_A.png／SCxx_clay_CAM_B.png
+function runClay() {
+  const blender = findBlender(args.blender);
+  if (!blender) fail('找不到 Blender（可用 --blender <exe> 或環境變數 WHITEBOX_BLENDER 指定；預設找 D:\\Blender\\blender-*\\blender.exe）');
+  if (!existsSync(PY)) fail(`缺少渲染腳本：${PY}`);
+  const setNames = Object.keys(spec.sets || {});
+  if (!setNames.length) fail('spec.sets 為空：--clay 需要至少一個 SCxx 的 sets（按 Space Map 世界座標建的真實尺寸盒模型）');
+  const sceneArg = args.scene ? String(args.scene).split(',').map((s) => s.trim()).filter(Boolean) : null;
+  if (sceneArg) {
+    const missing = sceneArg.filter((s) => !setNames.includes(s));
+    if (missing.length) fail(`--scene 指定了 spec.sets 不存在的場景：${missing.join('、')}（可用：${setNames.join('、')}）`);
+  }
+  const outRoot = resolve(String(args.out || join(dirname(specPath), 'scene')));
+  const clay = spec.clay || {};
+  const cw = Number(args.width || clay.width || 2048);
+  const ch = Number(args.height || clay.height || 1152);
+  if (args['dry-run']) {
+    log(`[dry-run] --clay 將導出場景：${(sceneArg || setNames).join('、')}｜${cw}×${ch}｜眼高 ${clay.eyeHeight ?? 1.5}m／HFOV ${clay.hfov ?? 84}° → ${outRoot}`);
+    process.exit(0);
+  }
+  mkdirSync(outRoot, { recursive: true });
+  const cli = ['-b', '--factory-startup', '-noaudio', '-P', PY, '--', '--spec', specPath, '--clay', '--outdir', outRoot,
+    ...(sceneArg ? ['--scene', sceneArg.join(',')] : []),
+    ...(args.samples ? ['--samples', String(args.samples)] : []), '--width', String(cw), '--height', String(ch)];
+  log(`--clay：Blender 導出場景母版 → ${outRoot} …`);
+  const t0 = Date.now();
+  const r = spawnSync(blender, cli, { encoding: 'utf8', windowsHide: true, maxBuffer: 128 * 1024 * 1024, timeout: 30 * 60 * 1000 });
+  const sec = Number(((Date.now() - t0) / 1000).toFixed(1));
+  if (r.status !== 0) {
+    console.error(((r.stderr || '') + '\n' + (r.stdout || '')).trim().split(/\r?\n/).slice(-14).join('\n'));
+    fail(`--clay 導出失敗（exit ${r.status}，${sec}s）`);
+  }
+  const summaries = [];
+  for (const line of String(r.stdout || '').split(/\r?\n/)) {
+    if (!line.startsWith('WB_CLAY_JSON ')) continue;
+    try { summaries.push(JSON.parse(line.slice('WB_CLAY_JSON '.length))); } catch { /* 忽略解析失敗行 */ }
+  }
+  if (!summaries.length) fail('--clay 沒有收到任何 WB_CLAY_JSON 摘要（Blender 輸出異常）');
+  const problems = [];
+  const scenesOut = summaries.map((s) => {
+    const files = s.files || {};
+    const sizes = {};
+    for (const [k, rel] of Object.entries(files)) {
+      const fp = join(outRoot, rel);
+      if (!existsSync(fp)) { problems.push(`${s.scene}: 缺少 ${rel}`); continue; }
+      const sz = pngSize(fp);
+      if (!sz) { problems.push(`${s.scene}: ${rel} 不是可讀 PNG`); continue; }
+      if (Math.abs(sz.w / sz.h - 16 / 9) > 0.01) problems.push(`${s.scene}: ${rel} 尺寸 ${sz.w}×${sz.h} 不是 16:9`);
+      if (sz.w !== cw || sz.h !== ch) problems.push(`${s.scene}: ${rel} 尺寸 ${sz.w}×${sz.h} ≠ 期望 ${cw}×${ch}`);
+      sizes[k] = `${sz.w}x${sz.h}`;
+      log(`  ✓ ${rel}  ${sz.w}×${sz.h}`);
+    }
+    return { ...s, sizes };
+  });
+  const manifest = {
+    schema: 'whitebox-clay-manifest.v1',
+    specFile: basename(specPath),
+    specSha256: sha256File(specPath),
+    sourceSets: Object.keys(spec.sets || {}),
+    width: cw, height: ch,
+    eyeHeight: Number(clay.eyeHeight ?? 1.5), hfov: Number(clay.hfov ?? 84),
+    note: '同源母版（PLAN_TOPDOWN／PLAN_annot／clay_CAM_A／clay_CAM_B）不入 refs；只有由 clay A/B 經 image_edit 渲出的 SCxx_CAM_A／SCxx_CAM_B 寫實空景錨圖經審計 PASS 後才入 refs。',
+    generatedAt: new Date().toISOString(),
+    blender: basename(blender),
+    renderSec: sec,
+    scenes: scenesOut,
+  };
+  const mf = join(outRoot, 'clay_manifest.json');
+  writeFileSync(mf, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  log(`clay_manifest → ${mf}（${sec}s）`);
+  if (problems.length) {
+    for (const p of problems) console.error(`[whiteboxPreviz] ✗ ${p}`);
+    process.exit(1);
+  }
+  log(`✓ --clay 完成：${scenesOut.map((s) => `${s.scene}（${s.width}×${s.height}，CAM_A ${s.camA.join(',')}／CAM_B ${s.camB.join(',')}）`).join('；')}`);
+  if (args.json) console.log(JSON.stringify(manifest, null, 2));
+  process.exit(0);
+}
+
 // ---------------------------------------------------------------- validate spec
 function validateSpec(spec) {
   const errors = [];
