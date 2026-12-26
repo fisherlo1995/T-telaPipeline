@@ -682,6 +682,7 @@ def run_clay(spec):
         cam.location = (cx, cy, maxz + 2.0)
         cam.rotation_euler = (0.0, 0.0, 0.0)
         setup_render(spec, {"world": world}, ARGS, 1, True, os.path.join(outdir, "tmp.png").replace("\\", "/"))
+        sc.display.shading.show_shadows = False  # 施工圖/標注圖：平面圖不要大片投影，只留 cavity 讀牆線
         plan_png = os.path.join(outdir, "%s_PLAN_TOPDOWN.png" % name).replace("\\", "/")
         sc.render.filepath = plan_png
         bpy.ops.render.render(write_still=True)
