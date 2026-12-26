@@ -307,9 +307,23 @@ for (const it of selected) {
       const want = expectedDialogue;
       const cmp = pinyinLcs(want, heard);
       sim = cmp.sim;
+      // 5a-EX（2026-12-27 新增，默認仍嚴格）：ASR 常把同音節不同聲調的常用字聽錯（如「借」jiè→「接」jiē）。
+      //   僅當 manifest 該鏡明確列出 asrToneEquivalence [{ expected:"借", heard:"接", reason:"非空" }]，
+      //   且該筆 mismatch 的無調音節完全相同、只有聲調不同、字面相符時，才把該筆轉為 warnings；其餘任何不符照樣 FAIL。
+      const toneAllow = Array.isArray(mshot.asrToneEquivalence) ? mshot.asrToneEquivalence : [];
+      const parseSyll = (x) => { const m = String(x || '').match(/^(.)\(([a-z]+)([0-5])\)$/i); return m ? { ch: m[1], base: m[2].toLowerCase(), tone: m[3] } : null; };
+      const acceptedTone = [];
+      const remainingMismatches = [];
+      for (const mm of (Array.isArray(cmp.mismatches) ? cmp.mismatches : [])) {
+        const ex = parseSyll(mm && mm.expected); const hd = parseSyll(mm && mm.heard);
+        const hit = ex && hd && ex.base === hd.base && ex.tone !== hd.tone && toneAllow.find((e) => e && String(e.expected || '') === ex.ch && String(e.heard || '') === hd.ch && String(e.reason || '').trim());
+        if (hit) acceptedTone.push({ mm, hit }); else remainingMismatches.push(mm);
+      }
+      if (acceptedTone.length) warnings.push(`ASR 同音節異調例外（manifest asrToneEquivalence 已列）：${acceptedTone.map((x) => `${x.mm.expected}→${x.mm.heard}`).join('；')}`);
+      const remainingMissing = Math.max(0, Number(cmp.missingCount || 0) - acceptedTone.length);
       if (sim < 0.70) fails.push(`台詞不符：劇本「${expectedDialogue}」vs ASR「${transcript.fullText || segText}」帶調拼音相似度 ${sim.toFixed(2)} < 0.70${cmp.expectedPinyin ? `（want: ${cmp.expectedPinyin} / heard: ${cmp.heardPinyin}）` : ''}`);
-      else if (cmp.missingCount > 0 || cmp.mismatches.length > 0) {
-        const detail = cmp.mismatches.map((m) => `${m.expected}→${m.heard}`).join('；');
+      else if (remainingMissing > 0 || remainingMismatches.length > 0) {
+        const detail = remainingMismatches.map((m) => `${m.expected}→${m.heard}`).join('；');
         fails.push(`台詞讀音不符（帶調）：劇本「${expectedDialogue}」vs ASR「${transcript.fullText || segText}」${detail}`);
       }
       // 5b. 嚴格語言/重複/多餘台詞硬閘
