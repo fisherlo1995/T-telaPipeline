@@ -749,6 +749,7 @@ def run_clay(spec):
                 pass
 
         # ---- ③④ A／B clay 幾何真值（人眼高 1.5m、水平平視、HFOV≈84°、16:9）
+        sc.display.shading.show_shadows = True  # 幾何真值圖保留投影讀空間深度
         files = {"plan": os.path.basename(plan_png), "annot": os.path.basename(annot_png)}
         for tag, camxy, look, zc in (("CAM_A", camA, lookA, zA), ("CAM_B", camB, lookB, zB)):
             cam = _make_camera("WB_CLAY_%s" % tag)
