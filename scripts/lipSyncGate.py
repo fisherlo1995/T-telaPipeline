@@ -127,7 +127,40 @@ def track_speaker(boxes, speech_frames):
     return tr
 
 
-def analyze_video(video, transcript):
+def norm_zh(text):
+    return "".join(ch for ch in str(text or "") if "\u4e00" <= ch <= "\u9fff")
+
+def lcs_len(a, b):
+    if not a or not b:
+        return 0
+    m, n = len(a), len(b)
+    dp = [0] * (n + 1)
+    for i in range(1, m + 1):
+        prev = 0
+        for j in range(1, n + 1):
+            cur = dp[j]
+            dp[j] = prev + 1 if a[i - 1] == b[j - 1] else max(dp[j], dp[j - 1])
+            prev = cur
+    return dp[n]
+
+def assign_line_segments(all_segs, spec):
+    """Mixed mode: assign ASR segments to declared dialogue lines by pinyin-agnostic character LCS."""
+    assigned = {i: [] for i in range(len(spec))}
+    scores = []
+    for seg in all_segs:
+        heard = norm_zh(seg.get("text"))
+        best_i, best_score = -1, 0.0
+        for i, sp in enumerate(spec):
+            want = norm_zh(sp.get("text"))
+            score = lcs_len(heard, want) / max(1, len(want))
+            if score > best_score:
+                best_i, best_score = i, score
+        scores.append(best_score)
+        if best_i >= 0 and best_score >= 0.6:
+            assigned[best_i].append(seg)
+    return assigned, scores
+
+def analyze_video(video, transcript, line_spec=None):
     import cv2
     import numpy as np
 
@@ -146,15 +179,35 @@ def analyze_video(video, transcript):
         raise RuntimeError("影片沒有解出任何幀")
     H, W = frames[0].shape
 
-    segs = []
+    all_segs = []
     for s in (transcript.get("segments") or []):
         try:
-            segs.append({"start": float(s.get("start") or 0), "end": float(s.get("end") or 0), "text": str(s.get("text") or "")})
+            all_segs.append({"start": float(s.get("start") or 0), "end": float(s.get("end") or 0), "text": str(s.get("text") or "")})
         except Exception:
             pass
-    segs = [s for s in segs if s["end"] > s["start"]]
-    if not segs:
+    all_segs = [s for s in all_segs if s["end"] > s["start"]]
+    if not all_segs:
         return {"n": n, "segs": [], "error": "transcript.segments 為空（無法定位語音段）"}
+    off_segs = []
+    line_assign = None
+    if line_spec:
+        assigned, scores = assign_line_segments(all_segs, line_spec)
+        on_idx = [i for i, sp in enumerate(line_spec) if sp.get("onCamera")]
+        off_idx = [i for i, sp in enumerate(line_spec) if not sp.get("onCamera")]
+        segs = [x for i in on_idx for x in assigned.get(i, [])]
+        off_segs = [x for i in off_idx for x in assigned.get(i, [])]
+        segs.sort(key=lambda x: x["start"]); off_segs.sort(key=lambda x: x["start"])
+        line_assign = {"assigned": {str(i): assigned.get(i, []) for i in range(len(line_spec))}, "scores": [round(x, 3) for x in scores]}
+        if not segs:
+            return {"n": n, "segs": [], "error": "混合模式：ASR 找不到在鏡台詞的語音段"}
+        if not off_segs:
+            return {"n": n, "segs": segs, "offCameraSegments": [], "lineAssign": line_assign, "error": "混合模式：ASR 找不到畫外台詞的語音段"}
+        on_end = max(x["end"] for x in segs)
+        off_start = min(x["start"] for x in off_segs)
+        if off_start + 0.05 < on_end:
+            return {"n": n, "segs": segs, "offCameraSegments": off_segs, "lineAssign": line_assign, "error": "混合模式：畫外台詞在在鏡台詞結束前就開始（重疊）"}
+    else:
+        segs = all_segs
 
     sf = set()
     for s in segs:
@@ -194,8 +247,11 @@ def analyze_video(video, transcript):
     ratio = mouth_mean / max(eye_mean, 1e-6)
     active = sum(1 for d in mouth_vals if d >= 4.0)
     return {
-        "n": n, "width": W, "height": H,
-        "segs": segs, "speechFrames": [sf[0] + 1, sf[-1] + 1] if sf else None,
+        "n": n, "width": W, "height": H, "mode": "mixed" if line_spec else "on_camera",
+        "segs": segs, "offCameraSegments": off_segs, "lineAssign": line_assign,
+        "onCameraSegmentCount": len(segs), "offCameraSegmentCount": len(off_segs),
+        "offCameraAfterOnCamera": (not line_spec) or (bool(segs) and bool(off_segs) and min(x["start"] for x in off_segs) + 0.05 >= max(x["end"] for x in segs)),
+        "speechFrames": [sf[0] + 1, sf[-1] + 1] if sf else None,
         "speechFrameCount": len(sf), "speechDurationSec": round(len(sf) / FPS, 3),
         "facePresentFrames": sum(1 for i in sf if tr.get(i) is not None),
         "faceCoverageDuringSpeech": round(coverage, 3),
@@ -282,7 +338,12 @@ def main():
         video = st.get("file") or os.path.join(folder, "T-007", "%s%s.mp4" % (code, stage_sfx))
         adir = os.path.join(t8, "shots", code + stage_sfx)
         tr_path = os.path.join(adir, "transcript.json")
-        mode = classify_speaker(story.get(code) or {})
+        line_spec = None
+        for cand_spec in (mshot.get("lipSyncSegments"), (story.get(code) or {}).get("lipSyncSegments")):
+            if isinstance(cand_spec, list) and cand_spec:
+                line_spec = cand_spec
+                break
+        mode = "mixed" if line_spec else classify_speaker(story.get(code) or {})
         fails = []
         metrics = None
         if mode == "no_dialogue":
@@ -296,12 +357,12 @@ def main():
             if str(transcript.get("status") or "") != "completed":
                 fails.append("transcript.status=%s" % transcript.get("status"))
             try:
-                metrics = analyze_video(video, transcript)
+                metrics = analyze_video(video, transcript, line_spec if mode == "mixed" else None)
             except Exception as e:  # noqa
                 fails.append("量測失敗：%s" % e)
             if metrics and metrics.get("error"):
                 fails.append(metrics["error"])
-            elif metrics and mode == "on_camera":
+            elif metrics and mode in ("on_camera", "mixed"):
                 if metrics["faceCoverageDuringSpeech"] < MIN_FACE_COVERAGE:
                     fails.append("說話期間說話者臉在框比例 %.3f < %.2f" % (metrics["faceCoverageDuringSpeech"], MIN_FACE_COVERAGE))
                 if metrics["mouthMotionMean"] < MIN_MOUTH_MOTION:
@@ -310,6 +371,7 @@ def main():
                     fails.append("嘴/眼運動比 %.3f < %.2f（嘴部沒有比眼部/鏡頭運動更活躍，口型不同步）" % (metrics["mouthEyeRatio"], MIN_MOUTH_EYE_RATIO))
         results.append({
             "code": code, "mode": mode, "verdict": "PASS" if not fails else "FAIL",
+            "offCameraLineVerified": bool(metrics and mode == "mixed" and metrics.get("offCameraSegmentCount", 0) > 0 and metrics.get("offCameraAfterOnCamera")),
             "fails": fails, "video": video, "videoSha256": sha256_file(video) if os.path.exists(video) else None,
             "metrics": {k: v for k, v in (metrics or {}).items() if k != "perFrame"} if metrics else None,
             "thresholds": {"minFaceCoverage": MIN_FACE_COVERAGE, "minMouthMotion": MIN_MOUTH_MOTION, "minMouthEyeRatio": MIN_MOUTH_EYE_RATIO},
