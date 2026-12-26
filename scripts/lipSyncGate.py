@@ -143,15 +143,24 @@ def lcs_len(a, b):
             prev = cur
     return dp[n]
 
+def _pinyin_syllables(text):
+    """Toneless pinyin syllables for ASR homophone tolerance (借过/接过/结果 all -> jie guo)."""
+    zh = norm_zh(text)
+    try:
+        from pypinyin import lazy_pinyin
+        return lazy_pinyin(zh)
+    except Exception:
+        return list(zh)
+
 def assign_line_segments(all_segs, spec):
-    """Mixed mode: assign ASR segments to declared dialogue lines by pinyin-agnostic character LCS."""
+    """Mixed mode: assign ASR segments to declared dialogue lines by toneless-pinyin LCS (homophone tolerant)."""
     assigned = {i: [] for i in range(len(spec))}
     scores = []
     for seg in all_segs:
-        heard = norm_zh(seg.get("text"))
+        heard = _pinyin_syllables(seg.get("text"))
         best_i, best_score = -1, 0.0
         for i, sp in enumerate(spec):
-            want = norm_zh(sp.get("text"))
+            want = _pinyin_syllables(sp.get("text"))
             score = lcs_len(heard, want) / max(1, len(want))
             if score > best_score:
                 best_i, best_score = i, score
