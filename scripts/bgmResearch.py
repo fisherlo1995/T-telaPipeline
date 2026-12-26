@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 熱門 BGM 網上調研與選用 Gate（繁體中文註釋）
+"""T-009 熱門 BGM 網上調研與選用 Gate（繁體中文註釋）
 
 功能：
-- prepare：讀 V-009\\bgmBrief.json（逐鏡分段、mood、BPM、對白提示、建議查詢），自動偵測原視頻／原音軌參考（如 R-001\\source\\source.mp4、R-001\\rea\\stems\\original.wav、R-001\\rea\\video\\sound.md），
+- prepare：讀 T-009\\bgmBrief.json（逐鏡分段、mood、BPM、對白提示、建議查詢），自動偵測原視頻／原音軌參考（如 R-001\\source\\source.mp4、R-001\\rea\\stems\\original.wav、R-001\\rea\\video\\sound.md），
   產出 bgmResearch.json 調研模板（status=pending）。
 - research：驗證 bgmResearch.json 已完成網上搜尋熱門 BGM、記錄來源證據、參考原視頻（如有）並選定每段用哪個 BGM／合成路線；輸出 bgmResearch.md。
 - previews：驗證 ≥4 個「完整 BGM MP3」候選試聽檔（實際存在、MP3 音訊、長度足夠、不是重複檔），寫 bgmPreviewManifest.json，status → awaiting_approval；之後必須把全部 ≥4 個 MP3 發給用戶試聽。
@@ -70,7 +70,7 @@ def resolve_brief_path(folder: Path | None, brief: Path | None) -> Path | None:
     if brief:
         return brief.resolve()
     if folder:
-        candidate = folder.resolve() / "V-009" / "bgmBrief.json"
+        candidate = folder.resolve() / "T-009" / "bgmBrief.json"
         if candidate.exists():
             return candidate
     return None
@@ -174,7 +174,7 @@ def validate_previews(research: dict[str, Any], audit_dir: Path | None, brief: d
             continue
         path = resolve_preview_path(audit_dir, preview)
         if not path or not path.exists() or not path.is_file():
-            errors.append(f"candidates[{cid}] 的 previewMp3 找不到檔案：{preview}（相對路徑以 V-009 目錄為準）")
+            errors.append(f"candidates[{cid}] 的 previewMp3 找不到檔案：{preview}（相對路徑以 T-009 目錄為準）")
             continue
         if path.suffix.lower() != ".mp3":
             errors.append(f"candidates[{cid}] 的 previewMp3 必須是 .mp3 檔案：{path.name}")
@@ -627,7 +627,7 @@ def validate_research(
                 if not lp.is_absolute() and audit_dir is not None:
                     lp = audit_dir / lp
                 if not lp.exists():
-                    errors.append(f"selection.decisions[{idx + 1}] 的素材庫替換音檔不存在：{local_audio}（相對路徑以 V-009 為準）")
+                    errors.append(f"selection.decisions[{idx + 1}] 的素材庫替換音檔不存在：{local_audio}（相對路徑以 T-009 為準）")
         if candidate and isinstance(candidate.get("libraryReplacement"), dict) and candidate.get("libraryReplacement"):
             if route != "licensed-audio":
                 errors.append(f"selection.decisions[{idx + 1}] 選用素材庫替換曲（{candidate['libraryReplacement'].get('replacementId') or 'L?'}），composeRoute 必須改為 licensed-audio")
@@ -732,7 +732,7 @@ def validate_research(
 
 
 def build_markdown(research: dict[str, Any], errors: list[str], warnings: list[str]) -> str:
-    lines: list[str] = ["# V-009 熱門 BGM 網上調研與選用紀錄", ""]
+    lines: list[str] = ["# T-009 熱門 BGM 網上調研與選用紀錄", ""]
     lines.append(f"- 主題：{research.get('topic') or '—'}")
     lines.append(f"- 狀態：{research.get('status') or '—'}")
     lines.append(f"- 查證日期：{research.get('checkedAt') or '—'}")
@@ -834,10 +834,10 @@ def build_markdown(research: dict[str, Any], errors: list[str], warnings: list[s
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 熱門 BGM 網上調研、4 個完整 MP3 候選試聽與用戶批准 Gate")
+    parser = argparse.ArgumentParser(description="T-009 熱門 BGM 網上調研、4 個完整 MP3 候選試聽與用戶批准 Gate")
     parser.add_argument("--stage", choices=["prepare", "research", "previews", "approve"], default="prepare", help="prepare 產出模板；research 驗證網上調研；previews 驗證 ≥4 個完整 BGM MP3 候選；approve 記錄用戶明確選定（approve 後才可 bgmCompose）")
-    parser.add_argument("--folder", type=Path, help="分支目錄（自動找 V-009\\bgmBrief.json）")
-    parser.add_argument("--brief", type=Path, help="bgmBrief.json 路徑（省略時用 <folder>\\V-009\\bgmBrief.json）")
+    parser.add_argument("--folder", type=Path, help="分支目錄（自動找 T-009\\bgmBrief.json）")
+    parser.add_argument("--brief", type=Path, help="bgmBrief.json 路徑（省略時用 <folder>\\T-009\\bgmBrief.json）")
     parser.add_argument("--referenceVideo", default="", help="原視頻路徑（可選；省略時自動偵測 R-001\\source\\source.mp4 等）")
     parser.add_argument("--force", action="store_true", help="prepare 時覆寫既有 bgmResearch.json")
     parser.add_argument("--choice", default="", help="approve：用戶選定的候選 ID（可多個用逗號分隔，如 B2 或 B1,B3）")
@@ -856,9 +856,9 @@ def main() -> int:
 
     if args.stage == "prepare":
         path, created = ensure_template(audit_dir, folder, brief, args.referenceVideo, overwrite=args.force)
-        print(f"[V-009] {'已建立' if created else '已存在（未覆寫；要重設用 --force）'}：{path}")
+        print(f"[T-009] {'已建立' if created else '已存在（未覆寫；要重設用 --force）'}：{path}")
         if created:
-            print("[V-009] 下一步：先讀 bgmBrief.json、原視頻參考（如有）與 bgmResearch.md 方法，用 WebSearch／general_search 上網搜尋熱門且符合本片的 BGM，填 candidates／queries／selection → status 改 decided → --stage research")
+            print("[T-009] 下一步：先讀 bgmBrief.json、原視頻參考（如有）與 bgmResearch.md 方法，用 WebSearch／general_search 上網搜尋熱門且符合本片的 BGM，填 candidates／queries／selection → status 改 decided → --stage research")
         return 0
 
     if not research_path.exists():
@@ -868,7 +868,7 @@ def main() -> int:
 
     def emit_markdown(data: dict[str, Any], errs: list[str], warns: list[str]) -> None:
         md_path.write_text(build_markdown(data, errs, warns), encoding="utf-8")
-        print(f"[V-009] BGM 調研紀錄：{md_path}")
+        print(f"[T-009] BGM 調研紀錄：{md_path}")
 
     def merged_for_md(source: dict[str, Any], norm: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -887,22 +887,22 @@ def main() -> int:
         if errors:
             for e in errors:
                 print(f"[error] {e}", file=sys.stderr)
-            print(f"[V-009] BGM 調研 FAIL：共 {len(errors)} 項錯誤；請修正 bgmResearch.json 後重跑 --stage research", file=sys.stderr)
+            print(f"[T-009] BGM 調研 FAIL：共 {len(errors)} 項錯誤；請修正 bgmResearch.json 後重跑 --stage research", file=sys.stderr)
             return 2
         sel = normalized.get("selection") or {}
         decisions = sel.get("decisions") or []
-        print(f"[V-009] BGM 調研 PASS：已上網搜尋 {len(normalized.get('queries') or [])} 條查詢、{len(normalized.get('candidates') or [])} 個候選；選用決定 {len(decisions)} 項；原視頻參考：{'有並已檢視' if normalized.get('reference', {}).get('available') else '無'}")
+        print(f"[T-009] BGM 調研 PASS：已上網搜尋 {len(normalized.get('queries') or [])} 條查詢、{len(normalized.get('candidates') or [])} 個候選；選用決定 {len(decisions)} 項；原視頻參考：{'有並已檢視' if normalized.get('reference', {}).get('available') else '無'}")
         for d in decisions:
             segs = "、".join(d.get("segmentIds") or [])
             cand = d.get("candidate") or {}
-            print(f"[V-009] {segs} → {d.get('candidateId')} {cand.get('title', '')}／{cand.get('artist', '')}｜路線 {d.get('composeRoute')}｜BPM {d.get('targetBpm') or '依總綱'}｜{d.get('styleBrief')}")
+            print(f"[T-009] {segs} → {d.get('candidateId')} {cand.get('title', '')}／{cand.get('artist', '')}｜路線 {d.get('composeRoute')}｜BPM {d.get('targetBpm') or '依總綱'}｜{d.get('styleBrief')}")
         status_now = clean_text(normalized.get("status"))
         if status_now == "approved":
-            print("[V-009] 下一步：已獲用戶批准，可執行 bgmCompose.py 產生配樂總綱與 Cue 提示詞")
+            print("[T-009] 下一步：已獲用戶批准，可執行 bgmCompose.py 產生配樂總綱與 Cue 提示詞")
         elif status_now == "awaiting_approval":
-            print("[V-009] 下一步：將全部 ≥4 個 BGM MP3 用 present_files 發給用戶試聽（不可只給路徑），等用戶明確回覆選定後跑 --stage approve --choice <ID> --userReply \"<用戶原文>\"")
+            print("[T-009] 下一步：將全部 ≥4 個 BGM MP3 用 present_files 發給用戶試聽（不可只給路徑），等用戶明確回覆選定後跑 --stage approve --choice <ID> --userReply \"<用戶原文>\"")
         else:
-            print("[V-009] 下一步：為每個候選準備完整 BGM MP3（≥4 個、長度至少等於影片長度、內容互不重複；在 candidates[].previewMp3 填路徑，如 bgm\\previews\\B1_<名稱>.mp3）→ 跑 --stage previews → 用 present_files 把全部 MP3 發給用戶試聽，等用戶明確批准後跑 --stage approve，才可 bgmCompose.py")
+            print("[T-009] 下一步：為每個候選準備完整 BGM MP3（≥4 個、長度至少等於影片長度、內容互不重複；在 candidates[].previewMp3 填路徑，如 bgm\\previews\\B1_<名稱>.mp3）→ 跑 --stage previews → 用 present_files 把全部 MP3 發給用戶試聽，等用戶明確批准後跑 --stage approve，才可 bgmCompose.py")
         return 0
 
     if args.stage == "previews":
@@ -913,7 +913,7 @@ def main() -> int:
             emit_markdown(merged_for_md(research, normalized), errors, warnings)
             for e in errors:
                 print(f"[error] {e}", file=sys.stderr)
-            print(f"[V-009] BGM 候選 MP3 驗證 FAIL：共 {len(errors)} 項錯誤；請修正 candidates[].previewMp3 的完整 MP3 後重跑 --stage previews", file=sys.stderr)
+            print(f"[T-009] BGM 候選 MP3 驗證 FAIL：共 {len(errors)} 項錯誤；請修正 candidates[].previewMp3 的完整 MP3 後重跑 --stage previews", file=sys.stderr)
             return 2
         manifest = normalized.get("previews") or {}
         updated = {
@@ -937,14 +937,14 @@ def main() -> int:
         })
         final_norm = validate_research(updated, brief, audit_dir=audit_dir)[2]
         emit_markdown(merged_for_md(updated, final_norm), [], warnings)
-        print(f"[V-009] BGM 候選 MP3 驗證 PASS：{manifest.get('uniqueCount')} 個互不重複完整 MP3（每檔 ≥ {manifest.get('requiredDurationSec')}s）")
+        print(f"[T-009] BGM 候選 MP3 驗證 PASS：{manifest.get('uniqueCount')} 個互不重複完整 MP3（每檔 ≥ {manifest.get('requiredDurationSec')}s）")
         for f in manifest.get("files") or []:
             mb = float(f.get("bytes") or 0) / (1024 * 1024)
-            print(f"[V-009] {f.get('candidateId')}｜{f.get('title')}／{f.get('artist')}｜{f.get('durationSec')}s｜{mb:.2f} MB｜{f.get('path')}")
-        print(f"[V-009] 試聽清單：{manifest_path}")
-        print("[V-009] 下一步（必須）：首次 previews＝用 present_files 把全部 ≥4 個 B 候選 MP3 發用戶試聽（先不理版權、逐個列名稱與說明）；用戶選 B# 後先跑 bgmLibrary.py --stage selected-status，有版權／未確認才替換：先只搜素材庫 L* 並發用戶選；只有素材庫 0 結果或用戶回覆 L* 唔合適，才 AI 生成 R* 再發用戶選；選定並用 apply-choice／apply-ai 套用後，確認該替換 MP3 已發用戶並等明確批准。之後才可跑：")
-        print("[V-009]   bgmResearch.py --stage approve --folder \"<branch>\" --choice <用戶選的ID或B#> --userReply \"<用戶原文>\"（選 L 先 apply-choice；選 AI R 先 apply-ai）")
-        print("[V-009] 用戶未明確批准前，不得執行 bgmCompose.py 或任何合成步驟。")
+            print(f"[T-009] {f.get('candidateId')}｜{f.get('title')}／{f.get('artist')}｜{f.get('durationSec')}s｜{mb:.2f} MB｜{f.get('path')}")
+        print(f"[T-009] 試聽清單：{manifest_path}")
+        print("[T-009] 下一步（必須）：首次 previews＝用 present_files 把全部 ≥4 個 B 候選 MP3 發用戶試聽（先不理版權、逐個列名稱與說明）；用戶選 B# 後先跑 bgmLibrary.py --stage selected-status，有版權／未確認才替換：先只搜素材庫 L* 並發用戶選；只有素材庫 0 結果或用戶回覆 L* 唔合適，才 AI 生成 R* 再發用戶選；選定並用 apply-choice／apply-ai 套用後，確認該替換 MP3 已發用戶並等明確批准。之後才可跑：")
+        print("[T-009]   bgmResearch.py --stage approve --folder \"<branch>\" --choice <用戶選的ID或B#> --userReply \"<用戶原文>\"（選 L 先 apply-choice；選 AI R 先 apply-ai）")
+        print("[T-009] 用戶未明確批准前，不得執行 bgmCompose.py 或任何合成步驟。")
         return 0
 
     # stage == approve：必須先有用戶明確回覆
@@ -967,7 +967,7 @@ def main() -> int:
     if errors:
         for e in errors:
             print(f"[error] {e}", file=sys.stderr)
-        print(f"[V-009] BGM 用戶批准 FAIL：共 {len(errors)} 項錯誤", file=sys.stderr)
+        print(f"[T-009] BGM 用戶批准 FAIL：共 {len(errors)} 項錯誤", file=sys.stderr)
         return 2
     updated = {
         **research,
@@ -986,8 +986,8 @@ def main() -> int:
         for e in final_errors:
             print(f"[error] {e}", file=sys.stderr)
         return 2
-    print(f"[V-009] BGM 用戶批准 PASS：{', '.join(choices)}｜回覆原文：{user_reply}｜{updated['userApproval']['approvedAt']}")
-    print("[V-009] 下一步：可執行 bgmCompose.py 產生配樂總綱與 Cue 提示詞（會強制驗證 status=approved 與用戶批准），之後才合成／混音")
+    print(f"[T-009] BGM 用戶批准 PASS：{', '.join(choices)}｜回覆原文：{user_reply}｜{updated['userApproval']['approvedAt']}")
+    print("[T-009] 下一步：可執行 bgmCompose.py 產生配樂總綱與 Cue 提示詞（會強制驗證 status=approved 與用戶批准），之後才合成／混音")
     return 0
 
 

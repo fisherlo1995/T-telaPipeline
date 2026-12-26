@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 影片封面排版工具（繁體中文註釋）
+"""T-009 影片封面排版工具（繁體中文註釋）
 
 以 coverBrief.json 的候選影格與標題為基礎，產生多風格封面：
 - 既有三風格：classic（經典敘事）／impact（情緒衝擊）／concept（隱喻概念）
@@ -875,7 +875,7 @@ def build_contact_sheet(outputs: list[dict[str, Any]], out_path: Path, custom_fo
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 封面排版：classic／impact／concept＋短視頻爆款 viral／punch／suspense 多比例封面。")
+    parser = argparse.ArgumentParser(description="T-009 封面排版：classic／impact／concept＋短視頻爆款 viral／punch／suspense 多比例封面。")
     parser.add_argument("--brief", type=Path, help="coverBrief.json 路徑")
     parser.add_argument("--outDir", type=Path, help="封面輸出目錄；預設 coverBrief 所在目錄")
     parser.add_argument("--frame", type=Path, help="指定候選影格（覆寫 brief）")
@@ -1004,7 +1004,7 @@ def main() -> int:
                             item["line2SizeRatio"] = round(item["line2FontPx"] / min(result.width, result.height), 4)
                 outputs.append(item)
                 vtag = f"｜{variant}" if len(variants) > 1 else ""
-                print(f"[V-009] 封面：{target}（{result.width}×{result.height}）{vtag}" + (f"｜標題字級 {item.get('titleFontPx')}px｜縮圖可讀 {item.get('thumbReadable')}" if item.get("titleFontPx") else ""))
+                print(f"[T-009] 封面：{target}（{result.width}×{result.height}）{vtag}" + (f"｜標題字級 {item.get('titleFontPx')}px｜縮圖可讀 {item.get('thumbReadable')}" if item.get("titleFontPx") else ""))
 
     sheet_path = build_contact_sheet(outputs, make_out / "coverSheet.jpg", args.font)
     manifest = {
@@ -1029,9 +1029,9 @@ def main() -> int:
         "safeArea": {"vertical": {"bottomReserve": "15–16%", "rightReserve": "12%"}, "note": "viral／punch／suspense／faceoff 已按比例預留平台 UI 安全區"},
     }
     (make_out / "coverManifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[V-009] 封面清單：{make_out / 'coverManifest.json'}")
+    print(f"[T-009] 封面清單：{make_out / 'coverManifest.json'}")
     if sheet_path:
-        print(f"[V-009] 封面總覽：{sheet_path}")
+        print(f"[T-009] 封面總覽：{sheet_path}")
     return 0
 
 

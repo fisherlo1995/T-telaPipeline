@@ -1,4 +1,4 @@
-# 免費商用／CC 音樂素材庫搜尋、下載與替換 Gate（V-009，2026-12-24 調研；2026-12-24 改為「先選 B，所選 B 有版權才替換」＋「先素材庫、後 AI」順序 Gate）
+# 免費商用／CC 音樂素材庫搜尋、下載與替換 Gate（T-009，2026-12-24 調研；2026-12-24 改為「先選 B，所選 B 有版權才替換」＋「先素材庫、後 AI」順序 Gate）
 
 > 重要法律用語：網上所說「無版權音樂」多半不是真的沒有著作權，而是作者以 CC0／公共領域／CC-BY／平台授權容許免費使用；免版稅（royalty-free）亦不等於免費或無條件。**每個檔案下載前必須以該曲目詳情頁當下的授權為準**；只准下載可商用且允許改作／影片同步的曲目（CC0、PDM、CC BY、Pixabay Content License、Mixkit Stock Music Free License），**CC BY-NC、CC BY-ND、Sampling+ 一律不可下載或混入成片**。CC-BY 必須保留署名（技能會寫入 `bgmLibrarySearch.json`、`bgmLibrarySearch.md`、`bgmCoverReport.md` 及發布文案附註）。
 
@@ -19,7 +19,7 @@
 | `mixkit` | Mixkit Free Stock Music | `https://mixkit.co/free-stock-music/discover/{q}/` | **Mixkit Stock Music Free License**：可商用、免署名；**只限線上影片／社群／部落格／播客／線上廣告**，排除 CD/DVD、遊戲、電視電台廣播。<https://mixkit.co/license/#musicFree> | **全自動**：搜尋頁 JSON-LD `MusicPlaylist` 直接有曲名、作者、時長、MP3 URL、授權；`assets.mixkit.co` MP3 經 HK 代理 HTTP 200。建議作為主力下載庫。 |
 | `incompetech` | Incompetech（Kevin MacLeod） | `https://incompetech.com/music/royalty-free/music.html`（底層 `pieces.json`） | **CC BY 4.0**：可商用但**必須署名**：`"{title}" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/`。<https://incompetech.com/music/royalty-free/licenses/> | **全自動**：`pieces.json` 1443 首含 title／filename／length／instruments／bpm／description／feel；MP3 在 `/music/royalty-free/mp3-royaltyfree/{filename}`，經 HK 代理 HTTP 200。作品偏管弦／電子／氛圍。 |
 | `freesound` | Freesound（freesound.org） | `https://freesound.org/search/?q={q}` | CC0／CC BY 4.0 逐曲；**BY-NC、Sampling+ 不可用**。<https://freesound.org/help/faq/> | 搜尋頁可經 HK 代理抓 `data-mp3` 試聽連結，詳情頁可抓 `duration` 與 CC 授權；**原檔下載需登入／OAuth**，本技能只下載公開低碼率 preview MP3 作試聽；正式採用要另取原檔或改用他庫。 |
-| `pixabay` | Pixabay Music | `https://pixabay.com/music/search/{q}/` | **Pixabay Content License**：可商用、免署名、可修改；**不得把曲目單獨再分發、轉售或當商標**。<https://pixabay.com/service/license-summary/> | 腳本直連及經 HK 代理都 HTTP 403（Cloudflare）；用瀏覽器／`general_search` 找曲目頁，再把音檔直鏈交 `bgmLibrary.py` 經 HK 代理下載（CDN 403 時瀏覽器手動下載，檔案放 `V-009\bgm\library\` 再記 manual）。官方 API 沒有音樂端點。 |
+| `pixabay` | Pixabay Music | `https://pixabay.com/music/search/{q}/` | **Pixabay Content License**：可商用、免署名、可修改；**不得把曲目單獨再分發、轉售或當商標**。<https://pixabay.com/service/license-summary/> | 腳本直連及經 HK 代理都 HTTP 403（Cloudflare）；用瀏覽器／`general_search` 找曲目頁，再把音檔直鏈交 `bgmLibrary.py` 經 HK 代理下載（CDN 403 時瀏覽器手動下載，檔案放 `T-009\bgm\library\` 再記 manual）。官方 API 沒有音樂端點。 |
 | `fma` | Free Music Archive | `https://freemusicarchive.org/search?quicksearch={q}` | 逐曲 CC（CC0／CC BY／BY-SA／BY-ND／BY-NC）；**只取 CC0／CC BY**，排除 NC／ND／SA。<https://freemusicarchive.org/License_Guide> | 搜尋頁回 200 但結果前端 JS 載入，需瀏覽器或 `general_search`；找到曲目頁的直接音檔 URL 記 manual，再由 `bgmLibrary.py` 經 HK 代理下載。 |
 | `openverse` | Openverse Audio（聚合） | `https://openverse.org/search/audio?q={q}&license=cc0,by,pdm`；API `https://api.openverse.org/v1/audio/?q={q}&license=cc0,by,pdm` | 聚合 FMA／Freesound／Wikimedia／Jamendo 等，逐條 CC0／PDM／CC BY | API 經 HK 代理實測 403；用瀏覽器／`general_search` 搜尋並記原始來源與原始授權 URL；只作搜尋入口，不可只記 Openverse 摘要。 |
 | `musopen` | Musopen | `https://musopen.org/search/?q={q}` | 公共領域／逐曲錄音授權；免費帳戶約 5 次下載/日、無損需會員。<https://musopen.org/faq/> | 搜尋頁經 HK 代理 403；用瀏覽器／`general_search`；以古典、鋼琴、管弦為主，風格吻合才下載。 |
@@ -47,7 +47,7 @@ bgmLibrary.py --stage selected-status --choice B#
              bgmLibrary.py --stage prepare --candidate B# --force
              bgmLibrary.py --stage search --candidate B#
              + 手動搜其餘 6 庫（B# × 6）填 bgmLibraryManual.json
-             bgmLibrary.py --stage merge --manual <branch>\V-009\bgmLibraryManual.json
+             bgmLibrary.py --stage merge --manual <branch>\T-009\bgmLibraryManual.json
              bgmLibrary.py --stage download --candidate B#   # exact 優先；無同曲下載 similar L1..Ln
              bgmLibrary.py --stage verify --candidate B#     # PASS 寫 bgmLibraryManifest.json
              ↓
@@ -72,7 +72,7 @@ bgmLibrary.py --stage selected-status --choice B#
 ### 每個熱門 BGM 候選要搜什麼
 
 - **先找同曲（exact）**：用 `曲名`、`曲名 + 藝人` 在全部 10 個素材庫搜，看是否有同一首（或版權方授權的免費版本）。結果記 `matchType: "exact"`；找到可下載同曲就下載。
-- **同曲不存在 ⇒ 下載相似風格（similar）**：用候選的 `mood`、`bpm`、`styleBrief`、`promptStyleEn` 產生中文（國內庫）及英文（海外庫）風格查詢；逐庫搜尋，將相似風格結果下載為 `V-009\bgm\library\L*.mp3` 完整 MP3，發用戶看能否取代。
+- **同曲不存在 ⇒ 下載相似風格（similar）**：用候選的 `mood`、`bpm`、`styleBrief`、`promptStyleEn` 產生中文（國內庫）及英文（海外庫）風格查詢；逐庫搜尋，將相似風格結果下載為 `T-009\bgm\library\L*.mp3` 完整 MP3，發用戶看能否取代。
 - **所選 B# × 全部 10 個素材庫都要有紀錄**：`--candidate B#` 下每個 `candidateId × libraryId` 都要 `checked=true`，狀態 `exact`／`similar`／`none`／`blocked`，寫 `searchedQueries`、`checkedAt`、`note`；`blocked` 要寫 HTTP 錯誤或站點 521 等證據。網站被封／JS 載入時可用 `general_search`（query 如 `site:pixabay.com/music {style}`、`site:freemusicarchive.org {style}`）輔助找頁，仍要記實際頁面 URL。
 
 ## 3. 網路規則（用戶 2026-12-24 指定）
@@ -88,7 +88,7 @@ bgmLibrary.py --stage selected-status --choice B#
 # 0) 用戶選定 B# 後、先查版權（exit 0 已授權可直接 approve；exit 3 needsFallback 才做下面替換）
 py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage selected-status --folder "<branch>" --choice B2
 
-# 1) 只針對所選 B# 產生搜尋清單（讀 V-009\bgmResearch.json；--force 重設）
+# 1) 只針對所選 B# 產生搜尋清單（讀 T-009\bgmResearch.json；--force 重設）
 py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage prepare --folder "<branch>" --candidate B2 --force
 
 # 2) 自動搜尋可解析的庫（默認 mixkit,incompetech,freesound,aigei；海外自動走 HK）
@@ -96,7 +96,7 @@ py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage search --folder "<bran
 #   只搜某些庫：--library mixkit,incompetech,freesound
 
 # 3) 瀏覽器／general_search 搜完的庫（只填 B2 × 6 庫），填 bgmLibraryManual.json 後合併
-py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage merge --folder "<branch>" --manual "<branch>\V-009\bgmLibraryManual.json"
+py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage merge --folder "<branch>" --manual "<branch>\T-009\bgmLibraryManual.json"
 
 # 4) 下載同曲／相似風格替換 MP3（L1..Ln；只針對 B2；海外 HK、國內直連）
 py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage download --folder "<branch>" --candidate B2
@@ -148,7 +148,7 @@ py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage apply-ai --folder "<br
 
 - `status` 只能是 `exact`、`similar`、`none`、`blocked`。同一 `(candidateId, libraryId)` 可有多筆 entry（例如先 exact 再 similar），`merge` 會累加 `searchedQueries`／results。
 - `matchedQuery` 可省略，`query` 必填；`audioUrl` 必須是直接音訊連結（不是播放頁）；找不到直接音檔但想記搜尋結果就 `audioUrl=""` 並在 `note` 寫「需瀏覽器手動下載」。
-- 想手動放已下載檔案：把檔案放 `V-009\bgm\library\`，在 `manual.json` 的 result 加 `localFile: "bgm\\library\\<檔名>.mp3"`，`download` 會驗證並加入替換清單（仍需 licenseCommercialOk=true）。
+- 想手動放已下載檔案：把檔案放 `T-009\bgm\library\`，在 `manual.json` 的 result 加 `localFile: "bgm\\library\\<檔名>.mp3"`，`download` 會驗證並加入替換清單（仍需 licenseCommercialOk=true）。
 
 ## 5. Gate 規則（`--stage verify --candidate B#` 必須 exit 0）
 
@@ -156,12 +156,12 @@ py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage apply-ai --folder "<br
 2. 若任何庫找到 `exact` 結果且帶 `audioUrl`：至少下載 1 首同曲為替換（`matchType=exact`）。
 3. 若沒有可下載同曲：凡有 `similar` 結果帶 `audioUrl` 的所選候選，至少下載 1 首（默認最多 2 首/庫、6 首/候選）相似風格替換；若有 L* 就必須先發全部 L* 等用戶選，**不得先做 AI 或並行發 R***。只有所有庫都真的沒有可下載相似曲（0 個 L*），全部紀錄為 `none`／`blocked` 並寫明證據，Gate 給 warning 但不阻擋，此時才**必須**進入第二階段做 AI 同風格生成 R*.mp3 並發用戶選，不可只回報無替換。
 4. 每個替換 MP3（L*）：存在、`.mp3`、有效 MP3 音訊、長度 ≥ max(8 秒, 影片長度)、與其他替換檔及 B 候選檔 sha256 不重複；`licenseCommercialOk=true`；`pageUrl`／`licenseUrl` 必為 http(s)，`audioUrl` 或 `localFile` 至少一個。AI 替換（R*）由 `apply-ai` 驗證 MP3、時長並寫入 `licensed-audio`。
-5. `bgmLibraryManifest.json` 寫入 `verifyScope`（所選 B#）、每個 L 的 `replacesCandidateId`、`libraryId`、`title`、`artist`、`localMp3`（相對 V-009）、`durationSec`、`bytes`、`sha256`、`license`、`attribution`。
+5. `bgmLibraryManifest.json` 寫入 `verifyScope`（所選 B#）、每個 L 的 `replacesCandidateId`、`libraryId`、`title`、`artist`、`localMp3`（相對 T-009）、`durationSec`、`bytes`、`sha256`、`license`、`attribution`。
 6. 有 L* 時：未把所選 B# 的全部 `L1..Ln` 用 `present_files` 發給用戶並收到明確回覆前，不得 `apply-choice`、不得先做 AI、不得 `bgmResearch.py --stage approve`、不得 `bgmCompose.py`。只有 0 個 L* 或用戶明確回覆 L* 唔合適後，才可 AI 生成 R* 並把全部 `R1..Rn` 用 `present_files` 發用戶、等明確選定 R# 後才 `apply-ai`。所選 B# 已確認版權（selected-status exit 0）時直接 approve，不用虛構 L／R。
 
 ## 6. 用戶選素材庫替換 L# 時（`apply-choice` 做什麼）
 
-`bgmLibrary.py --stage apply-choice --choice L2` 會把 `V-009\bgmResearch.json` 中被取代的 `B1` 改為素材庫曲：
+`bgmLibrary.py --stage apply-choice --choice L2` 會把 `T-009\bgmResearch.json` 中被取代的 `B1` 改為素材庫曲：
 - 保留原熱門參考在 `candidate.libraryReplacement`（`replacementId`、`originalTitle`、`originalArtist`、`originalSourceUrl`）；
 - `title/artist/platform/sourceTitle/sourceUrl/licenseStatus` 改成 L2 素材庫曲資料；`licenseCleared=true`；`previewMp3` 指向 `bgm\library\L2_...mp3`；`previewNote` 寫明「素材庫替換：Mixkit ...；授權 ...」；`localAudioFile` 指向同一 MP3；
 - 原 `selection.decisions` 中所有 `candidateId=B1` 的段落改成 `composeRoute=licensed-audio`、加 `libraryReplacementId=L2`、`localAudioFile`；`styleBrief` 保持原風格描述，`promptStyleEn` 若含新曲名則改成一般風格描述（避免 AI 提示詞出現真實曲名）。

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Aspect / artificial-reframing gate for V-008.
+"""Aspect / artificial-reframing gate for T-008.
 
 Blocks:
   1) 16:9 (or any non-project-aspect) clips mixed into a 9:16 project.

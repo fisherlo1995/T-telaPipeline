@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // continueWatch.mjs — TELA 對話時限「繼續」監控（2026-12-26 用戶定）
 //
-// 用途：TELA 影片生成（V-007 一采／二采／超分）可能超過豆包對話約 2 小時的時限。
-// 每個生成對話（分支）配一個自己的監控腳本（<分支>/V-007/continue-watch.cmd）＋設定（V-007/continueWatch.json）：
+// 用途：TELA 影片生成（T-007 一采／二采／超分）可能超過豆包對話約 2 小時的時限。
+// 每個生成對話（分支）配一個自己的監控腳本（<分支>/T-007/continue-watch.cmd）＋設定（T-007/continueWatch.json）：
 //   1) 對話開始生成時 register：綁定 分支目錄 ↔ 原對話 conversationId，記錄 startedAt（該輪對話起點）。
 //   2) Windows 計劃任務每 1 小時跑 `run --all`（只讀檢查）：
 //        - 由 register／touch 起（進入 V 技能建立生成任務即登記），不需要等滿 2 小時；
 //        - 只檢查母版是否完成（某階段 first/second/upscale 全部鏡頭 done 且 master_<階段>.mp4 已重拼 mtime ≥ 最後鏡頭；
-//          V-009\final_master.mp4 存在亦算完成），**母版未完成 → 不發任何訊息**；
-//        - **每完成一個階段母版（一采／二采／超分）或完整成片 V-009\final_master.mp4 → 第一次被發現時於原對話發一次「继续」**；
+//          T-009\final_master.mp4 存在亦算完成），**母版未完成 → 不發任何訊息**；
+//        - **每完成一個階段母版（一采／二采／超分）或完整成片 T-009\final_master.mp4 → 第一次被發現時於原對話發一次「继续」**；
 //          每個階段母版（階段＋母版 sha）只發一次，不重發、不因母版未完成而發。
 //      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "继续"
 //        在原對話以「用戶訊息：继续」續跑，讓原對話裡的豆包自己繼續審計／拼接／交付。
@@ -24,9 +24,9 @@
 //   node continueWatch.mjs reset-sent --folder "<分支>"                         # 清 sent 記錄（同一 signature 可再發）
 //
 // 狀態／日誌：
-//   <分支>/V-007/continueWatch.json    該對話的監控設定、sent 記錄、lastCheck
-//   <分支>/V-007/continue-watch.cmd    該對話專屬監控腳本（run --folder）
-//   <分支>/V-007/continueWatch.log     CLI 續跑的 stdout/stderr
+//   <分支>/T-007/continueWatch.json    該對話的監控設定、sent 記錄、lastCheck
+//   <分支>/T-007/continue-watch.cmd    該對話專屬監控腳本（run --folder）
+//   <分支>/T-007/continueWatch.log     CLI 續跑的 stdout/stderr
 //   <TELA_HOME>/state/continueWatch/registry.json   全域登記表（run --all 用）
 //   <TELA_HOME>/state/continueWatch/watch.log       每輪 run 摘要
 
@@ -100,21 +100,9 @@ try {
 } catch { lib = null; }
 
 function stageLabel(s) { return s === 'final' ? '完整成片' : (lib?.STAGE_LABEL?.[s] || s); }
-// 階段目錄：優先 V-007（新命名），沒有 V-007 設定／shotQueue 時回退 T-007（舊命名）
-function stageDir(branch) {
-  const v = join(branch, 'V-007');
-  if (existsSync(join(v, 'continueWatch.json')) || existsSync(join(v, 'shotQueue.json'))) return v;
-  const t = join(branch, 'T-007');
-  if (existsSync(t)) return t;
-  return v;
-}
-function finalDir(branch) {
-  const v = join(branch, 'V-009');
-  if (existsSync(v)) return v;
-  const t = join(branch, 'T-009');
-  if (existsSync(t)) return t;
-  return v;
-}
+// 階段目錄：一律使用 T 前綴（T-007／T-009）
+function stageDir(branch) { return join(branch, 'T-007'); }
+function finalDir(branch) { return join(branch, 'T-009'); }
 function cfgFile(branch) { return join(stageDir(branch), 'continueWatch.json'); }
 function cmdFile(branch) { return join(stageDir(branch), 'continue-watch.cmd'); }
 function branchLog(branch) { return join(stageDir(branch), 'continueWatch.log'); }
@@ -158,7 +146,7 @@ function latestActivityMs(branch) {
       try { const m = statSync(p).mtimeMs; if (m > latest) latest = m; } catch {}
     }
   };
-  for (const sub of ['V-007', 'T-007', 'V-008', 'T-008', 'V-009', 'T-009']) walk(join(branch, sub), 0);
+  for (const sub of ['T-007', 'T-008', 'T-009']) walk(join(branch, sub), 0);
   return latest;
 }
 
@@ -259,7 +247,7 @@ function decide(branch, cfg, ev) {
   out.action = 'send';
   out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass}/${pending.total}` };
   out.reason = pending.stage === 'final'
-    ? `完整成片 V-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`
+    ? `完整成片 T-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`
     : `${stageLabel(pending.stage)}母版已完成（${pending.done}/${pending.total} done、master_${pending.stage}.mp4 sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`;
   return out;
 }
@@ -330,7 +318,7 @@ function cmdRegister() {
     '@echo off',
     'chcp 65001 >nul',
     `rem TELA 母版完成監控腳本 — 原對話 ${conv}（${cfg.title}）`,
-    `rem 每 1 分鐘檢查：母版未完成不發；一采／二采／超分母版及 V-009 完整成片各自完成後，各在原對話發一次「${cfg.prompt}」`,
+    `rem 每 1 分鐘檢查：母版未完成不發；一采／二采／超分母版及 T-009 完整成片各自完成後，各在原對話發一次「${cfg.prompt}」`,
     `"${node}" "${engine}" run --folder "${branch}" %*`,
     '',
   ].join('\r\n');

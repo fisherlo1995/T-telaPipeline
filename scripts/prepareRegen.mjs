@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// V-008 上游修改後「重新抽卡檔包」產生器（繁體中文註釋）：
-// 每次 V-008 審計回饋並修改上游（V-002–V-006）後，在 <分支目錄>/V-008/ 建立新資料夾：
+// T-008 上游修改後「重新抽卡檔包」產生器（繁體中文註釋）：
+// 每次 T-008 審計回饋並修改上游（V-002–V-006）後，在 <分支目錄>/T-008/ 建立新資料夾：
 //   firstPass-<N>（一采）／secondPass-<N>（二采）
 // 內含每個需重新抽卡分鏡的「提示詞檔」＋「反向提示詞檔」（以分鏡時間命名），另附 regenManifest.json。
 // 用法：
@@ -41,14 +41,14 @@ if (args.help) {
 }
 const branch = args.folder ? resolve(process.cwd(), String(args.folder)) : undefined;
 if (!branch || !existsSync(branch)) fail('缺少或找不到 --folder（分支目錄）');
-const auditRoot = join(branch, 'V-008');
+const auditRoot = join(branch, 'T-008');
 const stageArg = String(args.stage || 'first').toLowerCase();
 const stageName = stageArg === 'second' || stageArg === '二采' || stageArg === 'secondpass' ? 'secondPass' : 'firstPass';
 const stageLabel = stageName === 'secondPass' ? '二采' : '一采';
 
 // --list：列出既有重新抽卡檔包
 if (args.list) {
-  if (!existsSync(auditRoot)) { console.log('[prepareRegen] 尚無 V-008 目錄'); process.exit(0); }
+  if (!existsSync(auditRoot)) { console.log('[prepareRegen] 尚無 T-008 目錄'); process.exit(0); }
   const dirs = readdirSync(auditRoot, { withFileTypes: true }).filter((e) => e.isDirectory() && /^(firstPass|secondPass)-\d+$/.test(e.name)).map((e) => e.name).sort();
   if (!dirs.length) console.log('[prepareRegen] 尚無重新抽卡檔包');
   for (const name of dirs) {
@@ -205,4 +205,4 @@ for (const item of created) {
   console.log(`  ${item.shotId}｜${fmtSec(item.startSec)}–${fmtSec(item.endSec)}s（${item.durationSec}s）｜${item.promptFile}｜${item.npFile}`);
 }
 if (skipped.length) console.log(`  略過：${skipped.join('；')}`);
-console.log('[prepareRegen] V-007 用法：--promptFile "<prompt 檔>" --negativePromptFile "<np 檔>" --duration <該鏡秒數>，或 segmentQueue --enqueueFix --promptFile "<prompt 檔>" --negativePromptFile "<np 檔>" --replaces <SHxx>:<start>:<end>');
+console.log('[prepareRegen] T-007 用法：--promptFile "<prompt 檔>" --negativePromptFile "<np 檔>" --duration <該鏡秒數>，或 segmentQueue --enqueueFix --promptFile "<prompt 檔>" --negativePromptFile "<np 檔>" --replaces <SHxx>:<start>:<end>');

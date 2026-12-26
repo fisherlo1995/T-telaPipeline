@@ -1,14 +1,14 @@
 # 跨鏡錨點矩陣與出片質檢修復（T-telaPipeline 編排層）
 
 > 蒸餾自 `参考SKILLS\5-其他\跨镜头一致性审计工具\` 與 `参考SKILLS\4-提示词库\導演Seedance提示詞\knowledge\08_MODEL_QC_REPAIR.md`（2026-12-25）。
-> 詳細判據落在 `references\crossShotConsistencyMatrix.md` 與 `modelQcRepair.md`；本文件是 V-007→V-008→Gate 流程中的**必過閘門與責任接口**，不重複逐條表格。
+> 詳細判據落在 `references\crossShotConsistencyMatrix.md` 與 `modelQcRepair.md`；本文件是 T-007→T-008→Gate 流程中的**必過閘門與責任接口**，不重複逐條表格。
 
 ## 1. 在流水線中的位置
 
 | 階段 | 必做 |
 | --- | --- |
 | Step 1.5（生成前） | 鎖定並核對「獲批錨點表」：`anchorSet.json` 每 scene 一組、`V-004 characterLock`（`Cxx`＋`Cxx_FACE.PNG`）、`V-003 sceneLock.spaceMap`、視覺聖經／已批准主視覺；填 `allowedVariations`（晝夜／情緒／場景切換／運動／平台裁切，須有 V-002／V-003 依據）。**缺錨點 STOP，不得提交生成。** |
-| Step 2（逐鏡審計） | 除 V-008 原逐項檢查外，必跑「步驟 3.8 跨鏡錨點矩陣」：八維矩陣、每格證據＋0–3 級、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、修復後同矩陣回歸。 |
+| Step 2（逐鏡審計） | 除 T-008 原逐項檢查外，必跑「步驟 3.8 跨鏡錨點矩陣」：八維矩陣、每格證據＋0–3 級、L1–L4 修復路由、真人／AI 混合 8 項光照檢查、修復後同矩陣回歸。 |
 | Step 3（問題鏡重抽） | 先過 Retake 五判；一次只改一個變量；可局部修／後期修的不整鏡重抽；同類失敗連續 2 次停抽診斷；動作鏡按三通道驗收。 |
 | Step 4／5／6（Gate 1–3） | Gate 報告必須含錨點表、允許變化、矩陣摘要（3 級／2 級數量、L1–L4 路由、遺留批准）、`finalVerdict`；3 級未清零不得送 Gate；`CONDITIONAL PASS` 必須在 Gate 發送文字中明白列出遺留項與批准人。 |
 

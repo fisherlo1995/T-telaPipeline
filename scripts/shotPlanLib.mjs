@@ -1,4 +1,4 @@
-// V-007 逐鏡生成共用庫（零依賴，Node >= 18）：對齊 17k+5、V-007 分段（<60 秒、分鏡邊界）、A1/B1 命名、佇列讀寫、精準首尾幀抽取
+// T-007 逐鏡生成共用庫（零依賴，Node >= 18）：對齊 17k+5、T-007 分段（<60 秒、分鏡邊界）、A1/B1 命名、佇列讀寫、精準首尾幀抽取
 // 設計依據：TELA chain 無重疊幀（0 幀），上一鏡最後一幀（frame N-1）作下一鏡 firstFrame keyframe，拼接為各鏡整段首尾相加。
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -293,7 +293,7 @@ export function buildShotPlan(branchDir) {
   throw new Error('找不到逐鏡資料：需要 G-004 或 R-005 的 telaAssets/segments.json 的 shots[]，或 V-006/telaAssets/telaAssetManifest.json 的 shots[]，或 V-005 videoPrompts*.json 的 shotPrompts[]（逐鏡 A1… 格式）');
 }
 
-export function queueFile(branchDir) { return join(resolve(branchDir), 'V-007', 'shotQueue.json'); }
+export function queueFile(branchDir) { return join(resolve(branchDir), 'T-007', 'shotQueue.json'); }
 
 // TELA storyboard 一個 job 只有一組全域 refs（≤9）；同段所有分鏡必須共用完全相同的 refs 順序
 export function validateSegmentCommonRefs(segmentId, segmentItems) {
@@ -313,7 +313,7 @@ export function validateSegmentCommonRefs(segmentId, segmentItems) {
 
 export function buildQueueState(branchDir) {
   const plan = buildShotPlan(branchDir);
-  const videoDir = join(plan.branch, 'V-007');
+  const videoDir = join(plan.branch, 'T-007');
   mkdirSync(videoDir, { recursive: true });
   const items = plan.items.map((it) => {
     const item = {
@@ -443,10 +443,10 @@ export function expectedStageFile(videoDir, code, stage) {
 }
 
 export function auditDirFor(branchDir, code, stage) {
-  return join(resolve(branchDir), 'V-008', 'shots', `${code}${STAGE_SUFFIX[stage]}`);
+  return join(resolve(branchDir), 'T-008', 'shots', `${code}${STAGE_SUFFIX[stage]}`);
 }
 
-// 逐鏡審計是否通過（V-008/shots/<code><suffix>/auditFindings.json verdict PASS）
+// 逐鏡審計是否通過（T-008/shots/<code><suffix>/auditFindings.json verdict PASS）
 export function shotAuditPassed(branchDir, code, stage) {
   const dir = auditDirFor(branchDir, code, stage);
   const findings = join(dir, 'auditFindings.json');

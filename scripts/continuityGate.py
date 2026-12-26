@@ -1,9 +1,9 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-008 連續性硬閘門（continuityGate.py）
+"""T-008 連續性硬閘門（continuityGate.py）
 
 用途：在逐鏡審計（v8-tela-audit）中，用可量化的方式抓出兩類過去被漏檢的缺陷：
-  A. 鏡頭內剪接／閃切（internal cut / anchor bleed）：一個 V-007 單鏡內出現與主鏡頭
+  A. 鏡頭內剪接／閃切（internal cut / anchor bleed）：一個 T-007 單鏡內出現與主鏡頭
      不同的畫面（多半是首錨＝上一鏡尾幀、尾錨＝下一鏡首幀被模型「先凍住再切」造成）。
   B. 首尾錨點 bleed：某鏡開頭 1–N 幀幾乎等於上一鏡尾幀，或末尾 1–N 幀幾乎等於下一鏡首幀。
 
@@ -26,7 +26,7 @@
      只算全幀平均會把對白鏡（只有嘴／手在動）誤判，故必須同時看區塊最大運動量；
      報表另記 stillRunGlobalInfo / localMotionMedianInStill 供人工覆核。
 
-輸出：<branch>/V-008/continuityGate_<stage>.json，並在 stdout 印出表格。
+輸出：<branch>/T-008/continuityGate_<stage>.json，並在 stdout 印出表格。
 """
 import argparse
 import json
@@ -75,11 +75,11 @@ def mad(a, b):
 
 
 def load_vfx_frames(folder, code):
-    """Documented intentional explosion VFX frames (1-based) from V-007/postfix/<code>_postfix.json.
+    """Documented intentional explosion VFX frames (1-based) from T-007/postfix/<code>_postfix.json.
     Only frames explicitly recorded as blast onset / multi-boom onset / tail opaque-cloud dissolve are exempt;
     undocumented jumps remain FAIL."""
     import os
-    pj = os.path.join(folder, "V-007", "postfix", code + "_postfix.json")
+    pj = os.path.join(folder, "T-007", "postfix", code + "_postfix.json")
     if not os.path.exists(pj):
         return set()
     try:
@@ -244,14 +244,14 @@ def analyze_shot(code, path, prev_gray, next_gray, max_bleed, vfx_frames=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--folder", required=True, help="分支目錄（含 V-007/shotQueue.json）")
+    ap.add_argument("--folder", required=True, help="分支目錄（含 T-007/shotQueue.json）")
     ap.add_argument("--stage", default="first", choices=["first", "second"])
     ap.add_argument("--maxBleed", type=int, default=1, help="允許的錨點 bleed 幀數上限（預設 1）")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
     folder = os.path.abspath(args.folder)
-    queue_path = os.path.join(folder, "V-007", "shotQueue.json")
+    queue_path = os.path.join(folder, "T-007", "shotQueue.json")
     with open(queue_path, "r", encoding="utf-8") as fh:
         queue = json.load(fh)
     items = queue.get("items") or []
@@ -262,7 +262,7 @@ def main():
         code = item.get("code")
         if not code:
             continue
-        path = os.path.join(folder, "V-007", "%s%s.mp4" % (code, suffix))
+        path = os.path.join(folder, "T-007", "%s%s.mp4" % (code, suffix))
         if not os.path.exists(path):
             continue
         grays, _ = read_frames(path)
@@ -298,7 +298,7 @@ def main():
         "shots": results,
         "boundaries": boundaries,
     }
-    out = args.out or os.path.join(folder, "V-008", "continuityGate_%s.json" % args.stage)
+    out = args.out or os.path.join(folder, "T-008", "continuityGate_%s.json" % args.stage)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=2)

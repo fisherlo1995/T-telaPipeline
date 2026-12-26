@@ -1,11 +1,11 @@
-﻿# -*- coding: utf-8 -*-
-"""audioGate.py - V-008 audio hard gate (objective metrics). 2026-12-24
-Checks per V-007 shot: digital clipping, peak ceiling, near-silent/too-quiet dialogue, hiss/noise ratio.
-Outputs V-008/audioGate_<stage>.json; verdict PASS only if no shot FAIL."""
+# -*- coding: utf-8 -*-
+"""audioGate.py - T-008 audio hard gate (objective metrics). 2026-12-24
+Checks per T-007 shot: digital clipping, peak ceiling, near-silent/too-quiet dialogue, hiss/noise ratio.
+Outputs T-008/audioGate_<stage>.json; verdict PASS only if no shot FAIL."""
 import os, sys, json, glob, subprocess, tempfile, wave, argparse
 import numpy as np
 ap=argparse.ArgumentParser(); ap.add_argument("--folder",required=True); ap.add_argument("--stage",default="first"); a=ap.parse_args()
-b=a.folder; t7=os.path.join(b,"V-007")
+b=a.folder; t7=os.path.join(b,"T-007")
 q=os.path.join(t7,"shotQueue.json"); codes=[]
 if os.path.exists(q):
     d=json.load(open(q,encoding="utf-8-sig"))
@@ -43,8 +43,8 @@ for c in codes:
     res.append({"code":c,"verdict":v,"fails":fails,"warnings":warns,"peakDb":round(peak,1),"rmsMedianDb":round(med,1),"rmsP90Db":round(p90,1),"rmsP10Db":round(float(p10),1),"quietPct":round(float(quiet),0),"hfPct":round(float(hf),1),"clipSamples":int(clip)})
     print("%-3s %-4s peak=%5.1f med=%5.1f p90=%5.1f hf=%4.1f%% clip=%d %s" % (c,v,peak,med,p90,hf,clip,";".join(fails)))
 out={"stage":a.stage,"verdict":"PASS" if not anyfail else "FAIL","thresholds":{"clipCeil":CLIP_TH,"peakMaxDb":PEAK_MAX,"speechP90MinDb":SPEECH_P90_MIN,"rmsMedianMinDb":MED_MIN,"hfRatioMaxPct":HF_MAX},"shots":res}
-json.dump(out,open(os.path.join(b,"V-008","audioGate_%s.json"%a.stage),"w",encoding="utf-8"),ensure_ascii=False,indent=2,default=float)
-print("[audioGate] overall",out["verdict"],"->",os.path.join(b,"V-008","audioGate_%s.json"%a.stage))
+json.dump(out,open(os.path.join(b,"T-008","audioGate_%s.json"%a.stage),"w",encoding="utf-8"),ensure_ascii=False,indent=2,default=float)
+print("[audioGate] overall",out["verdict"],"->",os.path.join(b,"T-008","audioGate_%s.json"%a.stage))
 
 
 

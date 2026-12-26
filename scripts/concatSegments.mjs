@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// V-007 逐段成片合成（繁體中文註釋）：
+// T-007 逐段成片合成（繁體中文註釋）：
 // 讀 segmentQueue.json 的基準段順序與修正段 replaces，依 stage（first／second／upscale）選對應成片，
 // 先用修正段覆蓋被取代的時間區間，再合併成整片。
 // 用法：node concatSegments.mjs --folder "<分支目錄>" [--stage first|second|upscale] [--outName finalSegments.mp4] [--trimTo 61.1] [--noFixes] [--segments V01,V02,...]
@@ -52,7 +52,7 @@ function probe(file) {
 const args = parseArgs(process.argv.slice(2));
 const branch = args.folder ? resolve(process.cwd(), String(args.folder)) : undefined;
 if (!branch || !existsSync(branch)) fail('缺少或找不到 --folder（分支目錄）');
-const videoDir = join(branch, 'V-007');
+const videoDir = join(branch, 'T-007');
 if (!existsSync(videoDir)) fail(`找不到 ${videoDir}`);
 const stage = String(args.stage || 'first');
 if (!STAGE_SUFFIX[stage]) fail(`--stage 無效：${stage}（可用 first／second／upscale）`);

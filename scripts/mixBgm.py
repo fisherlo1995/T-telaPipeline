@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 BGM 混音工具（ffmpeg；繁體中文註釋）
+"""T-009 BGM 混音工具（ffmpeg；繁體中文註釋）
 
 用途：依 bgmMixPlan.json 用 ffmpeg 把各段 BGM 混入成片：
 - 每段依 start／end 時間碼延遲對齊、裁切到段長、套用音量（volumePercent）與淡入／淡出
@@ -96,7 +96,7 @@ def build_filter(segments: list[dict[str, Any]], video_duration: float, video_ha
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 BGM 混音（ffmpeg）：依 bgmMixPlan.json 用 ffmpeg 將各段 BGM 混入成片。")
+    parser = argparse.ArgumentParser(description="T-009 BGM 混音（ffmpeg）：依 bgmMixPlan.json 用 ffmpeg 將各段 BGM 混入成片。")
     parser.add_argument("--plan", type=Path, required=True, help="bgmMixPlan.json 路徑")
     parser.add_argument("--output", type=Path, help="輸出 MP4 路徑；預設成片同目錄 <檔名>_bgm.mp4")
     parser.add_argument("--audioBitrate", default="192k", help="AAC 音訊位元率（預設 192k）")
@@ -143,7 +143,7 @@ def main() -> int:
         print(" ".join(cmd))
         return 0
 
-    print(f"[V-009] 混入 {len(segments)} 段 BGM（原聲：{'有' if video_has_audio else '無，補靜音底'}）……")
+    print(f"[T-009] 混入 {len(segments)} 段 BGM（原聲：{'有' if video_has_audio else '無，補靜音底'}）……")
     run_cmd(cmd)
     if not output.exists() or output.stat().st_size == 0:
         raise RuntimeError("ffmpeg 未產生有效輸出檔")
@@ -159,8 +159,8 @@ def main() -> int:
         ],
     }
     (output.parent / "bgmMixResult.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[V-009] 完成：{output}")
-    print(f"[V-009] 結果紀錄：{output.parent / 'bgmMixResult.json'}")
+    print(f"[T-009] 完成：{output}")
+    print(f"[T-009] 結果紀錄：{output.parent / 'bgmMixResult.json'}")
     return 0
 
 

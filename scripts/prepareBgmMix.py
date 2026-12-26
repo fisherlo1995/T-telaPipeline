@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 BGM 混音計畫準備工具（ffmpeg；繁體中文註釋）
+"""T-009 BGM 混音計畫準備工具（ffmpeg；繁體中文註釋）
 
 把 bgmRecommendations.json 的推薦結果轉成 ffmpeg 混音計畫：
 - 讀取 bgmRecommendations.json（必要）與同目錄的 bgmCoverManifest.json／bgmBrief.json（取段落時間碼與對白資訊）
@@ -167,7 +167,7 @@ def rec_file_path(rec: dict[str, Any], rec_dir: Path) -> Path | None:
 
 def build_markdown(plan: dict[str, Any]) -> str:
     lines = [
-        "# V-009 BGM 混音計畫（ffmpeg）",
+        "# T-009 BGM 混音計畫（ffmpeg）",
         "",
         f"- 產生時間：{plan['createdAt']}",
         f"- 成片：`{plan['videoPath']}`（{plan['video']['durationSec']} 秒）",
@@ -206,7 +206,7 @@ def build_markdown(plan: dict[str, Any]) -> str:
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 BGM 混音計畫：由 bgmRecommendations.json 產生 ffmpeg 混音計畫（bgmMixPlan.json）。")
+    parser = argparse.ArgumentParser(description="T-009 BGM 混音計畫：由 bgmRecommendations.json 產生 ffmpeg 混音計畫（bgmMixPlan.json）。")
     parser.add_argument("--recommendations", type=Path, required=True, help="bgmRecommendations.json 路徑")
     parser.add_argument("--video", type=Path, help="成片路徑；省略時讀同目錄 bgmCoverManifest.json／bgmBrief.json")
     parser.add_argument("--timeline", type=Path, help="指定 bgmCoverManifest.json 或 bgmBrief.json 取得段落時間")
@@ -329,10 +329,10 @@ def main() -> int:
     plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "bgmMixTask.md").write_text(build_markdown(plan), encoding="utf-8")
 
-    print(f"[V-009] BGM 混音計畫：{plan_path}")
-    print(f"[V-009] 任務說明：{out_dir / 'bgmMixTask.md'}")
-    print(f"[V-009] 預計輸出：{output_path}")
-    print(f"[V-009] 段落：{len(plan_segments)}；已綁定 BGM 音訊檔：{len([s for s in plan_segments if s.get('bgmFile')])}／{len(plan_segments)}")
+    print(f"[T-009] BGM 混音計畫：{plan_path}")
+    print(f"[T-009] 任務說明：{out_dir / 'bgmMixTask.md'}")
+    print(f"[T-009] 預計輸出：{output_path}")
+    print(f"[T-009] 段落：{len(plan_segments)}；已綁定 BGM 音訊檔：{len([s for s in plan_segments if s.get('bgmFile')])}／{len(plan_segments)}")
     if missing:
         print(f"[warn] 尚未綁定 BGM 檔案或時間碼的段落：{', '.join(missing)}")
     for warning in warnings:

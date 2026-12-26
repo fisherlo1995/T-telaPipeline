@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 音訊母帶／響度正規化工具（ffmpeg loudnorm；繁體中文註釋）
+"""T-009 音訊母帶／響度正規化工具（ffmpeg loudnorm；繁體中文註釋）
 
-用途：把成片（V-007 生成、V-008 審計後、或 mixBgm.py 混音後）的音訊軌做 EBU R128 響度母帶：
+用途：把成片（T-007 生成、T-008 審計後、或 mixBgm.py 混音後）的音訊軌做 EBU R128 響度母帶：
 - 兩段式 loudnorm（先量測，再用 measured_* 做線性校正），畫面以 -c:v copy 不重編碼
-- 預設目標：I=-14 LUFS、TP=-1 dBTP、LRA=11（V-008 audioChecklist 標準）
-- 對應 V-008 審計最常見的 S3：響度偏高（-8～-11 LUFS）、True Peak > 0 dBTP、削波
+- 預設目標：I=-14 LUFS、TP=-1 dBTP、LRA=11（T-008 audioChecklist 標準）
+- 對應 T-008 審計最常見的 S3：響度偏高（-8～-11 LUFS）、True Peak > 0 dBTP、削波
 
 用法：
   py -3 T-telaPipeline/scripts/masterAudio.py --video "<final.mp4>"
@@ -83,7 +83,7 @@ def fmt(value: Any, default: str = "0") -> str:
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 音訊母帶：以 ffmpeg loudnorm 兩段式把成片音訊正規化到目標響度（畫面 -c:v copy）。")
+    parser = argparse.ArgumentParser(description="T-009 音訊母帶：以 ffmpeg loudnorm 兩段式把成片音訊正規化到目標響度（畫面 -c:v copy）。")
     parser.add_argument("--video", type=Path, required=True, help="輸入影片路徑")
     parser.add_argument("--output", type=Path, help="輸出 MP4 路徑；預設輸入同目錄 <檔名>_master.mp4")
     parser.add_argument("--targetI", type=float, default=-14.0, help="目標 Integrated LUFS（預設 -14）")

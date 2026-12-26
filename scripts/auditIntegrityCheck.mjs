@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// V-008 審計完整性硬閘（auditIntegrityCheck.mjs）— 2026-12-25 用戶要求「審計不能輕易 PASS、不能跳過」後新增。
+// T-008 審計完整性硬閘（auditIntegrityCheck.mjs）— 2026-12-25 用戶要求「審計不能輕易 PASS、不能跳過」後新增。
 //
 // 背景（2026-12-24 本輪教訓）：
 //   - B 段 prepareAudit 沒帶 --asr → 12 鏡全部沒有 transcript.json，auditFindings 卻寫 asrChecked:true；
@@ -23,7 +23,7 @@
 //
 // 用法：
 //   node auditIntegrityCheck.mjs --folder "<分支目錄>" --stage first|second|upscale [--code A1,A2] [--out <json>]
-// 輸出：<分支目錄>/V-008/auditIntegrity_<stage>.json（exit 0=overall PASS；1=FAIL；2=用法/檔案錯誤）
+// 輸出：<分支目錄>/T-008/auditIntegrity_<stage>.json（exit 0=overall PASS；1=FAIL；2=用法/檔案錯誤）
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -80,8 +80,8 @@ const branch = resolve(process.cwd(), String(args.folder));
 const stage = String(args.stage || 'first');
 if (!['first', 'second', 'upscale'].includes(stage)) { console.error('[auditIntegrity] --stage 只接受 first|second|upscale'); process.exit(2); }
 const stageSuffix = stage === 'first' ? '' : stage === 'second' ? '_second' : '_upscale';
-const T008 = join(branch, 'V-008');
-const VIDEO_DIR = join(branch, 'V-007');
+const T008 = join(branch, 'T-008');
+const VIDEO_DIR = join(branch, 'T-007');
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
 const sha256 = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 let projectAspect = '9:16';
@@ -579,8 +579,8 @@ for (const it of selected) {
       }
     }
 
-    // 8.6 craftAudit（2026-12-25 用戶退回：中指／插腳外露／觸角僵硬；V-008/auditRequirements.json 指定必查項）
-    // 由 V-008/jobRefsSnapshot.json（審計時從 Tela /api/jobs 抓的真實 request.refs）核對本鏡 jobId 是否用了「正確的」插牆狀態參考圖
+    // 8.6 craftAudit（2026-12-25 用戶退回：中指／插腳外露／觸角僵硬；T-008/auditRequirements.json 指定必查項）
+    // 由 T-008/jobRefsSnapshot.json（審計時從 Tela /api/jobs 抓的真實 request.refs）核對本鏡 jobId 是否用了「正確的」插牆狀態參考圖
     // r8：只認 PR01_plugged_outward；若 job refs 仍是已作廢的 PR01_plugged_clean / PR01_plugged.png → FAIL
     const snapEntry = jobRefsSnap ? jobRefsSnap[code] : null;
     const snapRefs = (snapEntry && st.jobId && String(snapEntry.jobId) === String(st.jobId) && Array.isArray(snapEntry.refs))
@@ -617,7 +617,7 @@ for (const it of selected) {
             if (c.portFaceOutward !== true) fails.push(`craftAudit.plugOrientation.portFaceOutward=${c.portFaceOutward}（USB-C 端口面＝插腳正對面，必須朝外朝鏡頭＝true）`);
             if (c.cableFromOutwardFace !== true) fails.push(`craftAudit.plugOrientation.cableFromOutwardFace=${c.cableFromOutwardFace}（白插頭必須插在朝外面、線先朝外再下垂＝true）`);
             const refsHasOutward = mrefs.some((r) => /PR01_plugged_outward/i.test(String(r))) || jobRefsHasOutward;
-            if (!refsHasOutward) fails.push('牆插鏡 refs 未包含 PR01_plugged_outward.png（唯一正確插牆狀態參考；需在 V-008/jobRefsSnapshot.json 對得上本鏡 jobId 或在 manifest refs 中）');
+            if (!refsHasOutward) fails.push('牆插鏡 refs 未包含 PR01_plugged_outward.png（唯一正確插牆狀態參考；需在 T-008/jobRefsSnapshot.json 對得上本鏡 jobId 或在 manifest refs 中）');
             if (jobRefsHasDeprecated) fails.push('本鏡 job 實際 refs 仍含已作廢的 PR01_plugged_clean.png／PR01_plugged.png（錯誤幾何參考）→ 重抽');
           }
         }

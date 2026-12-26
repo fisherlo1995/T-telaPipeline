@@ -1,5 +1,5 @@
-// V-008 自動單鏡時域去拖影修復（Temporal Latent Upscaler）
-// 定位：V-008 Step4 第 9 項「畫面技術瑕疵」判出某分鏡有殘影／拖影／鬼影時，
+// T-008 自動單鏡時域去拖影修復（Temporal Latent Upscaler）
+// 定位：T-008 Step4 第 9 項「畫面技術瑕疵」判出某分鏡有殘影／拖影／鬼影時，
 //       自動只對該分鏡做一采時域去拖影單鏡重抽（不重跑整片、不改其他鏡）。
 // ★ 適用範圍（2026-12-25 用戶定，強制）：只修「快速運鏡／快速動作」造成的時序殘影、拖影、鬼影（whip pan／快速搖鏡／快動作拖尾）。
 //   爆炸、煙塵、粉塵、粒子、火光、碎片、CG 等 VFX 特效鏡頭「禁止」進入本修復——時域去拖影修不了特效，強行修會把特效修壞
@@ -7,8 +7,8 @@
 //   守衛：detectVfxPrompt()（T-telaPipeline/scripts/temporalAv.mjs）掃該鏡正向提示詞，命中 VFX 詞直接 exit 1 拒絕，dryRun 亦同。
 // 用法：
 //   node T-telaPipeline/scripts/temporalRepair.mjs --folder "<分支目錄>" --codes A5[,A9] [--reason "殘影"] [--motion auto_adaptive_4x] [--steps 2]
-//   node T-telaPipeline/scripts/temporalRepair.mjs --folder "<分支目錄>" --plan "<分支目錄>/V-008/temporalRepairPlan.json"
-//   （plan JSON 可為 { shots:[{code, reason, motion?}] } / { codes:["A5"] } / 字串陣列；省略 --plan 時自動找 V-008/temporalRepairPlan.json）
+//   node T-telaPipeline/scripts/temporalRepair.mjs --folder "<分支目錄>" --plan "<分支目錄>/T-008/temporalRepairPlan.json"
+//   （plan JSON 可為 { shots:[{code, reason, motion?}] } / { codes:["A5"] } / 字串陣列；省略 --plan 時自動找 T-008/temporalRepairPlan.json）
 // 選項：--stage first（預設且唯一支援；時域去拖影與二采／超分／空間放大／首尾幀／facefix 互斥）
 //       --motion auto_adaptive_4x|auto_adaptive_3x|auto_adaptive_2x|full_2x|full_3x|full_4x
 //       --steps 1|2（預設 2）；--model <temporalUpscaler stem>（預設由 TELA /api/models 取 desmear 模型）
@@ -19,7 +19,7 @@
 //   → 停用前後幀錨點 → telaGenerate 抽卡單鏡請求附加 temporalUpscaler → 殘影修復只取「畫面軌」（引擎輸出的音軌一律丟棄）
 //   → 修復畫面時長對齊原音軌（targetFrames＝round(原音軌秒數×24)；不等長就用 setpts 線性伸縮後固定 24fps）→ 畫面＋原音軌 mux 成 <code>.mp4
 //   → shotQueue 自動：舊版本入 history、撤銷 approvals、只清該鏡自己的下游二采／超分（單鏡 lineage；其他鏡保留）、封存舊審計、重跑 prepareAudit.py 證據
-//   → 本腳本寫入 V-008/temporalRepairLog.json（含 repair.av 音軌保留／時長對齊明細）→ 必須重跑 V-008 逐幀複審 PASS，再重新合成母版交用戶確認。
+//   → 本腳本寫入 T-008/temporalRepairLog.json（含 repair.av 音軌保留／時長對齊明細）→ 必須重跑 T-008 逐幀複審 PASS，再重新合成母版交用戶確認。
 //   ★ 只認新流程：交付的 <code>.mp4 必須帶 repair.av（原音軌保留＋畫面時長對齊音軌＋mux），缺此欄代表舊版「整鏡時間軸膨脹截斷」流程，判失敗不得交付。
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -55,15 +55,15 @@ const nowIso = () => new Date().toISOString();
 const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log('用法：node T-telaPipeline/scripts/temporalRepair.mjs --folder "<分支目錄>" --codes A5[,A9] [--reason "殘影"] [--motion auto_adaptive_4x] [--steps 2] [--model <stem>] [--mp 0.5] [--scene balanced] [--aspect 9:16] [--dryRun]');
-  console.log('      或 --plan "<分支目錄>/V-008/temporalRepairPlan.json"（預設自動讀取 V-008/temporalRepairPlan.json）');
+  console.log('      或 --plan "<分支目錄>/T-008/temporalRepairPlan.json"（預設自動讀取 T-008/temporalRepairPlan.json）');
   console.log('  ★ 僅限「快速運鏡／快速動作」造成的殘影／拖影／鬼影；爆炸／煙塵／粉塵／粒子／火光／碎片／CG 等 VFX 特效鏡頭一律拒絕（detectVfxPrompt 守衛）→ 特效問題改普通一采重抽（不帶 --temporal）');
   process.exit(0);
 }
-if (!args.folder) fail('缺少 --folder "<分支目錄>"（內含 V-007/shotQueue.json）');
+if (!args.folder) fail('缺少 --folder "<分支目錄>"（內含 T-007/shotQueue.json）');
 const branch = resolve(process.cwd(), String(args.folder));
 if (!existsSync(branch)) fail(`找不到分支目錄：${branch}`);
-const queueFile = join(branch, 'V-007', 'shotQueue.json');
-if (!existsSync(queueFile)) fail(`找不到 ${queueFile}：時域單鏡修復只支援 shotQueue 逐鏡隊列（先跑 V-007 shotQueue --reset）`);
+const queueFile = join(branch, 'T-007', 'shotQueue.json');
+if (!existsSync(queueFile)) fail(`找不到 ${queueFile}：時域單鏡修復只支援 shotQueue 逐鏡隊列（先跑 T-007 shotQueue --reset）`);
 const stage = String(args.stage || 'first');
 if (stage !== 'first') fail(`時域去拖影僅支援 --stage first（收到 ${stage}）：引擎守衛禁止與二采／超分／空間放大／首尾幀同用`);
 const motion = String(args.motion || 'auto_adaptive_4x');
@@ -72,12 +72,12 @@ const steps = args.steps !== undefined ? Number(args.steps) : 2;
 if (![1, 2].includes(steps)) fail(`--steps 只能是 1 或 2（收到 ${args.steps}）`);
 const dryRun = Boolean(args.dryRun);
 
-// 讀取要修的鏡：--codes 優先；否則讀 --plan 或預設 V-008/temporalRepairPlan.json
+// 讀取要修的鏡：--codes 優先；否則讀 --plan 或預設 T-008/temporalRepairPlan.json
 let planShots = [];
-const planPath = args.plan ? resolve(process.cwd(), String(args.plan)) : join(branch, 'V-008', 'temporalRepairPlan.json');
+const planPath = args.plan ? resolve(process.cwd(), String(args.plan)) : join(branch, 'T-008', 'temporalRepairPlan.json');
 if (args.codes !== undefined) {
   const codes = String(args.codes).split(',').map((s) => s.trim()).filter(Boolean);
-  planShots = codes.map((code) => ({ code, reason: args.reason ? String(args.reason) : 'V-008 第 9 項殘影／拖影／動作變形' }));
+  planShots = codes.map((code) => ({ code, reason: args.reason ? String(args.reason) : 'T-008 第 9 項殘影／拖影／動作變形' }));
 } else if (existsSync(planPath)) {
   let parsed;
   try { parsed = JSON.parse(readFileSync(planPath, 'utf8')); } catch (e) { fail(`解析 ${planPath} 失敗：${e.message}`); }
@@ -89,7 +89,7 @@ if (args.codes !== undefined) {
     planShots = parsed.codes.map((code) => ({ code }));
   }
 } else if (!args.dryRun) {
-  fail('缺少 --codes A5[,A9] 或 --plan（V-008/temporalRepairPlan.json）：請先由 V-008 Step4 第 9 項標記需修復的分鏡');
+  fail('缺少 --codes A5[,A9] 或 --plan（T-008/temporalRepairPlan.json）：請先由 T-008 Step4 第 9 項標記需修復的分鏡');
 }
 const seenCodes = new Set();
 planShots = planShots
@@ -114,7 +114,7 @@ for (const { code } of planShots) {
   }
 }
 
-const logFile = join(branch, 'V-008', 'temporalRepairLog.json');
+const logFile = join(branch, 'T-008', 'temporalRepairLog.json');
 let repairLog = { version: 1, branch, stage, createdAt: nowIso(), runs: [] };
 if (existsSync(logFile)) {
   try {
@@ -181,7 +181,7 @@ for (const entry of planShots) {
   if (!ok && run.status === 0) console.error(`[temporalRepair] ${code} 修復未走新 A/V 流程（缺少 repair.av：原音軌保留＋畫面時長對齊音軌＋mux），視為失敗`);
   results.push(record);
   repairLog.runs.push(record);
-  mkdirSync(join(branch, 'V-008'), { recursive: true });
+  mkdirSync(join(branch, 'T-008'), { recursive: true });
   writeFileSync(logFile, `${JSON.stringify(repairLog, null, 2)}\n`, 'utf8');
   if (ok) {
     okCount += 1;
@@ -201,7 +201,7 @@ console.log(JSON.stringify({
   logFile: dryRun ? null : logFile,
   results,
   next: [
-    '1) 對修復後分鏡重跑 V-008 逐幀複審（Step4 第 9 項等全部 1–17 項）確認殘影／變形消失且無新瑕疵；shotQueue 已自動重跑 prepareAudit.py 產生新審計證據',
+    '1) 對修復後分鏡重跑 T-008 逐幀複審（Step4 第 9 項等全部 1–17 項）確認殘影／變形消失且無新瑕疵；shotQueue 已自動重跑 prepareAudit.py 產生新審計證據',
     '2) 複審 PASS 後，若該階段母版已存在，重新執行 shotConcat.mjs --folder "<branch>" --stage first --segment all 合成新 master_first.mp4',
     '3) 母版更新後必須重新發給用戶確認；未經用戶明確通過不得 --approve first，且不得進入二采',
   ],

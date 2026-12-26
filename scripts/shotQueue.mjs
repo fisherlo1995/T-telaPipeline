@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// V-007 分段 storyboard 佇列（繁體中文註釋）：一采起「一整段＝一個 Tela storyboard job」。
-// - 分段：V-007 平均分段、每段少於 60 秒、切點只在分鏡邊界；段內 A1→第 1 分鏡、A2→第 2 分鏡…（各分鏡提示詞放入 Tela storyboard shots[]）。
-// - 一采：`--stage first --auto` 每段送 1 個多分鏡 job（Tela --shots 原生一次生成整段，saveShots 切回各鏡）→ 自動逐鏡 V-008 證據。
+// T-007 分段 storyboard 佇列（繁體中文註釋）：一采起「一整段＝一個 Tela storyboard job」。
+// - 分段：T-007 平均分段、每段少於 60 秒、切點只在分鏡邊界；段內 A1→第 1 分鏡、A2→第 2 分鏡…（各分鏡提示詞放入 Tela storyboard shots[]）。
+// - 一采：`--stage first --auto` 每段送 1 個多分鏡 job（Tela --shots 原生一次生成整段，saveShots 切回各鏡）→ 自動逐鏡 T-008 證據。
 // - 審計後問題鏡才單獨重抽：`--stage first --code A5 --force`（單鏡雙錨；只重抽該鏡）。
 // - 人工確認 Gate（不可自動跳過）：
 //   一采全部 PASS → shotConcat --stage first --segment all 合成 master_first.mp4 → 發用戶確認 → 用戶確認後 --approve first --note "…"
@@ -60,14 +60,14 @@ function log(message) { console.log(`[shotQueue] ${message}`); }
 const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log('用法：node shotQueue.mjs --folder "<分支目錄>" --list｜--approve <first|second> --note "<用戶確認原文>"｜--stage <first|second|upscale> [--auto] [--segment A] [--code A1,A2] [--force] [--promptDir <dir>] [--firstFrame <png>] [--lastFrame <png>] [--noChain] [--skipAuditGate] [--noAudit] [--auditStatus] [--reset]');
-  console.log('  V-008 審計後單鏡時域去拖影修復（僅一采）：--stage first --code <鏡> --force --temporal [auto_adaptive_4x|auto_adaptive_3x|auto_adaptive_2x|full_2x|full_3x|full_4x] [--temporalSteps 1|2] [--temporalModel <stem>]');
+  console.log('  T-008 審計後單鏡時域去拖影修復（僅一采）：--stage first --code <鏡> --force --temporal [auto_adaptive_4x|auto_adaptive_3x|auto_adaptive_2x|full_2x|full_3x|full_4x] [--temporalSteps 1|2] [--temporalModel <stem>]');
   console.log('    僅限「快速運鏡／快速動作」造成的殘影／拖影／鬼影；爆炸／煙塵／粉塵／粒子／火光／碎片／CG 等 VFX 特效鏡頭一律拒絕（detectVfxPrompt 守衛）→ 特效問題改普通一采重抽（不帶 --temporal）');
   console.log('    流程：剪出問題鏡頭→分離畫面/原音軌（保留原音軌）→只修畫面→修復畫面時長對齊原音軌→合成→才交付／拼接（見 temporalAv.mjs）');
   process.exit(0);
 }
 const branch = args.folder ? resolve(process.cwd(), String(args.folder)) : undefined;
 if (!branch || !existsSync(branch)) fail('缺少或找不到 --folder（分支目錄）');
-const videoDir = join(branch, 'V-007');
+const videoDir = join(branch, 'T-007');
 let state = args.reset ? buildQueueState(branch) : loadQueueState(branch, { create: true });
 if (args.reset) saveQueueState(branch, state);
 
@@ -93,12 +93,12 @@ function stageFlag(item, stage) {
   }
   return info.status === 'failed' ? `${STAGE_LABEL[stage]}✗` : `${STAGE_LABEL[stage]}—`;
 }
-// 提示詞來源：--promptDir 指定目錄優先；否則比較 V-006 源檔與 V-008/localRegen/prompts/<code>.txt 取較新者（改哪邊都生效）
+// 提示詞來源：--promptDir 指定目錄優先；否則比較 V-006 源檔與 T-008/localRegen/prompts/<code>.txt 取較新者（改哪邊都生效）
 function resolvePromptFile(item) {
   const candidates = [];
   if (args.promptDir) candidates.push(join(resolve(process.cwd(), String(args.promptDir)), `${item.code}.txt`));
   if (item.promptFile) candidates.push(item.promptFile);
-  candidates.push(join(branch, 'V-008', 'localRegen', 'prompts', `${item.code}.txt`));
+  candidates.push(join(branch, 'T-008', 'localRegen', 'prompts', `${item.code}.txt`));
   const existing = candidates.filter((p) => existsSync(p));
   if (!existing.length) return item.promptFile || candidates[0];
   existing.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
@@ -249,13 +249,13 @@ function supersedeAudit(branchDir, code, stage) {
     let n = 1;
     while (existsSync(join(dir, `auditFindings.superseded.v${n}.json`))) n += 1;
     renameSync(findings, join(dir, `auditFindings.superseded.v${n}.json`));
-    log(`${code} ${STAGE_LABEL[s]} 舊審計已封存（auditFindings.superseded.v${n}.json）→ 需重新跑 V-008 審計 PASS 才放行`);
+    log(`${code} ${STAGE_LABEL[s]} 舊審計已封存（auditFindings.superseded.v${n}.json）→ 需重新跑 T-008 審計 PASS 才放行`);
   }
 }
 
 function startAudit(code, stage, outFile) {
   if (args.noAudit) return;
-  if (!existsSync(auditScript)) { console.warn('[shotQueue] 找不到 V-008 prepareAudit.py，略過單鏡審計證據'); return; }
+  if (!existsSync(auditScript)) { console.warn('[shotQueue] 找不到 T-008 prepareAudit.py，略過單鏡審計證據'); return; }
   const auditDir = auditDirFor(branch, code, stage);
   mkdirSync(auditDir, { recursive: true });
   // 2026-12-25 起 --asr 為必帶：沒有 transcript.json 的審計無法通過 auditIntegrityCheck 硬閘（B 段整段漏 ASR 的教訓）
@@ -267,7 +267,7 @@ function startAudit(code, stage, outFile) {
   const ok = result.status === 0 && existsSync(join(auditDir, 'auditManifest.json'));
   const item = state.items.find((it) => it.code === code);
   item.stages[stage].audit = { status: ok ? 'done' : 'failed', dir: auditDir, finishedAt: nowIso() };
-  log(`V-008 單鏡證據${ok ? '完成' : '失敗'}：${auditDir}（exit ${result.status}）`);
+  log(`T-008 單鏡證據${ok ? '完成' : '失敗'}：${auditDir}（exit ${result.status}）`);
 }
 
 // 建立一段的 storyboard 計畫（同段共用一組 ≤9 全域 refs；每鏡提示詞全文＋frames；A1→分鏡1、A2→分鏡2…）
@@ -726,7 +726,7 @@ function generatePerShot(item, stage) {
 function approveStage(stage, note) {
   if (!['first', 'second'].includes(stage)) fail(`--approve 只支援 first 或 second（收到：${stage}）`);
   if (!note || !String(note).trim()) fail('--approve 必須加 --note "用戶確認原文或摘要"（記錄人工 Gate 證據；禁止無確認自動通過）');
-  if (!allItemsStagePassed(stage)) fail(`無法記錄${STAGE_LABEL[stage]}確認：不是所有分鏡都已完成且 V-008 審計 PASS（先逐鏡審計並重抽問題鏡至全部 PASS）`);
+  if (!allItemsStagePassed(stage)) fail(`無法記錄${STAGE_LABEL[stage]}確認：不是所有分鏡都已完成且 T-008 審計 PASS（先逐鏡審計並重抽問題鏡至全部 PASS）`);
   if (stage === 'second') {
     const g1 = approvalGate('first');
     if (!g1.ok) fail(`無法記錄二采確認：${g1.reason}`);
@@ -840,11 +840,11 @@ const explicitCodes = args.code !== undefined ? String(args.code).split(',').map
 const explicit = explicitCodes.length > 0;
 const auto = Boolean(args.auto);
 const force = Boolean(args.force);
-// 時域去拖影（V-008 審計後單鏡修復專用）：只允許 --stage first --code X --force；二采／超分與引擎守衛不相容
+// 時域去拖影（T-008 審計後單鏡修復專用）：只允許 --stage first --code X --force；二采／超分與引擎守衛不相容
 const temporal = args.temporal === undefined ? undefined : (args.temporal === true ? 'auto_adaptive_4x' : String(args.temporal));
 if (temporal !== undefined) {
   if (stage !== 'first') fail(`--temporal 時域去拖影僅支援 --stage first --code <鏡> --force 單鏡修復（引擎守衛禁止與${STAGE_LABEL[stage]}同用）`);
-  if (!explicit || !force) fail('--temporal 時域去拖影只作 V-008 審計後單鏡修復：請用 --stage first --code <鏡> --force --temporal [motion]');
+  if (!explicit || !force) fail('--temporal 時域去拖影只作 T-008 審計後單鏡修復：請用 --stage first --code <鏡> --force --temporal [motion]');
 }
 
 if (explicit) {
@@ -866,7 +866,7 @@ if (explicit) {
     }
     const prev = stage === 'second' ? 'first' : stage === 'upscale' ? 'second' : null;
     if (prev && !(item.stages[prev].status === 'done' && item.stages[prev].file && existsSync(item.stages[prev].file) && (skipGate || shotAuditPassed(branch, item.code, prev)))) {
-      log(`略過 ${item.code}：${STAGE_LABEL[prev]}未完成或未通過 V-008 審計，不可只重做${STAGE_LABEL[stage]}`);
+      log(`略過 ${item.code}：${STAGE_LABEL[prev]}未完成或未通過 T-008 審計，不可只重做${STAGE_LABEL[stage]}`);
       continue;
     }
     const ok = generatePerShot(item, stage);
@@ -883,12 +883,12 @@ if (!auto) fail('請指定 --auto（整段 storyboard 階段）或 --code A5[,A9
 if (stage === 'second') {
   const g1 = approvalGate('first');
   if (!g1.ok) fail(g1.reason);
-  if (!allItemsStagePassed('first')) fail('尚有分鏡一采未完成或未通過 V-008 審計，不可進入二采');
+  if (!allItemsStagePassed('first')) fail('尚有分鏡一采未完成或未通過 T-008 審計，不可進入二采');
 }
 if (stage === 'upscale') {
   const g2 = approvalGate('second');
   if (!g2.ok) fail(g2.reason);
-  if (!allItemsStagePassed('second')) fail('尚有分鏡二采未完成或未通過 V-008 審計，不可進入超分');
+  if (!allItemsStagePassed('second')) fail('尚有分鏡二采未完成或未通過 T-008 審計，不可進入超分');
 }
 const targets = sortedSegments().filter((seg) => force || !segmentAllDone(seg.id, stage));
 if (!targets.length) {

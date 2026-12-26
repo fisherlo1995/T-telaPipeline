@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 BGM 素材獲取與授權留痕（bgmAcquire.py；繁體中文註釋）
+"""T-009 BGM 素材獲取與授權留痕（bgmAcquire.py；繁體中文註釋）
 
 用途：
-- 把已確認授權的 BGM／音效（直接音訊 URL，或本機檔）下載／複製到 <V-009>\\bgm\\，
+- 把已確認授權的 BGM／音效（直接音訊 URL，或本機檔）下載／複製到 <T-009>\\bgm\\，
   用 ffprobe 驗證音訊，並寫入 bgmProvenance.json（來源站、頁面 URL、授權、授權頁、作者、下載日期、sha256、時長）。
 - 授權規則見 references/bgmSources.md：商用只接受 CC0／CC-BY／Pixabay License／Mixkit Free License（僅線上）／已購授權／原創合成。
 - 不繞過登入或付費牆；需登入的站點（耳聆網、YouTube Audio Library 等）先用瀏覽器操作取得直接音訊 URL，再用本腳本下載。
 
 用法：
-  py -3 ...\\bgmAcquire.py --url "https://cdn.pixabay.com/audio/xxx.mp3" --outDir "<branch>\\V-009\\bgm" `
+  py -3 ...\\bgmAcquire.py --url "https://cdn.pixabay.com/audio/xxx.mp3" --outDir "<branch>\\T-009\\bgm" `
       --title "Warm Morning Piano" --author "作者" --site "Pixabay Music" `
       --license "Pixabay Content License（可商用、免署名）" --licenseUrl "https://pixabay.com/service/license-summary/" `
       --pageUrl "https://pixabay.com/music/..." --forSegment SEG-02
@@ -143,11 +143,11 @@ def sha256_file(path: Path) -> str:
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 BGM 素材下載＋授權 provenance 留痕")
+    parser = argparse.ArgumentParser(description="T-009 BGM 素材下載＋授權 provenance 留痕")
     src = parser.add_mutually_exclusive_group(required=True)
     src.add_argument("--url", help="直接音訊 URL（http/https）")
     src.add_argument("--file", type=Path, help="本機音訊檔案（複製到 outDir）")
-    parser.add_argument("--outDir", type=Path, required=True, help="輸出目錄（通常是 <V-009>\\bgm）")
+    parser.add_argument("--outDir", type=Path, required=True, help="輸出目錄（通常是 <T-009>\\bgm）")
     parser.add_argument("--provenance", type=Path, help="provenance 檔（預設 <outDir 父目錄>\\bgmProvenance.json）")
     parser.add_argument("--name", default="", help="輸出檔名（不含副檔名；預設由 title 或 URL 檔名推導）")
     parser.add_argument("--title", default="", help="曲名／素材名")

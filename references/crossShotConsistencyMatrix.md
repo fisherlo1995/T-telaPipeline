@@ -1,4 +1,4 @@
-# 跨鏡一致性矩陣審計（V-008 序列層）
+# 跨鏡一致性矩陣審計（T-008 序列層）
 
 > 蒸餾自 `参考SKILLS\5-其他\跨镜头一致性审计工具\SKILL.md`（cross-shot-consistency-audit v1.0.0）。
 > 用途：逐幀清單找「這一幀哪裡壞」；本矩陣找「整組鏡頭是否仍屬於同一世界」。兩者都要做，不能互相替代。
@@ -71,7 +71,7 @@
 | `L4 敘事裁決` | 兩鏡各自漂亮但敘事／空間無法並存 | 由具名導演／美術／品牌負責人裁決刪、換、改段落 | 演算法平均折中、無人批准硬放行 |
 
 - 每個問題只能有一個主修復路線、負責人、預估代價、複審條件。
-- 可局部修的不得先整鏡重抽（與 V-008 Step 7 回饋修正及 Retake 五判一致：`keep / fix in post / edit one layer / re-roll / rewrite`）。
+- 可局部修的不得先整鏡重抽（與 T-008 Step 7 回饋修正及 Retake 五判一致：`keep / fix in post / edit one layer / re-roll / rewrite`）。
 - 寫入 `auditFindings.json`：`repairRouting[] = { issueId, route, owner, cost, recheckCondition }`。
 
 ## 6. 真人／AI 混合鏡頭：強制光照檢查（不得只套 LUT）
@@ -107,9 +107,9 @@
 - 真人／AI 混合光照檢查（`hybridLightingCheck`，如適用）
 - 修復前後回歸結果與最終判定（`regressionAudit`、`finalVerdict`）
 
-## 9. 在 V-008 的執行位置
+## 9. 在 T-008 的執行位置
 
 - 先做 Step 3（逐張看聯繫表）與 Step 3.5–3.7（放大、continuityGate、角色鎖），再跑本矩陣；矩陣不取代逐幀證據。
-- 檢查時用 `V-006\telaAssets\refs\anchorSet.json`、`V-008\shots\_scene\<scene>\compare.jpg`、`Cxx_FACE.PNG` 並排圖；把矩陣截圖／拼圖另存 `V-008\shots\_matrix\`。
+- 檢查時用 `V-006\telaAssets\refs\anchorSet.json`、`T-008\shots\_scene\<scene>\compare.jpg`、`Cxx_FACE.PNG` 並排圖；把矩陣截圖／拼圖另存 `T-008\shots\_matrix\`。
 - 若缺錨點（anchorSet、characterLock、sceneLock）→ 先記 `anchorGate: FAIL`，不得給最終 PASS，回 V-004／V-006 修上游。
 - 矩陣結果同步寫入 `auditReport.md` 第 6 節「跨鏡一致性矩陣」與 `auditReport.html` 的跨鏡矩陣區塊；Gate report 摘要引用 `finalVerdict`、3 級／2 級數量、遺留批准。

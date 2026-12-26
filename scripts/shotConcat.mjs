@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// V-007 逐鏡幀精準拼接（繁體中文註釋）：與 TELA --shots 一致——各鏡整段首尾相加、0 幀重疊、不丟幀、不 crossfade。
+// T-007 逐鏡幀精準拼接（繁體中文註釋）：與 TELA --shots 一致——各鏡整段首尾相加、0 幀重疊、不丟幀、不 crossfade。
 // 每個鏡頭檔案為完整 17k+5 幀（A1.mp4、A1_second.mp4、A1_upscale.mp4…）；本腳本按佇列順序直接 concat，
 // 並驗證總幀數 = Σ 各鏡 frames；只替換問題鏡時，佇列已更新該鏡檔案，重跑本腳本即可重建母版（或 --replace 預覽）。
 // 用法：
@@ -146,7 +146,7 @@ const branch = args.folder ? resolve(process.cwd(), String(args.folder)) : undef
 if (!branch || !existsSync(branch)) fail('缺少或找不到 --folder（分支目錄）');
 const stage = String(args.stage || '');
 if (!STAGES.includes(stage)) fail(`--stage 無效：${stage}（可用 first／second／upscale）`);
-const videoDir = join(branch, 'V-007');
+const videoDir = join(branch, 'T-007');
 const state = loadQueueState(branch, { create: false });
 const segmentArg = String(args.segment || 'all').toUpperCase();
 const replaceMap = new Map();
@@ -176,9 +176,9 @@ for (const item of selected) {
     problems.push(`${item.code} ${STAGE_LABEL[stage]} 未完成（status=${stageInfo.status}）；可加 --allowPending 僅供預覽或 --replace 指定`);
   }
   if (!replaced && !args.skipAuditGate && !args.allowPending) {
-    const dir = join(branch, 'V-008', 'shots', `${item.code}${stage === 'first' ? '' : stage === 'second' ? '_second' : '_upscale'}`);
+    const dir = join(branch, 'T-008', 'shots', `${item.code}${stage === 'first' ? '' : stage === 'second' ? '_second' : '_upscale'}`);
     const findings = join(dir, 'auditFindings.json');
-    if (!existsSync(findings)) problems.push(`${item.code} ${STAGE_LABEL[stage]} 尚無 V-008 審計結論（auditFindings.json）`);
+    if (!existsSync(findings)) problems.push(`${item.code} ${STAGE_LABEL[stage]} 尚無 T-008 審計結論（auditFindings.json）`);
     else {
       try {
         const verdict = String(JSON.parse(readFileSync(findings, 'utf8')).verdict || '');
@@ -187,8 +187,8 @@ for (const item of selected) {
     }
     // 2026-12-25 審計完整性硬閘（用戶要求：審計不能輕易 PASS、不能跳過）：auditIntegrity_<stage>.json 必須存在、
     // overall=PASS、涵蓋此鏡且紀錄的成片 sha256 與當前檔案一致（換片即失效，防舊審計沿用）。
-    const integFile = join(branch, 'V-008', `auditIntegrity_${stage}.json`);
-    if (!existsSync(integFile)) problems.push(`${item.code} 缺少 V-008 審計完整性硬閘（V-008/auditIntegrity_${stage}.json）→ 先跑 T-telaPipeline/scripts/auditIntegrityCheck.mjs --folder "<分支目錄>" --stage ${stage}`);
+    const integFile = join(branch, 'T-008', `auditIntegrity_${stage}.json`);
+    if (!existsSync(integFile)) problems.push(`${item.code} 缺少 T-008 審計完整性硬閘（T-008/auditIntegrity_${stage}.json）→ 先跑 T-telaPipeline/scripts/auditIntegrityCheck.mjs --folder "<分支目錄>" --stage ${stage}`);
     else {
       try {
         const integ = JSON.parse(readFileSync(integFile, 'utf8'));
@@ -343,7 +343,7 @@ try {
 // 邊界檢查圖：每對相鄰鏡（左：上一鏡最後一幀 frame N-1；右：下一鏡首幀 frame 0），供確認 TELA 軟錨接縫
 const boundaries = [];
 if (!args.noBoundary) {
-  const boundaryDir = join(branch, 'V-008', 'shots', 'boundaries', stage);
+  const boundaryDir = join(branch, 'T-008', 'shots', 'boundaries', stage);
   mkdirSync(boundaryDir, { recursive: true });
   for (let i = 0; i + 1 < prepared.length; i += 1) {
     const a = prepared[i];
@@ -393,7 +393,7 @@ try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ 
 
 console.log(`[shotConcat] 母版：${outVideo}`);
 console.log(`[shotConcat] ${segmentArg === 'ALL' ? '全片' : `段 ${segmentArg}`}｜${STAGE_LABEL[stage]}｜${clips.length} 鏡｜${actualFrames} 幀／${report.totalSec} 秒（Σ 預期 ${expectedFrames} 幀，重疊 0 幀，模式 ${modeUsed}）`);
-console.log(`[shotConcat] 報告：${reportFile}${boundaries.length ? `｜邊界圖 ${boundaries.length} 張：${join(branch, 'V-008', 'shots', 'boundaries', stage)}` : ''}`);
+console.log(`[shotConcat] 報告：${reportFile}${boundaries.length ? `｜邊界圖 ${boundaries.length} 張：${join(branch, 'T-008', 'shots', 'boundaries', stage)}` : ''}`);
 console.log(`[shotConcat] 鏡序：${prepared.map((c) => `${c.code}(${c.frames}f)${c.replaced ? '*' : ''}`).join(' + ')}`);
 const anchorNotes = [...headCleanNotes, ...tailCleanNotes];
 if (anchorNotes.length) console.log(`[shotConcat] 去跳幀（錨點凍結）${anchorNotes.length} 處：${anchorNotes.join('；')}（總幀數不變）`);

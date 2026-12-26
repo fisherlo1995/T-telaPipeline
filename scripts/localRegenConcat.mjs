@@ -1,6 +1,6 @@
-// V-008 局部重生成合成器：只替換有問題的分鏡段，合成新成片並檢查音軌與首尾幀邊界（繁體中文註釋）
+// T-008 局部重生成合成器：只替換有問題的分鏡段，合成新成片並檢查音軌與首尾幀邊界（繁體中文註釋）
 // 用法：
-//   node T-telaPipeline/scripts/localRegenConcat.mjs --videoDir "<分支目錄>/V-007" --baseJobId <舊jobId> \
+//   node T-telaPipeline/scripts/localRegenConcat.mjs --videoDir "<分支目錄>/T-007" --baseJobId <舊jobId> \
 //     --replace 2=<新段mp4>[,4=<新段mp4>] [--keepOriginalAudio] [--outName <名稱>] [--outDir <輸出目錄>]
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -56,19 +56,19 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   const videoDir = resolve(String(args.videoDir || ''));
   const baseJobId = String(args.baseJobId || '');
-  if (!videoDir || !existsSync(videoDir)) throw new Error('缺少或找不到 --videoDir（V-007 目錄）');
+  if (!videoDir || !existsSync(videoDir)) throw new Error('缺少或找不到 --videoDir（T-007 目錄）');
   if (!baseJobId) throw new Error('缺少 --baseJobId（原成片 jobId）');
   const baseVideo = join(videoDir, `${baseJobId}.mp4`);
   if (!existsSync(baseVideo)) throw new Error(`找不到原成片：${baseVideo}`);
 
-  // 原分鏡段（V-007 的 shotOutputs：<jobId>_shot_01.mp4 ...）
+  // 原分鏡段（T-007 的 shotOutputs：<jobId>_shot_01.mp4 ...）
   const segments = [];
   for (let i = 1; i < 100; i++) {
     const file = join(videoDir, `${baseJobId}_shot_${String(i).padStart(2, '0')}.mp4`);
     if (!existsSync(file)) break;
     segments.push(file);
   }
-  if (!segments.length) throw new Error(`找不到分鏡段（${baseJobId}_shot_XX.mp4）；請確認 V-007 產物含 shotOutputs`);
+  if (!segments.length) throw new Error(`找不到分鏡段（${baseJobId}_shot_XX.mp4）；請確認 T-007 產物含 shotOutputs`);
 
   // 替換清單：--replace 2=path,4=path
   const replaceMap = new Map();
@@ -95,9 +95,9 @@ function main() {
   while (existsSync(join(outDir, `${outName}.mp4`))) outName = `${outBase}_${++n}`;
   const outVideo = join(outDir, `${outName}.mp4`);
 
-  // 報告與邊界圖目錄：<分支目錄>/V-008/localRegen/
+  // 報告與邊界圖目錄：<分支目錄>/T-008/localRegen/
   const branchDir = dirname(videoDir);
-  const reportDir = join(branchDir, 'V-008', 'localRegen');
+  const reportDir = join(branchDir, 'T-008', 'localRegen');
   mkdirSync(reportDir, { recursive: true });
 
   const baseProbe = probe(baseVideo);
@@ -185,7 +185,7 @@ function main() {
     };
     writeFileSync(join(reportDir, 'localRegenReport.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
     const lines = [
-      '# V-008 局部重生成合成報告',
+      '# T-008 局部重生成合成報告',
       '',
       `- 原成片：\`${baseVideo}\``,
       `- 新成片：\`${outVideo}\``,

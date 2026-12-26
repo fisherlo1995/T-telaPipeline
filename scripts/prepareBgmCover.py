@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 BGM 與封面準備工具（繁體中文註釋）
+"""T-009 BGM 與封面準備工具（繁體中文註釋）
 
-V-009 專注 BGM 推薦與封面製作；音效／環境音／對白檢查已移至 V-008。
+T-009 專注 BGM 推薦與封面製作；音效／環境音／對白檢查已移至 T-008。
 本腳本：
-1. 解析 V-007 任務或影片，建立分鏡時間表與劇情摘要。
+1. 解析 T-007 任務或影片，建立分鏡時間表與劇情摘要。
 2. 產生 BGM 分段 brief 與熱門 BGM 搜尋查詢（供 WebSearch／WebFetch 查證熱度）。
 3. 抽取封面候選影格並產生 coverBrief.json、coverPrompts.md。
-4. 可選讀取 V-008 的 auditManifest.json，沿用其對白與分鏡資料。
+4. 可選讀取 T-008 的 auditManifest.json，沿用其對白與分鏡資料。
 """
 
 from __future__ import annotations
@@ -203,11 +203,11 @@ def format_time(seconds: float) -> str:
 
 
 def find_project_root(candidates: list[Path | str | None]) -> Path | None:
-    """從影片／素材／V-008 路徑往上尋找輸出根目錄。
+    """從影片／素材／T-008 路徑往上尋找輸出根目錄。
 
     新目錄結構：<repo>/<分支目錄>/T-00x/... → 回傳分支目錄（例如 alienScience60s），
-    V-009 產物存到 <分支目錄>/V-009。
-    舊目錄結構：<專案>/videos/T-00x/... → 回傳 videos 目錄，產物存到 videos/V-009。
+    T-009 產物存到 <分支目錄>/T-009。
+    舊目錄結構：<專案>/videos/T-00x/... → 回傳 videos 目錄，產物存到 videos/T-009。
     """
     for candidate in candidates:
         if not candidate:
@@ -254,12 +254,12 @@ def load_t008_audit(path: Path | None) -> dict[str, Any] | None:
         return None
     manifest_path = path / "auditManifest.json" if path.is_dir() else path
     if not manifest_path.exists():
-        raise RuntimeError(f"找不到 V-008 auditManifest.json：{manifest_path}")
+        raise RuntimeError(f"找不到 T-008 auditManifest.json：{manifest_path}")
     return json.loads(manifest_path.read_text(encoding="utf-8"))
 
 
 def collect_dialogue_light(prompt_job: dict[str, Any] | None, folder: Path | None) -> list[dict[str, Any]]:
-    """僅用於 BGM 判斷每段是否有對白；完整對白／音效檢查由 V-008 負責。"""
+    """僅用於 BGM 判斷每段是否有對白；完整對白／音效檢查由 T-008 負責。"""
     texts: list[str] = []
     if prompt_job:
         request = prompt_job.get("request") or {}
@@ -363,7 +363,7 @@ def build_bgm_segments(shots: list[dict[str, Any]], dialogue_lines: list[dict[st
             "searchQueries": mood["queries"],
             "mixNote": "此段對白密集（D2）：只留低頻鋪底，BGM 需 ducking 6–10 dB，不搶對白與關鍵動作聲。" if dialogue_hint == "D2" else ("此段間歇對白（D1）：BGM 中低動態、留白樂句，ducking 6–10 dB，不搶對白與關鍵動作聲。" if dialogue_hint == "D1" else "無對白段落（D0）：可提高音樂存在感，但保留環境與動作聲。"),
         })
-    # 對齊實際影片長度：V-008 分鏡時間軸可能來自完整 60s 腳本，而手上成片只是其中一段剪輯版；
+    # 對齊實際影片長度：T-008 分鏡時間軸可能來自完整 60s 腳本，而手上成片只是其中一段剪輯版；
     # 若分鏡總時長超過影片，按比例縮放到影片實際長度；若短於影片，把最後一段延伸到片尾。
     video_dur = float(probe.get("duration") or 0.0)
     if segments and video_dur > 0:
@@ -616,7 +616,7 @@ def build_cover_brief(probe: dict[str, Any], candidates: list[dict[str, Any]], a
 
 
 def build_cover_prompts_md(cover_brief: dict[str, Any]) -> str:
-    lines = ["# V-009 封面提示詞（封面.md 蒸餾：三方案 × 模型專屬語法）", "",
+    lines = ["# T-009 封面提示詞（封面.md 蒸餾：三方案 × 模型專屬語法）", "",
              "> 蒸餾自 `参考SKILLS/封面.md`。文字一律由 `makeCover.py` 用 PIL 排版（關鍵詞高亮／粗描邊／陰影／徽章／漸層）；AI 只生成**無字主視覺背景**。",
              "> 生成方式：以候選影格作參考圖鎖定角色與產品 → 用圖像生成／編輯工具按下列提示詞生成背景 → `makeCover.py --background <圖>` 壓字。每次生成後逐張檢查臉、手指、產品／包裝與成片一致。", ""]
     seed = _cover_prompt_seeds(cover_brief.get("title", ""), cover_brief.get("subtitle", ""), cover_brief.get("brand", ""), cover_brief.get("highlight", ""), cover_brief.get("badge", ""), cover_brief.get("hook", ""))
@@ -640,19 +640,19 @@ def build_cover_prompts_md(cover_brief: dict[str, Any]) -> str:
 
 def build_context_markdown(manifest: dict[str, Any], audit_dir: Path) -> str:
     lines: list[str] = []
-    lines.append("# V-009 BGM 與封面上下文")
+    lines.append("# T-009 BGM 與封面上下文")
     lines.append("")
     lines.append(f"- 產生時間：{manifest['createdAt']}")
     lines.append(f"- 輸出目錄：`{audit_dir}`")
     lines.append(f"- 來源影片：`{manifest['video']['path']}`")
     if manifest.get("jobId"):
-        lines.append(f"- V-007 任務：`{manifest['jobId']}`")
+        lines.append(f"- T-007 任務：`{manifest['jobId']}`")
     if manifest.get("t008Audit"):
-        lines.append(f"- 沿用 V-008 審計：`{manifest['t008Audit']}`")
+        lines.append(f"- 沿用 T-008 審計：`{manifest['t008Audit']}`")
     v = manifest["video"]
     lines.append(f"- 規格：{v['width']}×{v['height']}，{v['fps']:.2f} fps，{format_time(v['duration'])}")
     lines.append("")
-    lines.append("> 音效／環境音／對白／混音檢查已移至 V-008；V-009 專注 BGM 推薦與 ffmpeg 加入 BGM、封面製作與社交媒體發布。")
+    lines.append("> 音效／環境音／對白／混音檢查已移至 T-008；T-009 專注 BGM 推薦與 ffmpeg 加入 BGM、封面製作與社交媒體發布。")
     lines.append("")
     lines.append("## 1. 分鏡時間表")
     lines.append("")
@@ -685,8 +685,8 @@ def build_context_markdown(manifest: dict[str, Any], audit_dir: Path) -> str:
     lines.append("## 4. 下一步")
     lines.append("")
     lines.append("1. **先做熱門 BGM 網上調研（不可跳過）**：`bgmResearch.json` 已由準備步驟建立為 pending。先讀 `bgmBrief.json`、`bgmResearch.json` 的原視頻參考欄（如 `R-001\\source\\source.mp4`、`R-001\\rea\\stems\\original.wav`、`R-001\\rea\\video\\sound.md`，有就檢視並填 `reference.reviewed/observations/howUsed`），再用 WebSearch／`general_search` 實際跑 ≥2 條查詢，填 `queries` 與 ≥4 個熱門且符合本片的 BGM `candidates`（title／artist／platform／bpm／mood／heatEvidence／sourceTitle／sourceUrl／checkedAt／heatVerified／fitReason／licenseStatus／licenseCleared），並在 `selection.decisions` 逐段（或 `ALL`）選定 `candidateId`、`composeRoute`（text_to_music／synthBgm／licensed-audio）、`targetBpm`、`styleBrief`、`promptStyleEn`、`whyChosen`，寫 `decisionRationale`，`status` 改 `decided`；跑 `py -3 skills\\T-telaPipeline\\scripts\\bgmResearch.py --stage research --folder <branch>`，exit 0 才可下一步（方法見 `references/bgmResearch.md`）。")
-    lines.append("2. **先準備 ≥4 個完整 BGM MP3 候選，先不理版權，只把 B 候選全部發給用戶選（批准前不得合成）**：為每個 B 候選準備完整 BGM MP3（`V-009\\bgm\\previews\\B1_<名稱>.mp3`，≥4 個、MP3、長度 ≥ max(8 秒, 影片長度)、內容不重複；未授權熱門歌只用 text_to_music／synthBgm 生成原創風格候選；licensed-audio 只用 licenseCleared=true 音檔），填 `candidates[].previewMp3`／`previewNote`，跑 `bgmResearch.py --stage previews` exit 0；**必須用 `present_files` 把全部 ≥4 個原始 B 候選 MP3 逐個發給用戶試聽**（逐首列 B 的風格／BPM／為何符合／previewNote），發完停下等用戶明確回覆選定 B#。**先不要理版權、不要先搜素材庫、不要先發 L／AI 替換。**")
-    lines.append("3. **收到選定 B# 後先查版權（selected-status）；只有有版權／未確認授權才同風格替換，且先素材庫、後 AI（不可並行）**：跑 `bgmLibrary.py --stage selected-status --folder <branch> --choice B#`。exit 0（licenseCleared=true）直接 `bgmResearch.py --stage approve --choice B# --userReply \"<用戶原文>\"` exit 0 → 下一步，不用搜素材庫。exit 3（needsFallback）第一階段只做素材庫：只針對 B# 跑 `bgmLibrary.py --stage prepare --candidate B# --force → search --candidate B#`（自動搜 Mixkit／Incompetech／Freesound／愛給網標題；國內直連、海外經香港代理），讀 `V-009\\bgmLibrarySearch.md` 用瀏覽器／general_search 手動搜其餘 6 庫（tosound／ear0／pixabay／fma／openverse／musopen；不可讀取記 blocked＋證據）填 `bgmLibraryManual.json` → `--stage merge` → `--stage download --candidate B#`（同曲 exact 優先；無同曲下載相似風格 similar 完整 MP3 L1..Ln；每庫最多 2、所選 B 最多 6；MP3、長度≥影片長度、sha256 不重複、只可商用授權 CC0／PDM／CC BY／Pixabay／Mixkit，CC BY 保留 attribution）→ `--stage verify --candidate B#` 寫 `bgmLibraryManifest.json`。有 L* 時**用 `present_files` 只把全部 L*.mp3 逐個發用戶選，發完停下等回覆**；用戶選 L 跑 `bgmLibrary.py --stage apply-choice --choice L#`。**只有素材庫 0 個可下載結果（verify warning），或用戶明確回覆 L* 唔合適／要求再試，才做第二階段 AI**：用 `text_to_music`／`synthBgm` 生成同風格 AI 替換 R1..Rn（`V-009\\bgm\\ai_replacement\\R1_<名稱>.mp3`），**用 `present_files` 只把 R* 逐個發用戶選、發完停下等覆蓋**；選 R 跑 `bgmLibrary.py --stage apply-ai --choice B# --file \"bgm\\ai_replacement\\R1_<名稱>.mp3\" --title \"<曲名>\"`。套用後 `bgmResearch.py --stage previews` → `bgmResearch.py --stage approve --choice B# --userReply \"<用戶原文>\"` exit 0。詳見 `references/bgmLibraries.md`。")
+    lines.append("2. **先準備 ≥4 個完整 BGM MP3 候選，先不理版權，只把 B 候選全部發給用戶選（批准前不得合成）**：為每個 B 候選準備完整 BGM MP3（`T-009\\bgm\\previews\\B1_<名稱>.mp3`，≥4 個、MP3、長度 ≥ max(8 秒, 影片長度)、內容不重複；未授權熱門歌只用 text_to_music／synthBgm 生成原創風格候選；licensed-audio 只用 licenseCleared=true 音檔），填 `candidates[].previewMp3`／`previewNote`，跑 `bgmResearch.py --stage previews` exit 0；**必須用 `present_files` 把全部 ≥4 個原始 B 候選 MP3 逐個發給用戶試聽**（逐首列 B 的風格／BPM／為何符合／previewNote），發完停下等用戶明確回覆選定 B#。**先不要理版權、不要先搜素材庫、不要先發 L／AI 替換。**")
+    lines.append("3. **收到選定 B# 後先查版權（selected-status）；只有有版權／未確認授權才同風格替換，且先素材庫、後 AI（不可並行）**：跑 `bgmLibrary.py --stage selected-status --folder <branch> --choice B#`。exit 0（licenseCleared=true）直接 `bgmResearch.py --stage approve --choice B# --userReply \"<用戶原文>\"` exit 0 → 下一步，不用搜素材庫。exit 3（needsFallback）第一階段只做素材庫：只針對 B# 跑 `bgmLibrary.py --stage prepare --candidate B# --force → search --candidate B#`（自動搜 Mixkit／Incompetech／Freesound／愛給網標題；國內直連、海外經香港代理），讀 `T-009\\bgmLibrarySearch.md` 用瀏覽器／general_search 手動搜其餘 6 庫（tosound／ear0／pixabay／fma／openverse／musopen；不可讀取記 blocked＋證據）填 `bgmLibraryManual.json` → `--stage merge` → `--stage download --candidate B#`（同曲 exact 優先；無同曲下載相似風格 similar 完整 MP3 L1..Ln；每庫最多 2、所選 B 最多 6；MP3、長度≥影片長度、sha256 不重複、只可商用授權 CC0／PDM／CC BY／Pixabay／Mixkit，CC BY 保留 attribution）→ `--stage verify --candidate B#` 寫 `bgmLibraryManifest.json`。有 L* 時**用 `present_files` 只把全部 L*.mp3 逐個發用戶選，發完停下等回覆**；用戶選 L 跑 `bgmLibrary.py --stage apply-choice --choice L#`。**只有素材庫 0 個可下載結果（verify warning），或用戶明確回覆 L* 唔合適／要求再試，才做第二階段 AI**：用 `text_to_music`／`synthBgm` 生成同風格 AI 替換 R1..Rn（`T-009\\bgm\\ai_replacement\\R1_<名稱>.mp3`），**用 `present_files` 只把 R* 逐個發用戶選、發完停下等覆蓋**；選 R 跑 `bgmLibrary.py --stage apply-ai --choice B# --file \"bgm\\ai_replacement\\R1_<名稱>.mp3\" --title \"<曲名>\"`。套用後 `bgmResearch.py --stage previews` → `bgmResearch.py --stage approve --choice B# --userReply \"<用戶原文>\"` exit 0。詳見 `references/bgmLibraries.md`。")
     lines.append("4. 執行 `bgmCompose.py --folder <branch>` 產生配樂總綱與 Cue 提示詞（`bgmScorePlan.json`、`bgmScoreBible.md`；會強制驗證 `bgmResearch.json` 的 status=approved＋用戶批准＋完整 MP3 試聽紀錄，並把選定 BGM 的風格方向寫入提示詞；見 `references/bgmScore.md`）。")
     lines.append("5. **合成／取得選定 BGM**：依調研選定路線——`text_to_music` 用 Cue 的格式 A 逐段生成（`bgmAcquire.py` 下載）；`synthBgm` 用本機 `synthBgm.py --all --writeRecommendations` 合成 WAV；`licensed-audio` 只在 `licenseCleared=true` 時以 `bgmAcquire.py` 取得授權音檔並記 provenance（見 `references/bgmSources.md`）；熱門曲未授權只可作風格參考，不得直接抄用音軌。")
     lines.append("6. 執行 `prepareBgmMix.py` 產生混音計畫（推薦檔指向 `bgmRecommendations.synth.json` 或 `--bgm` 綁定），再用 `mixBgm.py` 混入成片、`masterAudio.py` 做 loudnorm 母帶（見 `references/bgmMix.md`）。")
@@ -699,14 +699,14 @@ def build_context_markdown(manifest: dict[str, Any], audit_dir: Path) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="V-009 BGM 與封面準備：產生 BGM 分段 brief、搜尋查詢、封面候選影格與 coverBrief.json。")
-    parser.add_argument("--jobId", "--job-id", dest="jobId", help="V-007 任務 ID；省略時用 --video 或自動取最新完成任務")
+    parser = argparse.ArgumentParser(description="T-009 BGM 與封面準備：產生 BGM 分段 brief、搜尋查詢、封面候選影格與 coverBrief.json。")
+    parser.add_argument("--jobId", "--job-id", dest="jobId", help="T-007 任務 ID；省略時用 --video 或自動取最新完成任務")
     parser.add_argument("--video", type=Path, help="本機影片路徑")
-    parser.add_argument("--folder", type=Path, help="V-007 素材資料夾（A/B/C、NP）")
-    parser.add_argument("--t008Audit", type=Path, help="V-008 審計目錄或 auditManifest.json（沿用分鏡與對白資訊）")
+    parser.add_argument("--folder", type=Path, help="T-007 素材資料夾（A/B/C、NP）")
+    parser.add_argument("--t008Audit", type=Path, help="T-008 審計目錄或 auditManifest.json（沿用分鏡與對白資訊）")
     parser.add_argument("--referenceVideo", default="", help="原視頻參考路徑（可選；省略時自動偵測 <分支>\\R-001\\source\\source.mp4 與 R-001\\rea\\stems\\original.wav）")
-    parser.add_argument("--output", type=Path, help="輸出目錄；預設若在專案內則為 <分支目錄>/V-009（舊結構為 <專案>/videos/V-009），否則 outputs/bgmCovers/<jobId或檔名>_<時間>")
-    parser.add_argument("--projectDir", type=Path, help="分支／輸出根目錄（例如 E:/projects/kuFeiShaCharger/alienScience60s）；預設由影片／V-008 路徑自動推斷")
+    parser.add_argument("--output", type=Path, help="輸出目錄；預設若在專案內則為 <分支目錄>/T-009（舊結構為 <專案>/videos/T-009），否則 outputs/bgmCovers/<jobId或檔名>_<時間>")
+    parser.add_argument("--projectDir", type=Path, help="分支／輸出根目錄（例如 E:/projects/kuFeiShaCharger/alienScience60s）；預設由影片／T-008 路徑自動推斷")
     parser.add_argument("--server", default=DEFAULT_SERVER, help="Tela WebUI 位址")
     parser.add_argument("--title", default="", help="封面主標題")
     parser.add_argument("--subtitle", default="", help="封面副標題")
@@ -761,7 +761,7 @@ def main() -> int:
     if args.output:
         audit_dir = args.output.resolve()
     elif project_dir:
-        audit_dir = project_dir / "V-009"
+        audit_dir = project_dir / "T-009"
     else:
         audit_dir = PROJECT_ROOT / "outputs" / "bgmCovers" / f"{default_name}_{stamp}"
     audit_dir.mkdir(parents=True, exist_ok=True)
@@ -791,7 +791,7 @@ def main() -> int:
     (audit_dir / "covers" / "coverBrief.json").write_text(json.dumps(cover_brief, ensure_ascii=False, indent=2), encoding="utf-8")
     (audit_dir / "coverPrompts.md").write_text(build_cover_prompts_md(cover_brief), encoding="utf-8")
 
-    ref_root = project_dir or (audit_dir.parent if audit_dir.name == "V-009" else None)
+    ref_root = project_dir or (audit_dir.parent if audit_dir.name == "T-009" else None)
     try:
         from bgmResearch import detect_reference, ensure_template
         reference = detect_reference(ref_root, args.referenceVideo)
@@ -814,7 +814,7 @@ def main() -> int:
     if ensure_template is not None:
         try:
             research_path, _created = ensure_template(audit_dir, ref_root, bgm_brief, args.referenceVideo, overwrite=False)
-            print(f"[V-009] BGM 調研模板：{research_path}（status=pending；先上網調研→B 候選 MP3 先發用戶選（先不理版權）→selected-status 查版權（有版權先素材庫同風格 L* 發用戶選，仍唔合適才 AI R*）→批准→bgmCompose）")
+            print(f"[T-009] BGM 調研模板：{research_path}（status=pending；先上網調研→B 候選 MP3 先發用戶選（先不理版權）→selected-status 查版權（有版權先素材庫同風格 L* 發用戶選，仍唔合適才 AI R*）→批准→bgmCompose）")
         except Exception as exc:  # noqa: BLE001
             print(f"[warn] 未能自動建立 bgmResearch.json：{exc}")
     bgm_template = {
@@ -854,10 +854,10 @@ def main() -> int:
     (audit_dir / "bgmCoverManifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     (audit_dir / "bgmCoverContext.md").write_text(build_context_markdown(manifest, audit_dir), encoding="utf-8")
 
-    print(f"[V-009] 輸出目錄：{audit_dir}")
-    print(f"[V-009] 影片：{video_path}（{probe['width']}×{probe['height']}，{probe['fps']:.2f} fps，{format_time(probe['duration'])}）")
-    print(f"[V-009] 分鏡：{len(shots)}；BGM 分段：{len(bgm_segments)}；封面候選：{len(candidates)}")
-    print(f"[V-009] 上下文：{audit_dir / 'bgmCoverContext.md'}")
+    print(f"[T-009] 輸出目錄：{audit_dir}")
+    print(f"[T-009] 影片：{video_path}（{probe['width']}×{probe['height']}，{probe['fps']:.2f} fps，{format_time(probe['duration'])}）")
+    print(f"[T-009] 分鏡：{len(shots)}；BGM 分段：{len(bgm_segments)}；封面候選：{len(candidates)}")
+    print(f"[T-009] 上下文：{audit_dir / 'bgmCoverContext.md'}")
     return 0
 
 

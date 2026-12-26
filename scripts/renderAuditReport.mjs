@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// V-008 HTML 審計報告產生器（零依賴，風格對齊 TVC-skills 紙張／印章配色，加入互動篩選、證據燈箱與多視角優化）
+// T-008 HTML 審計報告產生器（零依賴，風格對齊 TVC-skills 紙張／印章配色，加入互動篩選、證據燈箱與多視角優化）
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -23,7 +23,7 @@ function parseArgs(argv) {
   return args;
 }
 
-const helpText = `V-008 HTML 審計報告產生器
+const helpText = `T-008 HTML 審計報告產生器
 
 用法：
   node T-telaPipeline/scripts/renderAuditReport.mjs --auditDir "<審計目錄>" [--findings auditFindings.json] [--output auditReport.html]
@@ -558,7 +558,7 @@ function buildHtml(manifest, findings, auditDir, findingsPath) {
   const framePct = findings.coverage.framesTotal ? Math.min(100, Math.round(findings.coverage.framesReviewed / findings.coverage.framesTotal * 100)) : 0;
   const optCount = findings.optimizations.length;
   const rawJson = JSON.stringify(findings.raw || {}).replace(/</g, '\\u003c');
-  const reportTitle = (manifest.jobId ? 'V-007 任務 ' + manifest.jobId.slice(0, 8) : (video.path || '').split(/[\\/]/).pop() || '影片') + ' · V-008 逐幀審計';
+  const reportTitle = (manifest.jobId ? 'T-007 任務 ' + manifest.jobId.slice(0, 8) : (video.path || '').split(/[\\/]/).pop() || '影片') + ' · T-008 逐幀審計';
 
   const html = `<!doctype html>
 <html lang="zh-Hant">
@@ -694,7 +694,7 @@ footer{margin-top:34px;border-top:1px solid var(--line);padding-top:12px;color:v
 <div class="wrap">
   <header class="top">
     <div>
-      <div class="eyebrow">V-008 · TELA VIDEO AUDIT</div>
+      <div class="eyebrow">T-008 · TELA VIDEO AUDIT</div>
       <h1>廣告影片逐幀審計報告</h1>
       <div class="sub">${esc(video.path || '')}${manifest.jobId ? ' · 任務 ' + esc(manifest.jobId) : ''}</div>
       <div class="meta-line">
@@ -794,7 +794,7 @@ footer{margin-top:34px;border-top:1px solid var(--line);padding-top:12px;color:v
     </div>
     <div id="optList">
       ${findings.optimizations.map(opt => renderOptimizationCard(opt, auditDir)).join('')}
-    </div>` : '<div class="empty-box">尚未填入多視角優化。請依 V-008 的 <code>references/multiAngleReview.md</code> 逐角度檢查，並在 auditFindings.json 的 <code>multiAngleOptimizations</code> 填入具體建議（至少覆蓋 8 個視角，無問題的視角可標 P2 可選提升）。</div>'}
+    </div>` : '<div class="empty-box">尚未填入多視角優化。請依 T-008 的 <code>references/multiAngleReview.md</code> 逐角度檢查，並在 auditFindings.json 的 <code>multiAngleOptimizations</code> 填入具體建議（至少覆蓋 8 個視角，無問題的視角可標 P2 可選提升）。</div>'}
   </section>
 
   <section id="matrix">
@@ -1008,7 +1008,7 @@ function main() {
   const outputPath = args.output ? resolve(args.output) : join(auditDir, 'auditReport.html');
   const html = buildHtml(manifest, findings, auditDir, findingsPath);
   writeFileSync(outputPath, html, 'utf8');
-  console.log('[V-008] HTML 報告：' + outputPath);
+  console.log('[T-008] HTML 報告：' + outputPath);
   if (!findingsRaw) {
     console.warn('[warn] 找不到 auditFindings.json，報告只顯示證據與廣告掃描；請填入審計發現後重新產生。');
   }

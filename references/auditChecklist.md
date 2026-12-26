@@ -1,4 +1,4 @@
-# V-008 逐幀審計檢查清單與報告模板
+# T-008 逐幀審計檢查清單與報告模板
 
 ## 1. 逐幀觀察方法
 
@@ -21,10 +21,10 @@
 - **同角色不同尺度分身／自己跟自己對話**：同一角色以不同比例（正常版＋縮小版／巨人版＋迷你版）同框，甚至互相對話（例：正常男主與縮小男主問答），一律列問題（S1；主角自己對話情節荒謬列 S0）；回饋 V-002（刪除自我對話台詞）、V-003（單人主體）、V-005（負向詞 same character twice at different scales、two versions of same person、self conversation）
 - **手部與局部特寫角色歸屬**：手部特寫、過肩手、指尖、手臂必須屬於動作角色——外星人＝紫藍膚、細長手指、深藍金繡袖口；地球人＝自然暖膚色、黑色連帽外套袖口；不得外星人的動作配上人類膚色的手（或反之）；違反列 S1（短暫 1–2 幀列 S2）；回饋 V-004（角色卡補手部鎖）→ V-003（手部動作歸屬）→ V-005（violet-blue fingers＋負向詞 human skin hand on alien、peach skin hand）
 - **場景位置與家具道具鎖**：逐鏡核對「人物站位、道具所在家具、動作發生家具」是否與 V-004 場景卡／V-003 分鏡一致（例：充電器與枕頭同在床頭櫃、外星人站床頭櫃旁掀枕）；不得「男主在床頭櫃充電、外星人在床上掀枕」或道具跨家具漂移；家具必須合理落地（床不得掛牆、家具不漂浮、門窗方向合理）；違反列 S1（局部短暫列 S2）；回饋 V-004（家具平面圖＋落地鎖）→ V-003（`characterPosition`／`propLocation`）→ V-005（提示詞＋負向詞 bed on wall、floating furniture、charger on bed、pillow on bed）
-- **跨鏡場景與道具鎖（錨點固定，第十八輪新增）**：逐段、逐鏡核對場景錨點是否固定——家具數量（全片只有一張床、一個床頭櫃、一盞壁燈、一扇百葉簾窗；不得出現第二個床頭櫃／第二盞燈）、家具位置（床在畫面左側、床頭櫃在右下、壁燈固定在床頭櫃正上方右上、百葉簾窗在右後方）、道具位置（拖板、舊充電器、手機固定在床頭櫃檯面，不在床上）、角色站位（地球男主坐在床邊左側、外星人站在床頭櫃旁右側）；相鄰鏡頭之間任一錨點位移、左右鏡像、家具重複出現或角色位置漂移即列 S2（主要家具重複出現或主角站位漂移列 S1）；回饋 V-003（action／firstFramePrompt 加「場景鎖定」句）→ V-005（逐鏡 Scene lock 句＋負向詞 second bedside cabinet、second nightstand、lamp at the left side of frame、lamp above the bed、furniture shifting between shots）→ 受影響全段重跑 V-007；審計必須逐鏡抽幀對照相鄰鏡頭的錨點位置，不得只看單鏡
+- **跨鏡場景與道具鎖（錨點固定，第十八輪新增）**：逐段、逐鏡核對場景錨點是否固定——家具數量（全片只有一張床、一個床頭櫃、一盞壁燈、一扇百葉簾窗；不得出現第二個床頭櫃／第二盞燈）、家具位置（床在畫面左側、床頭櫃在右下、壁燈固定在床頭櫃正上方右上、百葉簾窗在右後方）、道具位置（拖板、舊充電器、手機固定在床頭櫃檯面，不在床上）、角色站位（地球男主坐在床邊左側、外星人站在床頭櫃旁右側）；相鄰鏡頭之間任一錨點位移、左右鏡像、家具重複出現或角色位置漂移即列 S2（主要家具重複出現或主角站位漂移列 S1）；回饋 V-003（action／firstFramePrompt 加「場景鎖定」句）→ V-005（逐鏡 Scene lock 句＋負向詞 second bedside cabinet、second nightstand、lamp at the left side of frame、lamp above the bed、furniture shifting between shots）→ 受影響全段重跑 T-007；審計必須逐鏡抽幀對照相鄰鏡頭的錨點位置，不得只看單鏡
 - **剪接點道具狀態承接（第十八輪新增）**：剪接點前後同一道具的狀態必須連續——例：SH01 尾幀枕頭已完整蓋住拖板與充電器，SH02 首幀枕頭必須仍平放在床頭櫃上蓋住拖板與充電器，之後才由外星人掀開一角；不得在切鏡後直接變成已在手上、已在空中或已掀開（道具狀態突變列 S2，核心動作被跳過列 S1）；以剪接點前後各 3–5 幀（0.04s 間隔）逐幀核對，並回饋 V-003／V-005 在該鏡開頭寫明「首幀枕頭仍平放蓋住…（承接上一鏡尾幀）」＋負向詞 pillow already lifted before the shot begins、pillow already in the alien's hands at the cut
 - **參考圖一致性（以參考圖為準）**：以 `V-006/telaAssets/refs/` 參考圖＋V-004 角色／道具／場景卡為唯一基準；角色臉型、頭型、髮型／髮色、膚色、耳朵、眼睛、紋理、身高、服裝、配飾，場景布局，道具與產品的插腳／接口／指示燈位置逐項核對；**參考圖優先於提示詞文字**——成片與參考圖不一致時，即使提示詞寫對也列問題，回饋 V-004／V-003／V-005（必要時重出參考圖）以參考圖為準修正上游後重跑
-- **參考圖類型與場景錨定正確性（微縮模型可作布局參考，不得單獨當場景錨定）**：開工前逐張打開 `refs/` 全部圖，核對場景類 `<Picture N>`（如 `3.PNG` SC01、`4.PNG` SC02）是否為主視角電影級實拍空景（人眼高度、正常透視、家具落地、自然景深；微觀為放大內部結構的實拍／微距主視角）；**微縮模型圖（tilt-shift diorama／俯視模型盒）可用作 V-004／V-003 空間布局參考（家具平面圖、錨點位置），但不得單獨作為 `<Picture N>` 場景錨定**——否則 H3／Tela 會直接沿用模型圖的俯視角、移軸感與盒式邊界，整段生成變玩具屋（例：臥室變盒子、床貼牆、30 秒後場景全錯）。若要用微縮模型當參考：必須以主視角實拍圖作主錨定並與之並用，提示詞明寫「只沿用布局與錨點位置，重繪為全尺寸人眼高度實拍場景」，負向詞 miniature model、diorama、tilt-shift、toy set、dollhouse、cutaway box room、bed mounted on wall；違反列 S1（全片主場景不可用列 S0），回饋 V-004（補／重出主視角圖）→ V-006（替換 `refs/N.PNG`、重跑 organizeAssets／qcCheck、manifest `sceneRefPolicy`／`requiredView: main`）→ V-005（布局限定句＋負向詞）→ 受影響全段重跑 V-007；不得只憑檔名或 manifest 標籤判定，必須目視圖像內容
+- **參考圖類型與場景錨定正確性（微縮模型可作布局參考，不得單獨當場景錨定）**：開工前逐張打開 `refs/` 全部圖，核對場景類 `<Picture N>`（如 `3.PNG` SC01、`4.PNG` SC02）是否為主視角電影級實拍空景（人眼高度、正常透視、家具落地、自然景深；微觀為放大內部結構的實拍／微距主視角）；**微縮模型圖（tilt-shift diorama／俯視模型盒）可用作 V-004／V-003 空間布局參考（家具平面圖、錨點位置），但不得單獨作為 `<Picture N>` 場景錨定**——否則 H3／Tela 會直接沿用模型圖的俯視角、移軸感與盒式邊界，整段生成變玩具屋（例：臥室變盒子、床貼牆、30 秒後場景全錯）。若要用微縮模型當參考：必須以主視角實拍圖作主錨定並與之並用，提示詞明寫「只沿用布局與錨點位置，重繪為全尺寸人眼高度實拍場景」，負向詞 miniature model、diorama、tilt-shift、toy set、dollhouse、cutaway box room、bed mounted on wall；違反列 S1（全片主場景不可用列 S0），回饋 V-004（補／重出主視角圖）→ V-006（替換 `refs/N.PNG`、重跑 organizeAssets／qcCheck、manifest `sceneRefPolicy`／`requiredView: main`）→ V-005（布局限定句＋負向詞）→ 受影響全段重跑 T-007；不得只憑檔名或 manifest 標籤判定，必須目視圖像內容
 - **外星人／非人角色外觀**：頭型、眼睛（大小／形狀／鞏膜顏色）、皮膚／材質、紋理、觸角／頭部結構、身高、服裝、配件必須逐項與參考圖一致；「外星人本來就長這樣」不是豁免理由
 - **人物身高與比例鎖**：以 V-004 角色卡與參考圖建立人物比例鎖——身高、頭身比（頭高：身高）、肩寬、體型、臉部占頭比例、四肢長度比例、角色之間的身高差；逐鏡量測同角色跨鏡身高／頭身比是否一致、同鏡兩人身高差是否一致、角色與門框／桌椅／手機／充電器（45×28×58 mm）等已知尺寸道具的比例是否合理；頭變大、腿變短、上半身拉長、身高忽高忽低、身高差反轉、縮小版或巨人感列 S1（主角持續變形 S0）；回饋 V-004 補人物身高比例鎖、V-003／V-005 每鏡提示詞與反向提示詞鎖定（same height、same head-to-body ratio、no proportion drift、no chibi／short legs）
 - 過肩反打（OTS）：所有對話反打鏡頭是否越過聽者肩部——前景邊緣有聽者肩部虛化輪廓、焦點落在主體面孔、雙方視線相反且不越軸；正對鏡頭平拍對話、無前景肩影、前景肩遮住主體面孔或越軸即問題（回饋 V-003／V-005）
@@ -34,7 +34,7 @@
 - **微觀穿越與尺度轉換連續性（v2：主觀視角／放大內部結構，不縮小角色）**：進入微觀世界一律用主角主觀視角（POV）或第三人稱微距鏡頭「進入」放大後的內部結構（鏡頭鑽入／推近／穿越表面，內部結構放大成巨大實體景觀）；**主角保持正常比例、不得縮小成晶片尺度小人**；禁止縮小版主角、縮小後變形（chibi／五官融化／比例崩壞）、正常版主角與縮小版自己同框或對話、微觀段只剩一人或憑空消失；進出微觀不得突然消失又出現，必須連續過渡且上一鏡尾幀與下一鏡首幀承接同一角色、同一姿態、同一衣著；回到現實時位置、姿勢、手持物一致；違反列 S1（自己與縮小版對話列 S0／S1；回饋 V-002 微觀定義 → V-004 微觀場景卡 → V-003 進出場過渡鏡與尾幀狀態 → V-005 轉場動作、首尾幀承接與負向詞 miniature people、tiny human、shrunk characters、chibi、deformed tiny face、same character twice different scale、self conversation）
 - **特效語義正確性（現象對應）**：**「發熱」≠「著火」**——發熱／升溫只用熱浪扭曲、紅外熱輝、暗紅微光、蒸汽、溫度色階、汗滴、摸到燙手縮回；禁止明火、火焰、火苗、火光、黑煙、燒焦、熔融滴落、火星四濺表示「發熱」；「漏電」≠爆炸火球、「充電」≠閃電、「微觀放大」≠全息面板；特效不得比實際危險更誇張（不恐嚇、不誤導產品風險）；畫面現象與 V-005 描述／V-001 事實邊界不符即問題（S1；誤導成火災／安全事故 S0；回饋 V-003／V-005 改特效描述與負面提示詞 flames／fire／smoke／burning／charred／explosion）
 - **台詞說話人歸屬（Speaker Attribution）**：逐句對照 V-002 台詞表、V-003 `speaker` 與 V-005 `<d>`——該句是否由正確角色說出、開口者是否為說話人、聲線是否屬於該角色、鏡頭主體是否為說話者（或反應者）、非說話者不得張嘴；外星人專屬台詞（如「拿去，安全樣本」）必須由外星人說，地球人／男主不得代說；角色互換、旁白代說、畫外音歸屬錯、台詞黏到下一角色口型列 S1（核心產品宣告錯人 S0）；**同一角色不得與自己的分身／縮小版對話**（列 S1）；回饋 V-002／V-003／V-005
-- **專有名詞讀音（縮寫／型號）**：「3C」必須讀作「三C」（不得讀成「CC」）；「UL94-V0」讀「U L 九四 V 零」；「PC/ABS」讀「P C A B S」；「USB-C」讀「U S B C」；讀錯列 S1（核心認證／規格名說錯），回饋 V-002（台詞表加讀音欄）→ V-005（`<d>` 標註讀音，如「3C（讀作三C）」）→ V-008 音訊回聽／ASR 複核；未回聽時標明「讀音未經聽覺核實」
+- **專有名詞讀音（縮寫／型號）**：「3C」必須讀作「三C」（不得讀成「CC」）；「UL94-V0」讀「U L 九四 V 零」；「PC/ABS」讀「P C A B S」；「USB-C」讀「U S B C」；讀錯列 S1（核心認證／規格名說錯），回饋 V-002（台詞表加讀音欄）→ V-005（`<d>` 標註讀音，如「3C（讀作三C）」）→ T-008 音訊回聽／ASR 複核；未回聽時標明「讀音未經聽覺核實」
 - **電器／充電器使用物理正確性（產品與舊道具都查；插腳方向三步核對）**：① **插腳側入座**：兩片平行扁平插腳必須插入牆壁插座或排插孔中（有插座面板／排插孔位、插到底、無縫隙、外露金屬 0；不得懸空、貼牆無插座、躺在排插上、插桌面、插反、插腳外露）；② **接口側朝外**：機身接口面（插腳反方向的端面，底部單一 USB-C 口與橙紅舌片）朝外可見，與插腳成 180°（不得以 USB-C 口／側面／底部去貼牆插或排插）；③ **線材兩端**：一端插進接口、另一端接手機／平板等設備（不得只插一端、線接插腳、線消失、接頭漂浮）；**設備端單一端口**：手機／平板只允許單一端口接一條線（不得手機頂端與底部同時各接一條線、不得手機旁多出第二條線材或第二個插頭垂出畫外；多出線材列 S2，兩端都接線列 S1），必須放大裁切手機區域逐幀核對；**舊白色充電器同樣三步核對**（發燙／冒煙／焦黑場景也必須插在牆插／排插上）；違反列 S1（產品接錯、插腳方向錯、線接錯端 S1；誤導使用方式 S0）；回饋 V-001→V-003→V-004→V-005（負面提示詞 floating plug、plug reversed、prongs visible、usb-c facing wall、charger lying on power strip、cable from plug side、cable from bottom、second cable on the phone、phone plugged in at both ends）
 - **台詞—動作時序（先動作、後台詞）**：示範／遞出／插入／接線類台詞必須在對應動作完成或產品已入畫之後才說（例：SH16「拿去。安全樣本。」必須在 PR01 已完整取出並托到身前之後才開口；不得產品未取出、雙手空著或還在披風裡就先說「拿去」）；以 ASR 語音區間對照產品首次出現幀與動作完成幀判定；台詞早於動作／產品未入畫即列 S2（核心產品示範句提前說列 S1）；回饋 V-003（action 寫明「先取出托住、停一拍後才開口」）→ V-005（「取出過程保持閉嘴、托到身前後才開口」＋負面詞 speaking before drawing the object out、empty hands while saying qu na）
 - **S3 不得合理化物理或敘事矛盾**：物理不可能（手機兩端接線、插腳外露、接口外露、家具漂浮）或敘事邏輯錯位（先說「拿去」才取出商品、先說後做）至少列 S2，不得以「不影響主線」「垂出畫外」降為 S3 放行
@@ -80,7 +80,7 @@
 - 場景透視錯誤、地平線傾斜、比例不合理
 - **場景參考圖類型錯**：場景參考圖為微縮模型圖／鳥瞰平面圖／四宮格，生成場景變成玩具屋、盒子房、移軸模型感、床貼牆（見 0 節 17o）
 - **4 宮格／多視角合成圖誤用**：畫面出現格線、分屏、拼貼、四格殘留、同一格多角度；或 4 宮格被當成唯一場景錨定導致場景漂移／視角錯亂（見 0 節 17o；應以單張主視角實拍圖為場景錨定，4 宮格只作輔助參考，提示詞加「不畫格線／分屏」與負向詞 split screen／four panels／grid lines／collage／contact sheet）
-- **參考圖 9 張上限（TELA 單次 render）**：逐段核對 `segments[].refs`／`manifest.segmentRefs` 是否 ≤9 張、段內 `<Picture 1..K>` 是否與 refs 順序一致、是否出現 `<Picture 10>` 或超限塞圖；超限或編號錯位列 S1，回饋 V-005（每段 refs ≤9、局部編號）→ V-006（segmentRefs／qcCheck）→ V-007（逐段 `--refs` 單鏡生成或取捨）
+- **參考圖 9 張上限（TELA 單次 render）**：逐段核對 `segments[].refs`／`manifest.segmentRefs` 是否 ≤9 張、段內 `<Picture 1..K>` 是否與 refs 順序一致、是否出現 `<Picture 10>` 或超限塞圖；超限或編號錯位列 S1，回饋 V-005（每段 refs ≤9、局部編號）→ V-006（segmentRefs／qcCheck）→ T-007（逐段 `--refs` 單鏡生成或取捨）
 - **場景位置與家具道具鎖**：人物站位、道具所在家具、動作發生家具跨鏡不一致（床頭櫃充電卻在床上掀枕）；家具不落地（床掛牆、桌椅漂浮、家具嵌牆）；門窗／家具方向錯亂（見 0 節 17k）
 
 ### E. 道具與產品
@@ -256,7 +256,7 @@ node T-telaPipeline/scripts/renderAuditReport.mjs --auditDir "<auditDir>"
     - **一鏡一主體**：逐鏡確認畫面只有一個角色主體（說話者或反應者），不得出現雙人同框對話、另一角色入鏡或「兩人／並肩／雙人」描述；若成片出現雙人同框而 V-003 `characters` 為單人，列為問題並回饋 V-003／V-005 修正。
     - **同鏡重複人物（分身）**：同一鏡頭內同一角色不得同時出現兩次或以上（雙胞胎／分身／同臉同服裝複製人／鏡像殘影）；除劇情明示的鏡面反射且物理合理外，一律列問題（S1，主角分身或產品旁分身列 S0），回饋 V-005 負面提示詞（duplicate character、twin、two identical copies、second same person）並在 V-003 註明單人主體。
     - **參考圖一致性（以參考圖為準）**：以 `V-006/telaAssets/refs/` 參考圖＋V-004 角色／道具／場景卡為唯一基準，逐項核對每個出場角色的臉型、頭型、髮型／髮色、膚色、耳朵、眼睛、紋理、身高、服裝、配飾，以及場景布局、道具與產品的插腳／接口／指示燈位置；**參考圖優先於提示詞文字**——成片與參考圖不一致時，即使提示詞寫對也列問題，回饋 V-004／V-003／V-005（必要時重出參考圖）以參考圖為準修正上游後重跑。
-    - **路人／背景人物參考臉污染（必查，2026-12-24 新增）**：逐鏡核對路人、群眾、店員群、同伴是否各自擁有**獨立且互不相同**的匿名外貌（年齡、臉型、髮型、體型、衣著顏色款式、配件），與提示詞 `Background extras lock` 所列逐一對應；**任何路人不得長成主角 C01／C12 的臉或髮型，不得穿角色設定圖的白圍裙／制服／KUFEISHA 徽章，不得整排路人複製同一張臉**；路人套用主角參考臉、人群複製人、背景人物與主角同臉列 **S1**（主角臉大量複製列 S0），回饋 V-005（刪四圖池句、逐個路人補獨立描述＋`Background extras lock`、負面詞加 `background extras cloned from reference faces`、`lead face duplicated on any extra`、`background people resembling C01 or C12`、`crowd wearing white aprons copied from character sheets`、`duplicated faces`）→ V-007（該鏡改逐鏡生成、只傳本鏡 refs；路人／群眾鏡 `refs: []` 用 T2VA 純文字，不得共用主角參考圖）→ 重抽一采；另查 prompt 是否仍含 `Fixed four-image reference pool` 或未使用圖名。
+    - **路人／背景人物參考臉污染（必查，2026-12-24 新增）**：逐鏡核對路人、群眾、店員群、同伴是否各自擁有**獨立且互不相同**的匿名外貌（年齡、臉型、髮型、體型、衣著顏色款式、配件），與提示詞 `Background extras lock` 所列逐一對應；**任何路人不得長成主角 C01／C12 的臉或髮型，不得穿角色設定圖的白圍裙／制服／KUFEISHA 徽章，不得整排路人複製同一張臉**；路人套用主角參考臉、人群複製人、背景人物與主角同臉列 **S1**（主角臉大量複製列 S0），回饋 V-005（刪四圖池句、逐個路人補獨立描述＋`Background extras lock`、負面詞加 `background extras cloned from reference faces`、`lead face duplicated on any extra`、`background people resembling C01 or C12`、`crowd wearing white aprons copied from character sheets`、`duplicated faces`）→ T-007（該鏡改逐鏡生成、只傳本鏡 refs；路人／群眾鏡 `refs: []` 用 T2VA 純文字，不得共用主角參考圖）→ 重抽一采；另查 prompt 是否仍含 `Fixed four-image reference pool` 或未使用圖名。
     - **外星人／非人角色外觀**：外星人頭型、眼睛（大小／形狀／鞏膜顏色）、皮膚／材質、紋理、觸角／頭部結構、身高、服裝、配件必須逐項與參考圖一致；「外星人本來就長這樣」不是豁免理由，與參考圖不符即列問題。
 
 17d. **人物身高與比例鎖專項（必查）**：
@@ -279,7 +279,7 @@ node T-telaPipeline/scripts/renderAuditReport.mjs --auditDir "<auditDir>"
     - 逐句對照 V-002 台詞表、V-003 `speaker` 與 V-005 `<d>`：該句台詞是否由正確角色說出、開口者是否為說話人、聲線是否屬於該角色、鏡頭主體是否為說話者（或反應者）；非說話者不得張嘴。
     - 高風險錯配必查：外星人專屬台詞（如「拿去，安全樣本」）必須由外星人說；地球人／男主不得代說；角色互換、旁白代說、畫外音歸屬錯、上一句台詞黏到下一角色口型，均列問題（S1；核心產品宣告錯人列 S0）。
     - **禁止自己跟自己對話**：同一角色不得與自己的分身／縮小版／幻影同框對話（例如正常比例男主與縮小男主互相問答）；出現即列 S1（情節荒謬、主體混亂），回饋 V-002 台詞表、V-003 單人主體、V-005 負向詞（same character twice、two versions of same person、self conversation）。
-    - **專有名詞讀音**：逐句核對縮寫／型號讀法是否正確——「3C」必須讀作「三C」（不得讀成「CC」）、「UL94-V0」讀「U L 九四 V 零」、「PC/ABS」讀「P C A B S」、「USB-C」讀「U S B C」；讀音錯列 S1（核心認證名說錯削弱可信度），回饋 V-002（台詞表加讀音欄）→ V-005（`<d>` 內標註讀音，如「3C（讀作三C）」）→ V-008 音訊回聽／ASR 複核；未回聽時明確標示「讀音未經聽覺核實」。
+    - **專有名詞讀音**：逐句核對縮寫／型號讀法是否正確——「3C」必須讀作「三C」（不得讀成「CC」）、「UL94-V0」讀「U L 九四 V 零」、「PC/ABS」讀「P C A B S」、「USB-C」讀「U S B C」；讀音錯列 S1（核心認證名說錯削弱可信度），回饋 V-002（台詞表加讀音欄）→ V-005（`<d>` 內標註讀音，如「3C（讀作三C）」）→ T-008 音訊回聽／ASR 複核；未回聽時明確標示「讀音未經聽覺核實」。
     - 回饋 V-002（台詞表 speaker／讀音）／V-003（speaker、characters、鏡頭主體）／V-005（`<d>` 歸屬與鏡頭主體、對白順序、讀音標註）同步修正。
 
 17h. **電器／充電器使用物理正確性專項（產品與舊道具都查）**：
@@ -301,7 +301,7 @@ node T-telaPipeline/scripts/renderAuditReport.mjs --auditDir "<auditDir>"
     - **動作剪輯**：在動作未完成處切、延續方向與速度；重新伸手、重複握持、道具複製、動作回放、疊化列問題。
     - **空間軸線**：換機位不換人物方向（固定站位、朝向、左右手、道具位置、機位側）；跳軸、鏡像翻轉、朝向突變、位置漂移列問題。
     - **聲音設計**：真實環境底噪＋接觸音與接觸幀同步（誤差 ≤2 幀）；誇張轉場音、無來源爆炸聲、BGM 蓋關鍵擬音列問題。
-    - 違反任一條列 S2（連續多鏡或主角鏡無理由運鏡／跳軸／動作重播影響敘事列 S1），回饋 V-003 `references/cinematicGrammar.md` 鏡頭卡與 V-005 `references/cinematicPromptRules.md` 提示詞；人臉相關問題先用 V-007 `人臉修復 --plan`；多次重抽失敗先檢查提示詞／參考圖（FL2VA 已移除：人物嚴重漂移，禁止使用）。
+    - 違反任一條列 S2（連續多鏡或主角鏡無理由運鏡／跳軸／動作重播影響敘事列 S1），回饋 V-003 `references/cinematicGrammar.md` 鏡頭卡與 V-005 `references/cinematicPromptRules.md` 提示詞；人臉相關問題先用 T-007 `人臉修復 --plan`；多次重抽失敗先檢查提示詞／參考圖（FL2VA 已移除：人物嚴重漂移，禁止使用）。
 
 17k. **場景位置與家具道具鎖專項（空間位置一致性，必查）**：
     - **動作發生位置鎖**：以 V-004 場景卡與 V-003 分鏡為準，逐鏡核對「誰站在哪裡、道具放在哪件家具上、動作在哪件家具上完成」；例如充電器與枕頭同在床頭櫃（或同在床頭排插），外星人必須站在床頭櫃旁掀枕；不得出現「男主在床頭櫃充電、外星人卻在床上掀枕頭」「充電器在床上／枕頭在床頭櫃」等跨家具錯位。
@@ -321,13 +321,13 @@ node T-telaPipeline/scripts/renderAuditReport.mjs --auditDir "<auditDir>"
 17n. **專有名詞／縮寫讀音專項（必查）**：
     - 逐句核對台詞中縮寫、型號、認證名的讀音：**「3C」讀作「三C」**（不得讀成「CC」）、「UL94-V0」讀「U L 九四 V 零」、「PC/ABS」讀「P C A B S」、「USB-C」讀「U S B C」、「CCC」讀「C C C」或「三C認證」。
     - 有 ASR／回聽時逐字比對；未回聽時在報告標明「讀音未經聽覺核實」，不得宣稱讀音 PASS。
-    - 讀錯列 S1（核心認證／規格名說錯）；回饋 V-002（台詞表加讀音欄）→ V-005（`<d>` 標註讀音，例：`3C（讀作「三C」）`）→ V-007 重生成時保留讀音標註；負向詞或提示詞註明 avoid pronouncing as "CC"。
+    - 讀錯列 S1（核心認證／規格名說錯）；回饋 V-002（台詞表加讀音欄）→ V-005（`<d>` 標註讀音，例：`3C（讀作「三C」）`）→ T-007 重生成時保留讀音標註；負向詞或提示詞註明 avoid pronouncing as "CC"。
 
 17o. **參考圖類型與場景錨定正確性專項（微縮模型可作布局參考，但不得單獨當場景錨定；必查）**：
     - **開工前先逐張打開 `V-006/telaAssets/refs/` 全部參考圖**，核對每張圖的「類型」：角色圖＝角色設定／四視圖；**場景錨定圖＝主視角電影級實拍空景**（人眼高度或微斜平視、正常透視、家具合理落地、自然景深；微觀場景＝放大內部結構的實拍／微距主視角）；道具＝四宮格／實拍；產品＝真實產品圖。
     - **微縮模型圖（tilt-shift diorama／俯視模型盒／按比例縮小的場景模型）可以用，但只能作「空間布局參考」**：放在 V-004／V-003 內部對照（家具平面圖、錨點位置、全貌布局），或作輔助參考圖；**不得單獨作為 `<Picture N>` 場景錨定**——H3／Tela 會直接沿用它的俯視角、移軸景深、盒式邊界與模型比例，令生成場景變成玩具屋（例：30 秒後臥室全錯、床貼牆、盒子感）。
     - **正確用法（解場景漂移）**：① 以微縮模型推導「家具平面圖＋錨點位置」寫進 V-004 場景卡與 V-003 `characterPosition`／`propLocation`；② 以 V-004「場景視角N」（主視角規格，可參考微縮模型布局）提示詞生成一張**主視角實拍空景**作 `<Picture N>` 場景錨定；③ 若仍要把微縮模型放進 refs，必須與主視角圖並用，且提示詞明寫「只沿用微縮模型的布局與錨點位置，重繪為全尺寸人眼高度實拍場景」，負向詞加 miniature model、diorama、tilt-shift、toy set、dollhouse、cutaway box room、bed mounted on wall；④ 逐鏡位置鎖＋首尾幀串接防漂移。
-    - 成片若出現玩具屋模型感、盒子房、移軸感、床掛牆等（場景參考圖類型錯的後果）列 **S1**（整段主場景錯誤；全片主場景不可用列 S0），回饋 V-004（重出／補主視角圖）→ V-006（替換 `refs/N.PNG`、重跑 `organizeAssets.mjs`／`qcCheck.mjs`、manifest `sceneRefPolicy`／`requiredView: main`）→ V-005（`<Picture N>` 指向主視角圖＋布局限定句＋負向詞）→ 受影響全段重跑 V-007。
+    - 成片若出現玩具屋模型感、盒子房、移軸感、床掛牆等（場景參考圖類型錯的後果）列 **S1**（整段主場景錯誤；全片主場景不可用列 S0），回饋 V-004（重出／補主視角圖）→ V-006（替換 `refs/N.PNG`、重跑 `organizeAssets.mjs`／`qcCheck.mjs`、manifest `sceneRefPolicy`／`requiredView: main`）→ V-005（`<Picture N>` 指向主視角圖＋布局限定句＋負向詞）→ 受影響全段重跑 T-007。
     - 只准以「目視圖像內容」判定，不得只憑檔名或 manifest 標籤（manifest 寫「場景主視角」但檔案實際是微縮模型圖，仍算錯）。
     - **場景資產五步流程（2026-12-26 r13 用戶定）**：檢查 `refs/anchorSet.json` 有 `plan`（施工圖：室內＝鳥瞰俯視圖／戶外＝微縮模型圖，只作布局母版、不入 refs）→ `annot`（A／B 機位＋人物站位標注圖，不入 refs）→ `clayA`／`clayB`（A／B 白模幾何真值圖，不入 refs）→ `anchorA`／`anchorB`（`SCxx_CAM_A`／`SCxx_CAM_B` 寫實空景錨圖，16:9 純空景）→ `shots{code}` 每鏡對應自己機位錨圖（A 機位＝俯視圖左上角→右下角；B＝右下角→左上角）；並做 180° 對角核對（窗左右對調、壁燈亮與位置、牆插在燈下、唯一床頭櫃貼床頭、桌面道具、人物站位）；施工圖／標注圖／白模圖入 refs、鏡用錨圖唔對自己機位 → FAIL。
     - **4 宮格／多視角合成參考圖（4 方向合成）**：可作角色／場景的一致性與布局參考（例：同一房間 4 個方向、角色四視圖），但**場景錨定仍以單張主視角實拍圖為主**；若以 4 宮格作 `<Picture N>`，提示詞必須寫「僅作多視角參考，不畫格線／分屏／拼貼」，負向詞加 split screen、four panels、grid lines、collage、contact sheet、storyboard layout、border frames；建議拆成 4 張各自編號（每鏡只引用對應方向那張）以保留解析度；成片出現格線、分屏、拼貼、四格殘留即列 S1。
@@ -378,28 +378,28 @@ node T-telaPipeline/scripts/renderAuditReport.mjs --auditDir "<auditDir>"
 17x. **爆炸消失完整性專項（Total Erasure，必查；2026-12-24 用戶退回後新增）**：
     - 被炸角色在爆炸後 2–3 幀內必須被**不透明濃粉霧／煙塵完全吞沒**；尾幀（最後 10–15% 格）不得再看到該角色的臉、頭髮、衣服、肩、手、腿、鞋、圍裙、胸背、頭形或以煙霧透出的身體輪廓或剪影；不得只罩頭而身體仍完整站立，不得只遮半邊、不得留前景肩影。
     - 多角色逐一炸沒（四名員工四連爆）時，每個角色要在各自爆炸後 2–3 幀內完全消失；尾幀只能剩連續濃粉雲＋空地＋（如有）安全留在外側的小酷，不得有人站在粉霧中。
-    - 違反列 **S1**（主角／主要角色仍在煙中完整站立列 S1，若爆炸後角色仍清晰微笑、完整站著＝特效失效列 S1）；回饋 V-005 加 `DISAPPEARANCE LOCK` 與爆炸 negative（person still visible inside smoke、body remaining after explosion、silhouette inside smoke、legs or shoes or apron still standing、character not erased）→ V-007 重抽該鏡。**TELA 殘留 8–17 幀的最小後期補救**：必須確認起爆中心係原生合規後，只可自 `blastOnsetFrame+3` 起用同鏡原生最尾「完全不透明純粉霧」幀輕微 zoom/pan 覆蓋至尾幀；不得由起爆前或起爆 0–2 幀開始切、不得改起爆亮核；`postfix/<code>_postfix.json` 必記 `blastOriginNative=true`、`blastOnsetFrame`、`tailPatchStartFrame`、`cloudSourceFrames`。無記錄或起爆中心非原生＝FAIL。
+    - 違反列 **S1**（主角／主要角色仍在煙中完整站立列 S1，若爆炸後角色仍清晰微笑、完整站著＝特效失效列 S1）；回饋 V-005 加 `DISAPPEARANCE LOCK` 與爆炸 negative（person still visible inside smoke、body remaining after explosion、silhouette inside smoke、legs or shoes or apron still standing、character not erased）→ T-007 重抽該鏡。**TELA 殘留 8–17 幀的最小後期補救**：必須確認起爆中心係原生合規後，只可自 `blastOnsetFrame+3` 起用同鏡原生最尾「完全不透明純粉霧」幀輕微 zoom/pan 覆蓋至尾幀；不得由起爆前或起爆 0–2 幀開始切、不得改起爆亮核；`postfix/<code>_postfix.json` 必記 `blastOriginNative=true`、`blastOnsetFrame`、`tailPatchStartFrame`、`cloudSourceFrames`。無記錄或起爆中心非原生＝FAIL。
     - 注意：係「完全消失」不是「被煙遮一下」；若煙霧半透明仍見五官即 FAIL。
 
 17y. **爆炸音效與延續鏡專項（Audible BOOM／Post-blast Continuity，必查；2026-12-24 用戶退回後新增）**：
     - 每個爆炸鏡 `overall_soundscape` 必須寫有 `one loud punchy explosion BOOM at the exact burst onset`，成片音軌在爆炸起始格必須能聽見**明顯、厚實、有低頻衝擊的 BOOM**（含低頻 thump、air blast、debris transient）；只有弱悶響／小 pop／近乎無聲／被台詞蓋住列 **S1**；量測該鏡 LUFS／峰值與波形，若明顯低於同片正常台詞鏡（例 < -20 LUFS 或爆炸段 RMS 無峰值）即判 FAIL，不可因畫面有粉霧就 PASS。
-    - 延續鏡（爆炸後下一鏡仍見同一位置，例 A9→A10）：下一鏡**第一幀**必須已是爆炸後狀態——濃煙／粉霧仍在原地翻湧、被炸角色完全不在、同伴／道具位置與上一鏡一致；**不得出現乾淨無煙首幀、被炸角色重新完整站著、或煙霧突然消失**；違反列 S1（A9 尾幀白煙罩頭、A10 首幀乾淨壯漢＝硬跳，列 S1）。若 TELA 音軌近乎靜音（例 B2、B8 < -40 LUFS），要求 V-009／後期在該格補 BOOM 尾音＋room tone，不可留空白靜音。
-    - 剪接檢查：爆炸鏡尾幀與下一鏡首幀用原圖並排比對（`V-008/shots/boundaries/first/`），確認煙霧狀態、人物有無、道具位置、色溫一致；有硬跳即列問題（與 17q 一併記）。
+    - 延續鏡（爆炸後下一鏡仍見同一位置，例 A9→A10）：下一鏡**第一幀**必須已是爆炸後狀態——濃煙／粉霧仍在原地翻湧、被炸角色完全不在、同伴／道具位置與上一鏡一致；**不得出現乾淨無煙首幀、被炸角色重新完整站著、或煙霧突然消失**；違反列 S1（A9 尾幀白煙罩頭、A10 首幀乾淨壯漢＝硬跳，列 S1）。若 TELA 音軌近乎靜音（例 B2、B8 < -40 LUFS），要求 T-009／後期在該格補 BOOM 尾音＋room tone，不可留空白靜音。
+    - 剪接檢查：爆炸鏡尾幀與下一鏡首幀用原圖並排比對（`T-008/shots/boundaries/first/`），確認煙霧狀態、人物有無、道具位置、色溫一致；有硬跳即列問題（與 17q 一併記）。
 
 17z. **路人主體鏡「零參考圖」專項（B1/B2 型，必查；2026-12-24 二次退回後新增）**：
-    - 凡台詞屬於路人、路人是鏡頭主體的鏡（年輕情侶、排隊路人、路人特寫等），逐項核對：① `V-007/shotQueue.json` 該鏡 `refs` 是否為 `[]` 且 `chain=false`；② `V-005/videoPrompts.json`／`R-005/telaAssets/segments.json` 該鏡 `refs` 是否 `[]`；③ prompt 是否寫 `Reference images supplied for this shot: none`、是否仍有 `Fixed four-image reference pool`／`<Picture 1>`／以肯定句引用 C01／C12 外貌（`is NOT C01/C12 and never resembles` 否定句可接受）；④ 該鏡專屬 negative 是否含 `passersby cloned from C01 or C12 reference`、`background extras with lead actor faces`、`young couple faces copied from character sheets`、`duplicated faces` 等；⑤ 成片路人臉／髮型是否仍像主角（C01 長黑髮、C12 圓臉短黑髮）；⑥ 路人是否逐人獨立描述（年齡／臉型／髮型／衣著），不得只寫「a young couple」。
-    - 任一未達標列 **S1**（路人仍用主角參考臉列 S1；主角臉大量複製列 S0）；回饋 V-005（路人鏡 refs=[]、移除四圖池句、逐人描述、專屬 negative）→ V-007（`shotQueue --stage first --code B1,B2 --force` 逐鏡 T2VA 重抽，送前 `--list` 確認 refs=0）→ V-008 重審。
+    - 凡台詞屬於路人、路人是鏡頭主體的鏡（年輕情侶、排隊路人、路人特寫等），逐項核對：① `T-007/shotQueue.json` 該鏡 `refs` 是否為 `[]` 且 `chain=false`；② `V-005/videoPrompts.json`／`R-005/telaAssets/segments.json` 該鏡 `refs` 是否 `[]`；③ prompt 是否寫 `Reference images supplied for this shot: none`、是否仍有 `Fixed four-image reference pool`／`<Picture 1>`／以肯定句引用 C01／C12 外貌（`is NOT C01/C12 and never resembles` 否定句可接受）；④ 該鏡專屬 negative 是否含 `passersby cloned from C01 or C12 reference`、`background extras with lead actor faces`、`young couple faces copied from character sheets`、`duplicated faces` 等；⑤ 成片路人臉／髮型是否仍像主角（C01 長黑髮、C12 圓臉短黑髮）；⑥ 路人是否逐人獨立描述（年齡／臉型／髮型／衣著），不得只寫「a young couple」。
+    - 任一未達標列 **S1**（路人仍用主角參考臉列 S1；主角臉大量複製列 S0）；回饋 V-005（路人鏡 refs=[]、移除四圖池句、逐人描述、專屬 negative）→ T-007（`shotQueue --stage first --code B1,B2 --force` 逐鏡 T2VA 重抽，送前 `--list` 確認 refs=0）→ T-008 重審。
     - 注意：`shotQueue --stage first --auto` 若同段各鏡 refs 相同會送整段 storyboard job 共用該組 refs；路人主體鏡存在時必須先令其 refs=[]（或逐鏡 `--code ... --force`），否則會被四圖池污染。
 
 17ab. **音畫口型同步專項（Lip-Sync；2026-12-24 音畫錯位退回後新增，必查）**：
     - **逐幀對位**：對每個有出鏡說話人的鏡頭，把說話段所有嘴唇開合幀與音訊語音包絡／ASR 字詞時間並排核對：語音起音與第一下張口誤差 ≤0.08s（2 幀）、最後一字收音時嘴唇已閉合、句中／句末停頓期間嘴唇靜止；不得語音早於／晚於嘴型或伸縮重組。每鏡至少輸出 `lipSyncAudit: { speaker, speechStartSec, speechEndSec, visualMouthStartFrame, visualMouthEndFrame, offsetMs, nativeDialogueAudio, postProcessedDialogueAudio, verdict }`。
-    - **原生音軌硬規則**：`postProcessedDialogueAudio` 若非 false（曾對台詞做 atempo／剪接／平移／變速／替換，而非只疊加 BOOM SFX）且畫面有人開口 → **直接 FAIL（S1）**，不得以 ASR 通過或「觀感自然」放行；回 V-007 改 prompt 加幀級 TIMING LOCK 重抽，必要時延長 frames，禁止後期改速補救。只疊加 BOOM 音效不影響此項。
+    - **原生音軌硬規則**：`postProcessedDialogueAudio` 若非 false（曾對台詞做 atempo／剪接／平移／變速／替換，而非只疊加 BOOM SFX）且畫面有人開口 → **直接 FAIL（S1）**，不得以 ASR 通過或「觀感自然」放行；回 T-007 改 prompt 加幀級 TIMING LOCK 重抽，必要時延長 frames，禁止後期改速補救。只疊加 BOOM 音效不影響此項。
     - **口型檢查不可只靠 ASR／RMS**：`faster_whisper` 只證明語音文字與時間；若未逐幀看嘴型（至少嘴唇區域 crop 放大或聯繫表逐格），不得簽 17ab PASS。
 
 17ac. **爆炸起爆中心專項（Center-of-Body Origin；2026-12-24 用戶定，必查）**：
     - **起爆原圖三連看**：每個爆炸鏡打開 `起爆幀−1／−2` 與 `起爆幀／+1／+2` 原圖（必要時 crop 放大）：首個粉霧／亮核必須出現在被炸角色**胸／上軀幹正中央、身體中線**，2–3 幀內由內而外向四周對稱擴散吞沒全身。
     - **FAIL 情形（S1）**：粉霧／亮核從畫面側邊或畫幅邊緣先出現、從桌邊／車側／角色背後單向冒起、只在肩頸／背部局部出現再罩住人、角色輪廓先被側面飄入的粉霧蓋住、起爆點明顯偏離身體中線；**不得用後期把尾段硬切成全屏粉霧當作修復**（起爆本身不在身體中心仍 FAIL）。若原生起爆中心合規，只准由 `blastOnsetFrame+3` 起以同鏡原生不透明粉霧覆蓋殘留；起爆前後 0–2 幀不得覆蓋，且必須核對 `postfix/<code>_postfix.json` 的 `blastOriginNative=true`／`blastOnsetFrame`／`tailPatchStartFrame`。
-    - **源頭檢查**：prompt summary／detailed_description 不得有 `screen right`／`beside the table`／`beside the car`／`behind him`／`shoulders and back` 等側邊或背後起爆字樣；必須寫 `EXACT CENTER of <Subject N>'s chest/torso on his body axis, expands symmetrically radially outward`；negative 必含 `off-center explosion, side-entry blast, powder entering from frame edge, blast detached from body center, side burst beside body, explosion originating behind the character only`。不合格→改 V-005/R-005 prompt→V-007 重抽→重審。
+    - **源頭檢查**：prompt summary／detailed_description 不得有 `screen right`／`beside the table`／`beside the car`／`behind him`／`shoulders and back` 等側邊或背後起爆字樣；必須寫 `EXACT CENTER of <Subject N>'s chest/torso on his body axis, expands symmetrically radially outward`；negative 必含 `off-center explosion, side-entry blast, powder entering from frame edge, blast detached from body center, side burst beside body, explosion originating behind the character only`。不合格→改 V-005/R-005 prompt→T-007 重抽→重審。
 
 17ad. **母版 A/V 時長同步專項（整片層，必查；2026-12-24 全片音畫錯位真因）**：
     - 對 `master_first.mp4`／`master_second.mp4`（及任何交付母版）跑 `ffprobe -show_entries stream=codec_type,duration,nb_frames`：`|audioDuration − videoDuration| ≤ 0.05s` 且 `audioDuration ≈ Σframes/24 ±0.08s`；差 >0.1s 列 **S1**，禁止發用戶、禁止 approve、禁止進下一階段。
@@ -412,5 +412,5 @@ node T-telaPipeline/scripts/renderAuditReport.mjs --auditDir "<auditDir>"
     - **每鏡對參考臉**：每個有臉角色鏡至少打開 3 張臉部原圖，與 `V-006/telaAssets/refs/Cxx_FACE.PNG`（及 `Cxx.PNG`）並排核對 7 項：臉型臉廓、劉海／髮際線／髮長、眼型眼距眉形、鼻樑鼻頭、唇形唇色、膚色膚質、妝容與年齡感；任兩項明顯不同即角色鎖失效（S1；主角換臉 S0）。
     - **同角色跨鏡並排**：把所有同角色鏡頭的最清晰正臉抽成並排拼圖（`characterLock_<Cxx>.jpg`），逐對檢查相鄰同角色鏡（A3→A6→A9→A11→A14…）及所有特寫；**不得只看單鏡聯繫表或只比切點邊界圖**。連續鏡頭內突然變臉、或跨鏡臉型／劉海／眼距明顯改變 → **直接 FAIL（S1，主角臉變另一人 S0）**；不得以「正常過渡」「觀感連貫」「S3 輕微」放行。
     - **預掃描不是豁免**：`faceScanAnalysis.json` 的 positionJump／sizeJump／gap 全為 0、PTS 連續，只代表沒有幾何跳動，**不代表同一張臉**；發現角色外觀可見變化仍必須逐幀對照參考臉判定。
-    - **寫入報告**：`auditFindings.json` 必填 `characterLockAudit`（`status`、`referenceFaces`、逐鏡 `{ code, characterId, faceRef, consistency, notes }`）；FAIL issue 必須列 S0／S1「角色鎖失效／跨鏡換臉」，寫明鏡號、幀號、與哪張參考或哪一鏡不同、修法；回饋 V-004（補 `characterLock`／`Cxx_FACE.PNG`）→ V-005（逐字角色鎖段＋`Cxx`＋`Cxx_FACE` refs）→ V-007 單鏡重抽（保留同一角色鎖與臉部參考）→ 重審。
+    - **寫入報告**：`auditFindings.json` 必填 `characterLockAudit`（`status`、`referenceFaces`、逐鏡 `{ code, characterId, faceRef, consistency, notes }`）；FAIL issue 必須列 S0／S1「角色鎖失效／跨鏡換臉」，寫明鏡號、幀號、與哪張參考或哪一鏡不同、修法；回饋 V-004（補 `characterLock`／`Cxx_FACE.PNG`）→ V-005（逐字角色鎖段＋`Cxx`＋`Cxx_FACE` refs）→ T-007 單鏡重抽（保留同一角色鎖與臉部參考）→ 重審。
 

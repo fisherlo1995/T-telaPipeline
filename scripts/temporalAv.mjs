@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // T-telaPipeline/scripts/temporalAv.mjs
-// V-008 殘影（時域去拖影）修復的「畫面／音軌分離 → 只修畫面 → 時長對齊音軌 → 合成」工具。
+// T-008 殘影（時域去拖影）修復的「畫面／音軌分離 → 只修畫面 → 時長對齊音軌 → 合成」工具。
 //
 // 用戶規則（2026-12-25）：
 //   殘影修復不得動到原鏡頭的音軌。流程必須是：
@@ -14,8 +14,8 @@
 //     爆炸／煙塵／粉塵／粒子／火光／碎片／CG 等特效鏡頭禁止進入（detectVfxPrompt 會攔截，見下方 VFX 特效守衛）。
 //
 // 手動用法（重建／除錯）：
-//   node temporalAv.mjs --src "<V-007/A9.mp4>" --repaired "<修復後輸出.mp4>" --out "<合成後.mp4>"
-//                       [--videoDir "<V-007 目錄>"] [--code A9] [--stamp <標籤>] [--crf 16]
+//   node temporalAv.mjs --src "<T-007/A9.mp4>" --repaired "<修復後輸出.mp4>" --out "<合成後.mp4>"
+//                       [--videoDir "<T-007 目錄>"] [--code A9] [--stamp <標籤>] [--crf 16]
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -198,7 +198,7 @@ function parseArgs(argv) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = parseArgs(process.argv.slice(2));
   if (args.help || !args.src || (args.repaired && !args.out)) {
-    console.log('用法：node temporalAv.mjs --src "<有問題鏡頭.mp4>" [--repaired "<殘影修復輸出.mp4>" --out "<修復合成.mp4>"] [--videoDir "<V-007>"] [--code A9] [--stamp <標籤>] [--splitOnly]');
+    console.log('用法：node temporalAv.mjs --src "<有問題鏡頭.mp4>" [--repaired "<殘影修復輸出.mp4>" --out "<修復合成.mp4>"] [--videoDir "<T-007>"] [--code A9] [--stamp <標籤>] [--splitOnly]');
     console.log('      不帶 --repaired（或加 --splitOnly）時只做 1)+2) 分離（剪出快照＋原音軌＋無聲畫面），輸出 JSON 摘要。');
     process.exit(args.help ? 0 : 1);
   }

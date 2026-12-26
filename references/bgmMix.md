@@ -1,6 +1,6 @@
-# V-009 用 ffmpeg 混入 BGM
+# T-009 用 ffmpeg 混入 BGM
 
-> V-009 的 BGM 加入一律使用 ffmpeg：先由 `prepareBgmMix.py` 產生 `bgmMixPlan.json`（段落時間碼、音量、淡入淡出、輸出檔），再用 `mixBgm.py` 依計畫把各段 BGM 混入成片原聲。
+> T-009 的 BGM 加入一律使用 ffmpeg：先由 `prepareBgmMix.py` 產生 `bgmMixPlan.json`（段落時間碼、音量、淡入淡出、輸出檔），再用 `mixBgm.py` 依計畫把各段 BGM 混入成片原聲。
 > 不依賴任何外部剪輯工具或插件；Windows 本機可直接執行。
 
 ## 1. 綁定 BGM 音訊檔
@@ -10,7 +10,7 @@
 1. 在 `bgmRecommendations.json` 對應推薦條目加 `"localFile": "D:\\music\\xxx.mp3"`（或相對 `bgmRecommendations.json` 的路徑）；欄位別名 `bgmFile`／`file`／`audioPath` 亦可。
 2. 執行 `prepareBgmMix.py` 時用 `--bgm "SEG-01=<路徑>;SEG-02=<路徑>"` 指定（覆蓋推薦條目）。
 
-只使用已下載且授權允許的 BGM 檔；熱門流行歌商用需授權（見 `bgmResearch.md`）。任何 BGM 混入前都必須先完成：`bgmResearch.py --stage research` → 準備 ≥4 個完整 BGM MP3（`V-009\bgm\previews\`，長度≥影片長度）→ `--stage previews` → 用 `present_files` 把全部 ≥4 個 MP3 發給用戶試聽 → 等用戶明確回覆選定 → `--stage approve --choice <ID> --userReply "<用戶原文>"`（`status=approved`＋`userApproval.approved=true`）；`bgmCompose.py` 會強制驗證上述批准，未經用戶批准不得產生配樂計畫或合成。調研選 `licensed-audio` 的段落才可直接混入已授權音檔（須 `licenseCleared=true` 並用 `bgmAcquire.py` 記 provenance）；`text_to_music`／`synthBgm` 段落依調研選定風格重新合成。
+只使用已下載且授權允許的 BGM 檔；熱門流行歌商用需授權（見 `bgmResearch.md`）。任何 BGM 混入前都必須先完成：`bgmResearch.py --stage research` → 準備 ≥4 個完整 BGM MP3（`T-009\bgm\previews\`，長度≥影片長度）→ `--stage previews` → 用 `present_files` 把全部 ≥4 個 MP3 發給用戶試聽 → 等用戶明確回覆選定 → `--stage approve --choice <ID> --userReply "<用戶原文>"`（`status=approved`＋`userApproval.approved=true`）；`bgmCompose.py` 會強制驗證上述批准，未經用戶批准不得產生配樂計畫或合成。調研選 `licensed-audio` 的段落才可直接混入已授權音檔（須 `licenseCleared=true` 並用 `bgmAcquire.py` 記 provenance）；`text_to_music`／`synthBgm` 段落依調研選定風格重新合成。
 **原創合成**（`bgmScore.md` → `text_to_music` / `synthBgm.py`）產生的是 `bgm\synth_SEG-XX.wav` 或 `bgm\<cue>.m4a`，並可輸出 `bgmRecommendations.synth.json`（每段 `localFile` 已綁定）；把 `prepareBgmMix.py --recommendations` 指向它，或沿用原 `bgmRecommendations.json` 加 `--bgm "SEG-01=<檔>"` 即可。
 
 ## 2. 產生 BGM 混音計畫
@@ -56,7 +56,7 @@ py -3 T-telaPipeline/scripts/mixBgm.py --plan "<bgmCoverDir>/bgmMixPlan.json"
 
 ## 5. 音訊母帶（loudnorm）
 
-`mixBgm.py` 的 `alimiter` 只防削波，不校正整體響度；V-008 審計常見 S3 是響度偏高（約 -8～-11 LUFS）與 True Peak 超標。混音後（或不需要混 BGM 的成片）以 `masterAudio.py` 做兩段式 `loudnorm` 母帶：
+`mixBgm.py` 的 `alimiter` 只防削波，不校正整體響度；T-008 審計常見 S3 是響度偏高（約 -8～-11 LUFS）與 True Peak 超標。混音後（或不需要混 BGM 的成片）以 `masterAudio.py` 做兩段式 `loudnorm` 母帶：
 
 ```bash
 py -3 T-telaPipeline/scripts/masterAudio.py --video "<final_bgm.mp4>"

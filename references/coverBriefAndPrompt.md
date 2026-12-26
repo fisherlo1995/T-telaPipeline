@@ -1,4 +1,4 @@
-# V-009 封面 Brief、平台規格與 Prompt 9 維推演（蒸餾自 `doubao-social-cover-design`＋`social-cover-layout`）
+# T-009 封面 Brief、平台規格與 Prompt 9 維推演（蒸餾自 `doubao-social-cover-design`＋`social-cover-layout`）
 
 > 本文件是 [coverDesign.md](coverDesign.md) 的通用方法層：把「社媒封面圖」的 9 步流程、六種年輕化風格、9 維 Prompt 推演，以及「社群封面排版」的意圖分流、平台版位規格、adaptive-composite 路線、多語言 controlled-typeset、品質閘門，壓縮成 T／T9 可直接執行的規格。
 > **優先級**：用戶本輪明確要求 ＞ V 系列校準規則（`coverDesign.md` §5.0：先讀劇本、左右對立、中央痛點、頂部小字品類、品牌不變、無徽章無賣點、繁簡雙版）＞ 參考素材被指定的用途 ＞ 平台與題材建議 ＞ 本文件預設值。
@@ -14,7 +14,7 @@
 
 - 流程中只補問**阻塞項**：目標不明、缺必需原圖、要求衝突、關鍵規格無合理預設；可從已有資料推斷的直接做。
 - 「換成我」需傳本人原照，只保留臉型、五官、髮際線等身份特徵，表情、姿勢與場景另設計；未授權的人像、Logo、截圖不得當作素材。
-- 成片與「已發布」是兩件事：V-009 只產出封面與交付報告，不代為登入或發布。
+- 成片與「已發布」是兩件事：T-009 只產出封面與交付報告，不代為登入或發布。
 
 ## 2. 交付規格與平台版位
 
@@ -209,12 +209,12 @@
 - **textMode**：`controlled-typeset`（預設：AI 無字背景＋PIL 壓字）／`hybrid`／`model-rendered`（僅用戶明確要求且可核對文字時）。
 - **route 對照**：人物對立劇情 → `faceoff`（預設）；工具發布／產品證據 → `proof-first`；人物口播經驗 → `headline-first`；人物＋產品 → `bridge-hybrid`。
 
-## 11. 生成流程（V-009 落地）
+## 11. 生成流程（T-009 落地）
 
 1. 讀劇本 `V-002`／`V-003`（及 `V-006` 參考圖）→ 寫入 Brief（第 10 節欄位）。
 2. 定比例與版位（第 2 節）→ 規劃主圖一句話 → 標題（第 4 節）。
 3. 選風格與 adaptive-composite 路線（第 5–6 節）。
-4. **寫完整 Prompt**：每個交付項一份，存 `V-009\covers\prompts\cover_<case>_<route>_<ratio>[_trad|_simp].md`；按第 9 節 9 維逐張寫全。
+4. **寫完整 Prompt**：每個交付項一份，存 `T-009\covers\prompts\cover_<case>_<route>_<ratio>[_trad|_simp].md`；按第 9 節 9 維逐張寫全。
 5. **核對一次**：提交生圖前核對 Prompt 文本、原圖引用、畫幅與參數；不另開工具試排。
 6. 生成無字背景（一項一次，返回即保存）→ 核對角色／產品一致 → `makeCover.py --background` 壓字（第 12 節 QA）。
 7. 交付 route、prompt 路徑、圖片路徑、QA 結果、待人工確認授權項。

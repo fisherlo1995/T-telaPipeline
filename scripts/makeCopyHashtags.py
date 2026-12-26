@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 發布文案與 Hashtag 工具（繁體中文註釋）
+"""T-009 發布文案與 Hashtag 工具（繁體中文註釋）
 
 功能：
 - prepare：讀 V-002 劇本／V-003 分鏡／封面，產出 copyContext.md、copyDraft.json 與 copyResearch.json 調研模板。
@@ -474,7 +474,7 @@ def validate_research(research: dict[str, Any], expected_platform: str | None = 
 
 
 def build_research_md(research: dict[str, Any], errors: list[str], warnings: list[str]) -> str:
-    md: list[str] = ["# V-009 文案與 Hashtag 網上調研紀錄", ""]
+    md: list[str] = ["# T-009 文案與 Hashtag 網上調研紀錄", ""]
     md.append(f"- 平台：{research.get('platform', '')}")
     md.append(f"- 主題：{research.get('topic', '')}")
     md.append(f"- 狀態：{research.get('status', '')}")
@@ -573,7 +573,7 @@ def find_storyboard(folder: Path | None) -> Path | None:
 def find_cover(folder: Path | None) -> dict[str, Any]:
     if not folder:
         return {}
-    t009 = folder / "V-009"
+    t009 = folder / "T-009"
     for rel in ("covers/coverBrief.json", "covers/coverManifest.json"):
         p = t009 / rel
         if p.exists():
@@ -627,7 +627,7 @@ def build_context(folder: Path | None, platform: str = "douyin", brand: str = ""
         "characters": bullet(script_text, "雙主角"),
     }
 
-    lines: list[str] = ["# V-009 文案與 Hashtag 上下文", ""]
+    lines: list[str] = ["# T-009 文案與 Hashtag 上下文", ""]
     lines.append(f"- 分支目錄：`{folder}`" if folder else "- 分支目錄：（未提供）")
     lines.append(f"- V-002 劇本：`{script_path or '找不到'}`")
     lines.append(f"- V-003 分鏡：`{storyboard_path or '找不到'}`")
@@ -1113,7 +1113,7 @@ def write_outputs(out_dir: Path, draft: dict[str, Any], base: dict[str, Any], er
         (out_dir / f"caption_{v['suffix']}.txt").write_text(caption_file_text(v), encoding="utf-8")
 
     # caption.md（人讀總覽）
-    md: list[str] = ["# V-009 發布文案與 Hashtag", ""]
+    md: list[str] = ["# T-009 發布文案與 Hashtag", ""]
     md.append(f"- 平台：{base['platformName']}（`{base['platform']}`）")
     md.append(f"- 主要語言：{base['language']}；版本：{', '.join(v['language'] for v in variants_out)}")
     md.append(f"- 產生時間：{copy_brief['generatedAt']}")
@@ -1206,7 +1206,7 @@ def write_outputs(out_dir: Path, draft: dict[str, Any], base: dict[str, Any], er
     md.append("## 下一步")
     md.append("")
     md.append("```powershell")
-    md.append('py -3 skills\\T-telaPipeline\\scripts\\preparePublish.py --video "<branch>\\V-009\\final_master.mp4" --cover "<branch>\\V-009\\covers\\cover_faceoff_9x16_trad.jpg" --copyBrief "<branch>\\V-009\\copy\\copyBrief.json"')
+    md.append('py -3 skills\\T-telaPipeline\\scripts\\preparePublish.py --video "<branch>\\T-009\\final_master.mp4" --cover "<branch>\\T-009\\covers\\cover_faceoff_9x16_trad.jpg" --copyBrief "<branch>\\T-009\\copy\\copyBrief.json"')
     md.append("```")
     (out_dir / "caption.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     return copy_brief
@@ -1214,10 +1214,10 @@ def write_outputs(out_dir: Path, draft: dict[str, Any], base: dict[str, Any], er
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 發布文案與 Hashtag（先上網調研熱門文案＋Hashtag；Hashtag 3 蹭熱度＋2 品牌／店鋪／產品，上限 5）")
+    parser = argparse.ArgumentParser(description="T-009 發布文案與 Hashtag（先上網調研熱門文案＋Hashtag；Hashtag 3 蹭熱度＋2 品牌／店鋪／產品，上限 5）")
     parser.add_argument("--stage", choices=["prepare", "research", "finalize"], default="finalize")
-    parser.add_argument("--folder", type=Path, help="分支目錄（讀 V-002／V-003／V-009；預設輸出 <folder>\\V-009\\copy）")
-    parser.add_argument("--outDir", type=Path, help="輸出目錄（預設 <folder>\\V-009\\copy）")
+    parser.add_argument("--folder", type=Path, help="分支目錄（讀 V-002／V-003／T-009；預設輸出 <folder>\\T-009\\copy）")
+    parser.add_argument("--outDir", type=Path, help="輸出目錄（預設 <folder>\\T-009\\copy）")
     parser.add_argument("--draft", type=Path, help="copyDraft.json 路徑（finalize 預設 <outDir>\\copyDraft.json）")
     parser.add_argument("--research", type=Path, help="copyResearch.json 路徑（預設 <outDir>\\copyResearch.json；research／finalize 用）")
     parser.add_argument("--platform", default="douyin", help="平台：douyin／xiaohongshu／wechatChannels／bilibili／youtube／facebook／tiktok／instagram")
@@ -1237,7 +1237,7 @@ def main() -> int:
     args = parser.parse_args()
 
     folder = args.folder.resolve() if args.folder else None
-    out_dir = args.outDir.resolve() if args.outDir else ((folder / "V-009" / "copy") if folder else Path.cwd() / "V-009" / "copy")
+    out_dir = args.outDir.resolve() if args.outDir else ((folder / "T-009" / "copy") if folder else Path.cwd() / "T-009" / "copy")
 
     if args.stage == "prepare":
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -1251,20 +1251,20 @@ def main() -> int:
         topic = args.topic or info.get("topic", "")
         draft_path = out_dir / "copyDraft.json"
         if draft_path.exists() and not args.force:
-            print(f"[V-009] 已存在草稿，保留不覆寫（--force 可覆寫）：{draft_path}")
+            print(f"[T-009] 已存在草稿，保留不覆寫（--force 可覆寫）：{draft_path}")
         else:
             template = draft_template(platform, language, args.brand, args.product, args.shop, variants)
             template["topic"] = topic
             write_json(draft_path, template)
-            print(f"[V-009] 文案草稿模板：{draft_path}")
+            print(f"[T-009] 文案草稿模板：{draft_path}")
         research_path = args.research.resolve() if args.research else (out_dir / "copyResearch.json")
         if research_path.exists() and not args.force:
-            print(f"[V-009] 已存在調研檔，保留不覆寫（--force 可覆寫）：{research_path}")
+            print(f"[T-009] 已存在調研檔，保留不覆寫（--force 可覆寫）：{research_path}")
         else:
             write_json(research_path, research_template(platform, language, topic, args.brand, args.product, args.shop))
-            print(f"[V-009] 調研模板：{research_path}")
-        print(f"[V-009] 文案上下文：{out_dir / 'copyContext.md'}")
-        print("[V-009] 下一步：先用 WebSearch／general_search 上網搜尋熱門文案與對應 Hashtag，填 copyResearch.json 並做 selection → --stage research → 再寫 copyDraft.json → --stage finalize")
+            print(f"[T-009] 調研模板：{research_path}")
+        print(f"[T-009] 文案上下文：{out_dir / 'copyContext.md'}")
+        print("[T-009] 下一步：先用 WebSearch／general_search 上網搜尋熱門文案與對應 Hashtag，填 copyResearch.json 並做 selection → --stage research → 再寫 copyDraft.json → --stage finalize")
         return 0
 
     if args.stage == "research":
@@ -1283,19 +1283,19 @@ def main() -> int:
         md = build_research_md(r_norm, r_errors, r_warnings)
         md_path = out_dir / "copyResearch.md"
         md_path.write_text(md, encoding="utf-8")
-        print(f"[V-009] 調研紀錄：{md_path}")
-        print(f"[V-009] 調研狀態：{r_norm.get('status')}；查詢 {len(r_norm.get('queries') or [])} 條；文案候選 {len(r_norm.get('copyCandidates') or [])} 條、Hashtag 候選 {len(r_norm.get('hashtagCandidates') or [])} 個")
+        print(f"[T-009] 調研紀錄：{md_path}")
+        print(f"[T-009] 調研狀態：{r_norm.get('status')}；查詢 {len(r_norm.get('queries') or [])} 條；文案候選 {len(r_norm.get('copyCandidates') or [])} 條、Hashtag 候選 {len(r_norm.get('hashtagCandidates') or [])} 個")
         sel = r_norm.get("selection") or {}
-        print(f"[V-009] 選用文案：{', '.join(sel.get('copyCandidateIds') or []) or '—'}")
-        print("[V-009] 選用 Hashtag：" + (" ".join(f"#{h['tag']}" for h in r_norm.get("selectedTrendingCandidates") or []) or "—"))
+        print(f"[T-009] 選用文案：{', '.join(sel.get('copyCandidateIds') or []) or '—'}")
+        print("[T-009] 選用 Hashtag：" + (" ".join(f"#{h['tag']}" for h in r_norm.get("selectedTrendingCandidates") or []) or "—"))
         for w in r_warnings:
             print(f"[warn] {w}")
         if r_errors:
             for e in r_errors:
                 print(f"[error] {e}", file=sys.stderr)
-            print(f"[V-009] 調研 FAIL：共 {len(r_errors)} 項錯誤；請補齊 copyResearch.json 後重跑 --stage research", file=sys.stderr)
+            print(f"[T-009] 調研 FAIL：共 {len(r_errors)} 項錯誤；請補齊 copyResearch.json 後重跑 --stage research", file=sys.stderr)
             return 2
-        print("[V-009] 調研 PASS：已上網搜尋候選並做出選用決定，可開始寫文案 → --stage finalize")
+        print("[T-009] 調研 PASS：已上網搜尋候選並做出選用決定，可開始寫文案 → --stage finalize")
         return 0
 
     # finalize：決定資料來源（CLI 快速模式 > draft 檔）
@@ -1352,24 +1352,24 @@ def main() -> int:
 
     result = write_outputs(out_dir, draft, base, errors, warnings)
 
-    print(f"[V-009] 文案包：{out_dir}")
-    print(f"[V-009] 標題：{base['title']}（{base['limits']['titleLength']}／{base['limits']['titleLimit']} 字）")
+    print(f"[T-009] 文案包：{out_dir}")
+    print(f"[T-009] 標題：{base['title']}（{base['limits']['titleLength']}／{base['limits']['titleLimit']} 字）")
     research_info = base.get("research") or {}
     if research_info:
         sel = research_info.get("selection") or {}
-        print(f"[V-009] 網上調研：{research_info.get('status')}；查詢 {len(research_info.get('queries') or [])} 條；文案候選 {len(research_info.get('copyCandidates') or [])} 條、Hashtag 候選 {len(research_info.get('hashtagCandidates') or [])} 個")
-        print(f"[V-009] 選用文案模式：{', '.join(sel.get('copyCandidateIds') or []) or '—'}；選用 trending Hashtag ID：{', '.join(sel.get('trendingHashtagIds') or []) or '—'}")
-    print(f"[V-009] Hashtag：{result['hashtags']['total']} 個＝{len(result['hashtags']['trending'])} trending＋{len(result['hashtags']['owned'])} owned")
+        print(f"[T-009] 網上調研：{research_info.get('status')}；查詢 {len(research_info.get('queries') or [])} 條；文案候選 {len(research_info.get('copyCandidates') or [])} 條、Hashtag 候選 {len(research_info.get('hashtagCandidates') or [])} 個")
+        print(f"[T-009] 選用文案模式：{', '.join(sel.get('copyCandidateIds') or []) or '—'}；選用 trending Hashtag ID：{', '.join(sel.get('trendingHashtagIds') or []) or '—'}")
+    print(f"[T-009] Hashtag：{result['hashtags']['total']} 個＝{len(result['hashtags']['trending'])} trending＋{len(result['hashtags']['owned'])} owned")
     for v in result["variants"]:
-        print(f"[V-009] {v['language']}：{' '.join('#' + t for t in v['hashtags']['all'])}")
+        print(f"[T-009] {v['language']}：{' '.join('#' + t for t in v['hashtags']['all'])}")
     for w in warnings:
         print(f"[warn] {w}")
     if errors:
         for e in errors:
             print(f"[error] {e}", file=sys.stderr)
-        print(f"[V-009] QA FAIL：共 {len(errors)} 項錯誤；請修正 copyResearch.json／copyDraft.json 後重跑 finalize", file=sys.stderr)
+        print(f"[T-009] QA FAIL：共 {len(errors)} 項錯誤；請修正 copyResearch.json／copyDraft.json 後重跑 finalize", file=sys.stderr)
         return 2
-    print("[V-009] QA PASS：網上調研完成＋5 個 Hashtag（3 蹭熱度＋2 品牌／店鋪／產品）")
+    print("[T-009] QA PASS：網上調研完成＋5 個 Hashtag（3 蹭熱度＋2 品牌／店鋪／產品）")
     return 0
 
 

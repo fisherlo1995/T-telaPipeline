@@ -1,4 +1,4 @@
-# V-009 熱門 BGM 網上調研、4 個完整 MP3 試聽與用戶批准（先調研→試聽→批准→合成）
+# T-009 熱門 BGM 網上調研、4 個完整 MP3 試聽與用戶批准（先調研→試聽→批准→合成）
 
 > **鐵則（用戶 2026-12-24 定）**：BGM 必須先上網調研熱門且符合本片的候選；調研完成後，**必須把至少 4 個「完整 BGM」MP3 檔案全部發給用戶試聽選擇；只有用戶明確回覆選定／通過後，才可記錄批准並進行合成／混音**。不可跳過調研，也不可在用戶未批准前偷跑 `bgmCompose.py` 或任何合成步驟。
 > 有原視頻（R 系列改編的來源片）可作參考：先看原片 BGM 情緒、節奏、BPM、樂器、聲音設計與卡點，再說明如何參考；**只作風格／節奏／結構參考，未經授權不得直接抄用原音軌或熱門歌曲音軌**。
@@ -6,7 +6,7 @@
 
 ## 1. 流程總覽
 
-1. `prepareBgmCover.py` 產生 `V-009\bgmBrief.json`（逐鏡 segments、情緒、對白提示、建議查詢）與 `V-009\bgmResearch.json`（`status: pending`、`reference`、`segments`、`suggestedQueries`）。
+1. `prepareBgmCover.py` 產生 `T-009\bgmBrief.json`（逐鏡 segments、情緒、對白提示、建議查詢）與 `T-009\bgmResearch.json`（`status: pending`、`reference`、`segments`、`suggestedQueries`）。
 2. 若有原視頻／原音軌，先讀 `bgmResearch.json` 的 `reference` 與分析文件，把觀察寫入 `observations`、如何參考寫入 `howUsed`、`reviewed: true`。
 3. 用 WebSearch／`general_search`／平台搜尋實際跑 ≥2 條查詢，找熱門且符合本片的 BGM 候選（≥4 個），逐條記錄熱度證據、來源 URL、查證日期、授權狀態與為何符合本片；在 `selection.decisions` 選定每段（或 `ALL`）用哪個候選、合成路線、目標 BPM 與風格方向；`status` 改 `decided`。
 4. 跑調研 Gate（metadata）：
@@ -15,25 +15,25 @@
    py -3 skills\T-telaPipeline\scripts\bgmResearch.py --stage research --folder "<branch>"
    ```
 
-   → 寫出 `V-009\bgmResearch.md`；**exit 0 才可下一步**（不合格 exit 2）。若需重建模板用 `--stage prepare --force`。
+   → 寫出 `T-009\bgmResearch.md`；**exit 0 才可下一步**（不合格 exit 2）。若需重建模板用 `--stage prepare --force`。
 
 4.5 **所選 B# 版權檢查與（如需要）同風格替換（見 `bgmLibraries.md`）**：先做第 5–7 步把 ≥4 個 B 候選 MP3 發用戶選定 B#；收到選擇後跑 `bgmLibrary.py --stage selected-status --choice B#`。**exit 0**（`licenseCleared=true`）：直接 approve → `bgmCompose.py`，**不做素材庫搜尋**。**exit 3**（`needsFallback`：有版權／未確認授權）：先只做素材庫第一階段——只針對 B# 跑 `bgmLibrary.py --stage prepare --candidate B# --force → search --candidate B# → merge（手動填 B# × 6 庫）→ download --candidate B# → verify --candidate B#`（B# × 10 庫紀錄；exact 優先，無同曲下載 similar L1..Ln，MP3、長度≥影片長度且≥8 秒、sha256 不重複、可商用授權、CC BY 保留 attribution）。有 L* 時用 `present_files` 只把全部 L* 發用戶選並停下等回覆，**不得同時做 AI 或同輪發 R***；選 L# 用 `apply-choice --choice L#` → `bgmResearch.py --stage previews` → `--stage approve --choice B#`。**只有素材庫 0 個可下載結果（verify warning），或用戶明確回覆 L* 唔合適／要求再試**，才做第二階段 AI 同風格生成 R1..Rn 存 `bgm\ai_replacement\`，用 `present_files` 只發全部 R* 等用戶選；選 R# 用 `apply-ai --choice B# --file <R MP3> --title <曲名>` → `previews` → `approve`。
 
 5. **準備 ≥4 個完整 BGM MP3 候選試聽檔**（全部候選都要有，不可只做 1 個或短切片）：
-   - 每個候選存一條完整 BGM MP3：`V-009\bgm\previews\B1_<名稱>.mp3`、`B2_...`、`B3_...`、`B4_...`（至少 4 個，內容互不重複）。
+   - 每個候選存一條完整 BGM MP3：`T-009\bgm\previews\B1_<名稱>.mp3`、`B2_...`、`B3_...`、`B4_...`（至少 4 個，內容互不重複）。
    - 規格：**MP3 格式**（`libmp3lame`、48kHz 立體聲、192kbps）；長度**至少等於影片長度**（且 ≥8 秒），例如 16.4 秒影片每條要 ≥16.4 秒（建議取整 17 秒）。不可用 5 秒試聽片段。
-   - 把路徑填入每個 `candidates[].previewMp3`（相對 `V-009` 目錄，或絕對路徑），`previewNote` 寫明是「原創風格候選（依熱門趨勢重新編排，非原曲）」或「授權素材原曲」。
+   - 把路徑填入每個 `candidates[].previewMp3`（相對 `T-009` 目錄，或絕對路徑），`previewNote` 寫明是「原創風格候選（依熱門趨勢重新編排，非原曲）」或「授權素材原曲」。
    - **來源合規**：
      - 未取得商用授權的熱門歌曲（`licenseCleared=false`）：**不可下載盜版或直接抽出原曲音軌**；只可作風格／節奏／BPM／結構參考，用 `text_to_music`（純器樂，prompt 不含真實曲名／藝人／品牌）或本機 `synthBgm.py` 依該候選風格生成一條完整原創 BGM 候選 MP3。
      - `licensed-audio` 候選：只在 `licenseCleared=true` 且 `licenseStatus` 已寫明授權時，用 `bgmAcquire.py` 取得授權音檔，再轉成 MP3 存入 `bgm\previews\`。
-     - 轉檔示例：`ffmpeg -y -i "<來源音檔>" -ac 2 -ar 48000 -codec:a libmp3lame -b:a 192k -t 17 "V-009\bgm\previews\B1_<名稱>.mp3"`（`-t` 取 ≥ 影片長度；若原曲本身已夠長可省略）。
+     - 轉檔示例：`ffmpeg -y -i "<來源音檔>" -ac 2 -ar 48000 -codec:a libmp3lame -b:a 192k -t 17 "T-009\bgm\previews\B1_<名稱>.mp3"`（`-t` 取 ≥ 影片長度；若原曲本身已夠長可省略）。
 6. 跑候選 MP3 驗證 Gate：
 
    ```powershell
    py -3 skills\T-telaPipeline\scripts\bgmResearch.py --stage previews --folder "<branch>"
    ```
 
-   會檢查：每個候選都有 `previewMp3`、檔案存在、`.mp3` 且 ffprobe 確認實際 MP3 音訊、長度 ≥ max(8 秒, 影片長度)、≥4 個且 sha256 互不重複。通過後寫 `V-009\bgmPreviewManifest.json`、`bgmResearch.md`，並把 `bgmResearch.json.status` 改為 `awaiting_approval`。**exit 0 後仍不可合成**。
+   會檢查：每個候選都有 `previewMp3`、檔案存在、`.mp3` 且 ffprobe 確認實際 MP3 音訊、長度 ≥ max(8 秒, 影片長度)、≥4 個且 sha256 互不重複。通過後寫 `T-009\bgmPreviewManifest.json`、`bgmResearch.md`，並把 `bgmResearch.json.status` 改為 `awaiting_approval`。**exit 0 後仍不可合成**。
 
 7. **把全部 ≥4 個 MP3 發給用戶試聽（不可省略或只給路徑）**：
    - 必須用 `present_files` 工具把全部 ≥4 個 MP3 檔案逐個發到對話中（每條一個 artifact，名稱如 `B1_<曲名>_<風格>.mp3`），不可只貼本機路徑、JSON 欄位或只發 1 個。
@@ -92,7 +92,7 @@
 | `fitReason` | 為何符合本片此段劇情／情緒／節奏／對白（至少一句） |
 | `licenseStatus` | 商用授權狀態：平台商用曲庫可授權／需取得授權／只可作風格參考等 |
 | `licenseCleared` | 只有已確認可商用且可取得音檔才設 `true`；未授權一律 `false`（預設） |
-| `previewMp3` | **完整 BGM MP3 候選檔路徑**（如 `bgm\previews\B1_<名稱>.mp3`；相對路徑以 `V-009` 為準）；每個候選都要有，≥4 個且檔案內容互不重複 |
+| `previewMp3` | **完整 BGM MP3 候選檔路徑**（如 `bgm\previews\B1_<名稱>.mp3`；相對路徑以 `T-009` 為準）；每個候選都要有，≥4 個且檔案內容互不重複 |
 | `previewNote` | 檔案性質說明，例：`原創風格候選（依熱門趨勢重新編排，非原曲）` 或 `授權素材原曲`；素材庫替換後會寫「素材庫替換候選（取代 B#）」 |
 | `localAudioFile` | 素材庫替換曲的相對 MP3 路徑（`bgm\library\L*.mp3`）；由 `bgmLibrary.py --stage apply-choice` 自動填 |
 | `libraryReplacement` | 若 B# 被素材庫曲取代，保存原熱門曲標題／藝人／來源與 L# 來源、授權、attribution，供報告追溯 |
@@ -211,7 +211,7 @@
 | 檢查 | 規則；不合格 exit 2 |
 | --- | --- |
 | 候選數量 | ≥4 個候選，且每個候選都要有 `previewMp3` |
-| 檔案存在 | 路徑存在（相對路徑以 `V-009` 目錄為準）、是 `.mp3` |
+| 檔案存在 | 路徑存在（相對路徑以 `T-009` 目錄為準）、是 `.mp3` |
 | 真實格式 | ffprobe 必須 detect 到音訊串流且 `format_name` 包含 `mp3` |
 | 完整長度 | `durationSec ≥ max(8, 影片長度)`；例如 16.4 秒影片每條 ≥16.4 秒；短切片會被擋 |
 | 雜湊不重複 | 每個檔案 sha256 不同；不可複製同一檔充當 4 個候選 |
@@ -249,7 +249,7 @@
 - 優先查官方／平台公開榜單與官方熱門音樂頁：抖音熱歌榜、汽水音樂熱歌榜、抖音創作者服務中心商用曲庫、TikTok Creative Center、YouTube 熱門音樂／觀看數、Spotify Charts／播放量、Apple Music 榜單等；也可看平台短視頻使用量、按讚數、話題頁貼文數。
 - 記錄查證日期 `checkedAt` 與實際 `sourceUrl`；榜單名次與數字會變動，報告中要寫明查詢日期。
 - 商用廣告／品牌片使用熱門歌必須有商用授權；首選平台商用曲庫或可授權替代曲；素材網下載要看授權範圍（見 `bgmSources.md`）。未授權時用作試聽的 MP3 必須是「依該熱門風格重新編排的原創 BGM」，不可下載盜版原曲，並在 `previewNote` 如實標明。
-- 調研紀錄（`bgmResearch.json`／`bgmResearch.md`／`bgmPreviewManifest.json`）要保留在 `V-009`，最後寫入 `bgmCoverReport.md` 的調研摘要，方便審核與重現。
+- 調研紀錄（`bgmResearch.json`／`bgmResearch.md`／`bgmPreviewManifest.json`）要保留在 `T-009`，最後寫入 `bgmCoverReport.md` 的調研摘要，方便審核與重現。
 
 ## 7. 常見錯誤
 
@@ -262,11 +262,11 @@
 | `未覆蓋以下段落` | 把 `segmentIds` 改 `["ALL"]` 或逐段補 decisions，覆蓋全部 SEG |
 | `licensed-audio 但 licenseCleared 不是 true` | 未確認授權改用 `text_to_music`／`synthBgm` 風格重編，或先取得授權再改 true |
 | `promptStyleEn 不可寫入真實曲名／藝人名` | 改寫成純風格／節奏／樂器／情緒描述 |
-| `缺少 previewMp3`／`找不到檔案` | 為每個候選準備完整 BGM MP3 放 `V-009\bgm\previews\`，把路徑填進 `candidates[].previewMp3` |
+| `缺少 previewMp3`／`找不到檔案` | 為每個候選準備完整 BGM MP3 放 `T-009\bgm\previews\`，把路徑填進 `candidates[].previewMp3` |
 | `BGM MP3 長度不足` | 用完整 BGM（≥影片長度且 ≥8 秒），不可用短試聽切片；整首原曲太短可生成更長的風格 BGM |
 | `內容完全相同（相同 sha256）` | 4 個候選必須是不同 BGM 檔案；不可把同一檔複製 4 份 |
 | `尚未獲用戶批准（status 必須為 approved）` | 先用 `present_files` 把全部 ≥4 個 MP3 發給用戶，等明確回覆後跑 `--stage approve --choice <ID> --userReply "<原文>"` |
 | `selection.decisions 仍選用未獲批准候選` | 把 decisions 的 candidateId／風格描述改成用戶選定的候選，再跑 `--stage approve` |
-| `素材庫替換音檔不存在` | 檢查 `localAudioFile`（相對 V-009）是否存在；遺失就重跑 `bgmLibrary.py --stage download` 或重新 `apply-choice` |
+| `素材庫替換音檔不存在` | 檢查 `localAudioFile`（相對 T-009）是否存在；遺失就重跑 `bgmLibrary.py --stage download` 或重新 `apply-choice` |
 | `素材庫替換 B# 但 composeRoute 不是 licensed-audio` | 由 `apply-choice` 重設 decisions，或手動把 decisions 的 composeRoute 改 licensed-audio 並保留 libraryReplacementId／localAudioFile |
 | `缺少 bgmResearch.json`（bgmCompose） | 先 `bgmResearch.py --stage prepare --folder "<branch>"` 再完成調研→previews→發 MP3→approve |

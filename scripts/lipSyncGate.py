@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-V-008 lipSyncGate.py — 對白口型硬閘（2026-12-25 用戶退回「男主說話沒有對口型／A10 台詞節拍與畫面不符」後新增）
+T-008 lipSyncGate.py — 對白口型硬閘（2026-12-25 用戶退回「男主說話沒有對口型／A10 台詞節拍與畫面不符」後新增）
 
 做什麼（真量測，不是讀 auditFindings 的手寫布爾）：
   1. 只針對 manifest 標記 `lipSyncRequired: true` 的鏡（或 --codes 指定鏡）強制量測；
@@ -10,7 +10,7 @@ V-008 lipSyncGate.py — 對白口型硬閘（2026-12-25 用戶退回「男主�
   4. 量測「說話期間說話者臉在畫框內的比例」＋「嘴部區域運動量 vs 眼部區域運動量」：
      - 對鏡說話（on-camera）：臉部覆蓋 < 0.95、嘴部運動平均 < 4.0、或嘴/眼運動比 < 1.08 → FAIL；
      - 畫外音（off-screen）：不要求畫面人物開口，記 mode=off_camera PASS（但台詞仍由 auditIntegrity 的 ASR 帶調比對硬檢）。
-  5. 輸出 `V-008/lipSyncGate_<stage>.json`；任何 FAIL 都會令 `auditIntegrityCheck.mjs` FAIL、`shotConcat` 拒拼。
+  5. 輸出 `T-008/lipSyncGate_<stage>.json`；任何 FAIL 都會令 `auditIntegrityCheck.mjs` FAIL、`shotConcat` 拒拼。
 
 用法：
   py -3 lipSyncGate.py --folder "<分支目錄>" --stage first [--codes A9,A10]
@@ -252,8 +252,8 @@ def main():
     if not args.folder:
         ap.error("需要 --folder 或 --video")
     folder = os.path.abspath(args.folder)
-    t8 = os.path.join(folder, "V-008")
-    q = load_json(os.path.join(folder, "V-007", "shotQueue.json"))
+    t8 = os.path.join(folder, "T-008")
+    q = load_json(os.path.join(folder, "T-007", "shotQueue.json"))
     man = load_json(os.path.join(folder, "V-006", "telaAssets", "telaAssetManifest.json"))
     ms = {str(s.get("code")): s for s in (man.get("shots") or [])}
     story = {}
@@ -279,7 +279,7 @@ def main():
         if st.get("status") != "done":
             results.append({"code": code, "verdict": "FAIL", "fails": ["stage %s 尚未完成" % args.stage]})
             continue
-        video = st.get("file") or os.path.join(folder, "V-007", "%s%s.mp4" % (code, stage_sfx))
+        video = st.get("file") or os.path.join(folder, "T-007", "%s%s.mp4" % (code, stage_sfx))
         adir = os.path.join(t8, "shots", code + stage_sfx)
         tr_path = os.path.join(adir, "transcript.json")
         mode = classify_speaker(story.get(code) or {})

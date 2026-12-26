@@ -1,4 +1,4 @@
-# V-009 `faceoff` 封面版式與排版蒸餾（只固化排版／佈局，不固化文字內容）
+# T-009 `faceoff` 封面版式與排版蒸餾（只固化排版／佈局，不固化文字內容）
 
 > **蒸餾範圍（2026-12-24）**：只把已驗收通過的封面蒸餾成**可重複使用的版式／排版系統**——構圖分區、相對座標、字級比例、描邊與投影、色彩與漸層、安全區、裁切焦點、縮圖可讀門檻、QA 清單。
 >
@@ -89,17 +89,17 @@
 ## 5. 指令模板（把 `<...>` 換成新片自劇本提煉的內容）
 
 ```powershell
-# 1) 讀 V-002／V-003 後，生成並核對無字對峙背景，存 <branch>\V-009\covers\ai\faceoff_bg.png
+# 1) 讀 V-002／V-003 後，生成並核對無字對峙背景，存 <branch>\T-009\covers\ai\faceoff_bg.png
 py -3 skills\T-telaPipeline\scripts\prepareBgmCover.py `
-  --video "<branch>\V-007\master_upscale.mp4" --folder "<branch>" `
-  --t008Audit "<branch>\V-008" --output "<branch>\V-009" `
+  --video "<branch>\T-007\master_upscale.mp4" --folder "<branch>" `
+  --t008Audit "<branch>\T-008" --output "<branch>\T-009" `
   --eyebrow "<品類詞 2–5 字>" --title "<上行痛點 4–6 字>" --line2 "<下行後果 7–10 字>" `
   --brand "<品牌原名>" --platform "<平台>"
 
 # 2) PIL 壓字（繁簡雙版、多比例；版面由 faceoff 引擎自動套用）
 py -3 skills\T-telaPipeline\scripts\makeCover.py `
-  --brief "<branch>\V-009\covers\coverBrief.json" `
-  --background "<branch>\V-009\covers\ai\faceoff_bg.png" `
+  --brief "<branch>\T-009\covers\coverBrief.json" `
+  --background "<branch>\T-009\covers\ai\faceoff_bg.png" `
   --eyebrow "<品類詞 2–5 字>" --title "<上行痛點 4–6 字>" --line2 "<下行後果 7–10 字>" `
   --brand "<品牌原名>" --styles faceoff --ratios 9:16,3:4,16:9 `
   --variants zh-Hant,zh-Hans

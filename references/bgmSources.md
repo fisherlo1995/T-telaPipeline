@@ -1,7 +1,7 @@
-# V-009 BGM 素材來源與獲取方式（BGM.md 蒸餾＋實查）
+# T-009 BGM 素材來源與獲取方式（BGM.md 蒸餾＋實查）
 
 > 蒸餾自 `参考SKILLS/参考/資產/聲音/BGM.md`（免費／可商用 BGM 素材網站清單），並實查各站「素材如何取得、需要什麼權限、授權怎麼看」（查證日期 2026-12-24；站點與授權會變，下載前以條目頁為準）。
-> **V-009 獲取順序：原創合成（首選）→ 授權友善素材站下載 → 熱門曲只作參考／須授權。**
+> **T-009 獲取順序：原創合成（首選）→ 授權友善素材站下載 → 熱門曲只作參考／須授權。**
 
 > 2026-12-24 更新：免費商用／CC 音樂素材庫（10 庫，國內直連／海外經香港代理）與熱門 BGM 調研後自動搜尋同曲／相似風格替換流程，見 `bgmLibraries.md`＋`bgmLibraries.json` 與 `bgmLibrary.py`。
 
@@ -9,7 +9,7 @@
 
 1. **原創合成（首選，無版權風險）**
    - AI 音樂：`seed-music-doubao` → `text_to_music`（prompt＝`bgmScorePlan.json` 的格式 A，`duration`＝Cue 秒數）→ 回傳 m4a URL → `bgmAcquire.py --url <URL> --site seed-music --license "AI 原創生成（依平台條款）"`。
-   - 本機程序合成：`synthBgm.py` → `<V-009>\bgm\synth_SEG-XX.wav`（原創、可商用、可任意裁切）。
+   - 本機程序合成：`synthBgm.py` → `<T-009>\bgm\synth_SEG-XX.wav`（原創、可商用、可任意裁切）。
 2. **授權友善素材站下載**（下表）：用瀏覽器（`browser-operator`）或搜索找到條目頁 → 取得直接音訊 URL → `bgmAcquire.py --url <音訊URL> --site <站> --author <作者> --license <授權> --licenseUrl <授權頁> --pageUrl <條目頁>` 下載並寫入 `bgmProvenance.json`。
 3. **熱門 BGM**：只作趨勢／聽感參考（見 `bgmResearch.md`）；商用投放須同步授權＋錄音母帶授權，或使用平台商用曲庫；不把未授權流行曲直接混入成片。
 
@@ -50,17 +50,17 @@
 └─ 否（個人練習）→ 仍優先 CC0／CC-BY，標 heatVerified:false 與來源
 ```
 
-- 每條素材必存：`title`、`author`、`site`、`pageUrl`、`sourceUrl`（實際下載音訊 URL）、`license`、`licenseUrl`、`downloadDate`、`sha256`、`durationSec`。`bgmAcquire.py` 會寫入 `<V-009>\bgmProvenance.json`。
-- 下載頁／授權頁截圖或文字存到 `<V-009>\bgm\licenses\<name>.txt`（可選但建議）。
+- 每條素材必存：`title`、`author`、`site`、`pageUrl`、`sourceUrl`（實際下載音訊 URL）、`license`、`licenseUrl`、`downloadDate`、`sha256`、`durationSec`。`bgmAcquire.py` 會寫入 `<T-009>\bgmProvenance.json`。
+- 下載頁／授權頁截圖或文字存到 `<T-009>\bgm\licenses\<name>.txt`（可選但建議）。
 - 不把「可下載」當「可轉載」；不把單曲授權推及全站；素材下架或條款變更時以當日存檔為憑。
 
-## 3. 在 V-009 管線中的實際操作
+## 3. 在 T-009 管線中的實際操作
 
 ```powershell
 # (A) 下載一條已確認授權的音訊（也支援本機檔 --file）
 py -3 skills\T-telaPipeline\scripts\bgmAcquire.py `
   --url "https://cdn.pixabay.com/audio/....mp3" `
-  --outDir "<branch>\V-009\bgm" `
+  --outDir "<branch>\T-009\bgm" `
   --title "Warm Morning Piano" --author "作者名" --site "Pixabay Music" `
   --license "Pixabay Content License（可商用、免署名）" `
   --licenseUrl "https://pixabay.com/service/license-summary/" `

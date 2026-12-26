@@ -1,18 +1,18 @@
-# V-009 配樂總綱與 Cue 提示詞（電影級配樂蒸餾）
+# T-009 配樂總綱與 Cue 提示詞（電影級配樂蒸餾）
 
 > 蒸餾自 `参考SKILLS/電影級配樂.md`（20 年經驗配樂工程／AI 音樂提示詞架構師）與 `参考SKILLS/电影配乐与声音设计工具/`（film-scoring-workflow／music-control-vocabulary／sound-design-and-mix／ai-music-prompting）。
-> 本文件是 V-009 **配樂總綱與 Cue 提示詞**的規則來源：**前置 Gate＝完成 `bgmResearch.py --stage research` → 為 ≥4 個候選準備完整 BGM MP3 並跑 `--stage previews` → 用 `present_files` 把全部 MP3 發給用戶試聽 → 用戶明確回覆選定後跑 `--stage approve`（`status=approved`＋`userApproval.approved=true`）；`bgmCompose.py` 會強制驗證以上全部，未經用戶批准不得產生配樂，把選定候選的 `targetBpm`／`promptStyleEn`／`styleBrief` 注入對應 Cue**，先定《全片配樂總綱 Global Score Bible》，再逐 Cue 產出可直接生成／合成的提示詞，最後依調研 `composeRoute` 由 AI 音樂工具或本機 `synthBgm.py` 出曲（`bgmResearch.md`）。
+> 本文件是 T-009 **配樂總綱與 Cue 提示詞**的規則來源：**前置 Gate＝完成 `bgmResearch.py --stage research` → 為 ≥4 個候選準備完整 BGM MP3 並跑 `--stage previews` → 用 `present_files` 把全部 MP3 發給用戶試聽 → 用戶明確回覆選定後跑 `--stage approve`（`status=approved`＋`userApproval.approved=true`）；`bgmCompose.py` 會強制驗證以上全部，未經用戶批准不得產生配樂，把選定候選的 `targetBpm`／`promptStyleEn`／`styleBrief` 注入對應 Cue**，先定《全片配樂總綱 Global Score Bible》，再逐 Cue 產出可直接生成／合成的提示詞，最後依調研 `composeRoute` 由 AI 音樂工具或本機 `synthBgm.py` 出曲（`bgmResearch.md`）。
 
 ## 1. 輸入模態與時間軸（防幻覺鐵則）
 
 | 模態 | 時間軸規則 |
 | --- | --- |
-| 模式 A：純影片（V-007／V-008 已有真實時間碼） | 以 `bgmBrief.json`／`V-008\auditManifest.json` 的鏡頭 `startTime`／`endTime` 為唯一基準，精確到 0.001 秒；不編造畫面、台詞、音效。 |
+| 模式 A：純影片（T-007／T-008 已有真實時間碼） | 以 `bgmBrief.json`／`T-008\auditManifest.json` 的鏡頭 `startTime`／`endTime` 為唯一基準，精確到 0.001 秒；不編造畫面、台詞、音效。 |
 | 模式 B：只有劇本／分鏡 | 標注「估算時間碼」；對白按 3.8–4.2 字/秒（快節奏豎屏 4.5–5.2 字/秒），特寫／反應鏡 1.5–3 秒、中景動作 3–5 秒、全景／轉場 3–6 秒。 |
 | 模式 C：影片＋劇本 | 影片時間碼為準；劇本只用來設計動機與潛台詞；畫面與劇本有出入以畫面為準並標差異。 |
 | 信息缺失 | 不反問卡流程：自動推斷體裁與音色，在報告開頭声明「自動定調假設」，直接交付第一版。 |
 
-V-009 的 Cue 邊界一律取自 `bgmBrief.json` 的 `segments`（每段有鏡號、起止秒數、對白有無、情緒、建議 BPM／樂器）；`bgmCompose.py` 會再依 V-008 對白資料判定 D 級。
+T-009 的 Cue 邊界一律取自 `bgmBrief.json` 的 `segments`（每段有鏡號、起止秒數、對白有無、情緒、建議 BPM／樂器）；`bgmCompose.py` 會再依 T-008 對白資料判定 D 級。
 
 ## 2. 影視形態自適應配樂矩陣
 
@@ -92,8 +92,8 @@ V-009 的 Cue 邊界一律取自 `bgmBrief.json` 的 `segments`（每段有鏡�
 - **Style Box ≤ 195 英文字符**（超過 200 會被截斷尾部限制詞）；精煉含風格、核心配器、BPM、調性、情緒與 `instrumental, no vocals`。
 - **Structure Box**（開啟 Instrumental）：只寫純結構標籤，如 `[Intro: sparse felt piano] [Build: rising cello sustain] [Climax: full strings hit] [Outro: fading resonance]`，禁止寫可被誤唱的散文句。
 
-### 5.4 格式 C｜直出音頻（V-009 合成 BGM）
-- **首選 AI 音樂工具**：走 `seed-music-doubao` 路由 → `text_to_music`（`prompt` = 格式 A 完整英文提示詞；`duration` = Cue 實際秒數整數，1–360；`lyrics` 不傳）。回傳 m4a URL → 以 `bgmAcquire.py` 下載到 `<V-009>\bgm\` 並記 provenance。
+### 5.4 格式 C｜直出音頻（T-009 合成 BGM）
+- **首選 AI 音樂工具**：走 `seed-music-doubao` 路由 → `text_to_music`（`prompt` = 格式 A 完整英文提示詞；`duration` = Cue 實際秒數整數，1–360；`lyrics` 不傳）。回傳 m4a URL → 以 `bgmAcquire.py` 下載到 `<T-009>\bgm\` 並記 provenance。
 - **兜底本機合成**：`synthBgm.py` 依 `bgmScorePlan.json` 的 `synth` 參數程序合成 WAV（離線可用、原創可商用）。
 - 兩者都以 `bgmRecommendations.synth.json`（或合併檔）綁定 `localFile`，交由 `prepareBgmMix.py` → `mixBgm.py` 混入成片。
 
@@ -128,6 +128,6 @@ V-009 的 Cue 邊界一律取自 `bgmBrief.json` 的 `segments`（每段有鏡�
 
 ## 9. `bgmCompose.py` 對應
 ```powershell
-py -3 skills\T-telaPipeline\scripts\bgmCompose.py --folder "<branch>" --t008Audit "<branch>\V-008" --theme "<可選主題>"
+py -3 skills\T-telaPipeline\scripts\bgmCompose.py --folder "<branch>" --t008Audit "<branch>\T-008" --theme "<可選主題>"
 ```
-產出：`V-009\bgmScorePlan.json`（bible＋每 Cue 格式 A／B／Suno 結構／`synth` 參數）與 `V-009\bgmScoreBible.md`（總綱＋拉片定調表＋提示詞包）。之後 Step 2.5 依此合成（AI 或 `synthBgm.py`）。
+產出：`T-009\bgmScorePlan.json`（bible＋每 Cue 格式 A／B／Suno 結構／`synth` 參數）與 `T-009\bgmScoreBible.md`（總綱＋拉片定調表＋提示詞包）。之後 Step 2.5 依此合成（AI 或 `synthBgm.py`）。

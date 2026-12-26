@@ -1,7 +1,7 @@
-// V-008 單鏡局部替換合成器：把指定分鏡時間區間替換為重抽片段，其餘保留（繁體中文註釋）
+// T-008 單鏡局部替換合成器：把指定分鏡時間區間替換為重抽片段，其餘保留（繁體中文註釋）
 // 用法：
-//   node T-telaPipeline/scripts/subShotConcat.mjs --videoDir "<分支目錄>/V-007" --baseJobId <舊jobId> \
-//     --plan "<分支目錄>/V-008/localRegen/subShotPlan.json" --regen SH06=<新片段mp4>[,SH10=<新片段mp4>] [--newAudio] [--outName <名稱>]
+//   node T-telaPipeline/scripts/subShotConcat.mjs --videoDir "<分支目錄>/T-007" --baseJobId <舊jobId> \
+//     --plan "<分支目錄>/T-008/localRegen/subShotPlan.json" --regen SH06=<新片段mp4>[,SH10=<新片段mp4>] [--newAudio] [--outName <名稱>]
 // 預設沿用原成片整條音軌（只修畫面），新片段裁／補到原區間長度，確保上下分鏡音軌與時間軸完全對齊。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -53,7 +53,7 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   const videoDir = resolve(String(args.videoDir || ''));
   const planFile = resolve(String(args.plan || ''));
-  if (!videoDir || !existsSync(videoDir)) throw new Error('缺少或找不到 --videoDir（V-007 目錄）');
+  if (!videoDir || !existsSync(videoDir)) throw new Error('缺少或找不到 --videoDir（T-007 目錄）');
   if (!planFile || !existsSync(planFile)) throw new Error('缺少或找不到 --plan（subShotPlan.json）');
   const plan = JSON.parse(readFileSync(planFile, 'utf8'));
   // 逐鏡模式（perShot）：改用 shotConcat.mjs 由逐鏡成片重建母版（0 幀重疊、frame-exact、只替換問題鏡）
@@ -107,7 +107,7 @@ function main() {
   while (existsSync(join(outDir, `${outName}.mp4`))) outName = `${outBase}_${++n}`;
   const outVideo = join(outDir, `${outName}.mp4`);
   const branchDir = dirname(videoDir);
-  const reportDir = join(branchDir, 'V-008', 'localRegen');
+  const reportDir = join(branchDir, 'T-008', 'localRegen');
   mkdirSync(reportDir, { recursive: true });
 
   const vfBase = `fps=24,scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`;
@@ -206,7 +206,7 @@ function main() {
     };
     writeFileSync(join(reportDir, 'localRegenReport.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
     const lines = [
-      '# V-008 單鏡局部重生成合成報告',
+      '# T-008 單鏡局部重生成合成報告',
       '',
       `- 原成片：\`${baseVideo}\``,
       `- 新成片：\`${outVideo}\``,

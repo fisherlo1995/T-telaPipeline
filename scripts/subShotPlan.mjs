@@ -1,7 +1,7 @@
-// V-008 單鏡局部重抽計畫（逐鏡 A1… 模式為主，舊 15 秒段 Vxx 模式保留 fallback）
+// T-008 單鏡局部重抽計畫（逐鏡 A1… 模式為主，舊 15 秒段 Vxx 模式保留 fallback）
 // 逐鏡模式：問題時間戳（例：11,36 秒，按 TELA 對齊母版時間軸）或 --codes A5,A9 映射到鏡代號，
 // 並自動精準抽「上一鏡尾幀（frame N-1）」→ <code>_firstFrame.png、「下一鏡首幀（frame 0）」→ <code>_lastFrame.png，
-// 產出 V-008/localRegen/subShotPlan.json、可編輯提示詞副本 prompts/<code>.txt、以及每鏡獨立排隊重抽指令（每鏡 1 個任務）。
+// 產出 T-008/localRegen/subShotPlan.json、可編輯提示詞副本 prompts/<code>.txt、以及每鏡獨立排隊重抽指令（每鏡 1 個任務）。
 // 用法：
 //   node T-telaPipeline/scripts/subShotPlan.mjs --branchDir "<分支目錄>" --at "11,36" [--stage first] [--outDir ...]
 //   node T-telaPipeline/scripts/subShotPlan.mjs --branchDir "<分支目錄>" --codes A5,A9 [--stage first|second|upscale]
@@ -123,7 +123,7 @@ function runPerShot(args, branchDir, outDir, promptsOutDir) {
   const items = state.items;
   const anchorsDir = join(outDir, 'anchors');
   mkdirSync(anchorsDir, { recursive: true });
-  const videoDir = join(branchDir, 'V-007');
+  const videoDir = join(branchDir, 'T-007');
   // 以實際技能路徑組指令（不依賴分支目錄相對位置）
   const skillT007 = resolve(fileURLToPath(new URL('.', import.meta.url)));
   const queueScript = join(skillT007, 'shotQueue.mjs');
@@ -235,7 +235,7 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   const branchDir = resolve(String(args.branchDir || ''));
   if (!branchDir || !existsSync(branchDir)) throw new Error('缺少或找不到 --branchDir（分支目錄）');
-  const outDir = args.outDir ? resolve(String(args.outDir)) : join(branchDir, 'V-008', 'localRegen');
+  const outDir = args.outDir ? resolve(String(args.outDir)) : join(branchDir, 'T-008', 'localRegen');
   const promptsOutDir = join(outDir, 'prompts');
   mkdirSync(promptsOutDir, { recursive: true });
 
@@ -243,7 +243,7 @@ function main() {
   try {
     const manifest = join(branchDir, 'V-006', 'telaAssets', 'telaAssetManifest.json');
     if (existsSync(manifest) && Array.isArray(JSON.parse(readFileSync(manifest, 'utf8')).shots) && JSON.parse(readFileSync(manifest, 'utf8')).shots.length) perShotAvailable = true;
-    if (existsSync(join(branchDir, 'V-007', 'shotQueue.json'))) perShotAvailable = true;
+    if (existsSync(join(branchDir, 'T-007', 'shotQueue.json'))) perShotAvailable = true;
     if (!perShotAvailable && existsSync(join(branchDir, 'V-005'))) {
       const t005 = findFile(join(branchDir, 'V-005'), 'videoPrompts');
       if (t005 && Array.isArray(JSON.parse(readFileSync(t005, 'utf8')).shotPrompts) && JSON.parse(readFileSync(t005, 'utf8')).shotPrompts.length) perShotAvailable = true;

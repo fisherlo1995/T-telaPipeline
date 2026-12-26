@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-008 Tela 影片逐幀審計準備工具（繁體中文註釋）
+"""T-008 Tela 影片逐幀審計準備工具（繁體中文註釋）
 
 功能：
-1. 解析 V-007 任務（jobId）或本機影片，建立分鏡時間表。
+1. 解析 T-007 任務（jobId）或本機影片，建立分鏡時間表。
 2. 匯出每個分鏡的「全部影格」（不抽幀、不跳過重複幀），並產生帶影格編號與時間戳的聯繫表。
 3. 建立逐幀索引、機器預掃描指標（亮度、差分、黑幀、閃跳等）供人工／Agent 目視複核。
 4. 靜態掃描提示詞與素材資料夾文字中的廣告法絕對化用語（第一、唯一、絕對等）。
-5. 輸出 auditContext.md、auditManifest.json、frameIndex.json、complianceHits.json 等，供 V-008 逐幀審計使用。
+5. 輸出 auditContext.md、auditManifest.json、frameIndex.json、complianceHits.json 等，供 T-008 逐幀審計使用。
 
 注意：本腳本只做「證據準備」與機器輔助；匯出影格不等於已完成語意審閱。
 """
@@ -229,8 +229,8 @@ def find_project_root(candidates: list[Path | str | None]) -> Path | None:
     """從影片／素材路徑往上尋找輸出根目錄。
 
     新目錄結構：<repo>/<分支目錄>/T-00x/telaAssets → 回傳分支目錄（例如 alienScience60s），
-    審計產物存到 <分支目錄>/V-008。
-    舊目錄結構：<專案>/videos/T-00x/telaAssets → 回傳 videos 目錄，產物存到 videos/V-008。
+    審計產物存到 <分支目錄>/T-008。
+    舊目錄結構：<專案>/videos/T-00x/telaAssets → 回傳 videos 目錄，產物存到 videos/T-008。
     """
     for candidate in candidates:
         if not candidate:
@@ -273,7 +273,7 @@ def resolve_output_root(path: Path) -> Path:
 
 
 def resolve_job(args: argparse.Namespace) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-    """依 jobId 或影片路徑解析 V-007 任務；找不到任務時仍可審計純影片。"""
+    """依 jobId 或影片路徑解析 T-007 任務；找不到任務時仍可審計純影片。"""
     jobs: list[dict[str, Any]] = []
     try:
         jobs = load_jobs(args.server)
@@ -1384,7 +1384,7 @@ def build_findings_template(manifest: dict[str, Any]) -> dict[str, Any]:
         },
         # 2026-12-25 新增（auditIntegrityCheck.mjs 硬閘要求）：真實審計證據，缺任一項 verdict 不得 PASS。
         "auditEvidence": {
-            "shotFileSha256": "（成片 V-007/<code>.mp4 的 sha256；填錯／換片後未更新 → auditIntegrity FAIL）",
+            "shotFileSha256": "（成片 T-007/<code>.mp4 的 sha256；填錯／換片後未更新 → auditIntegrity FAIL）",
             "reviewedFrames": ["sheets/shot01/sheet_001.jpg", "frames/shot01/f_000001.jpg", "frames/shot01/f_000030.jpg"],
             "layoutCheck": {
                 "anchor": "V-006/telaAssets/refs/SC01_1.PNG",
@@ -1509,7 +1509,7 @@ def build_findings_template(manifest: dict[str, Any]) -> dict[str, Any]:
                 "current": "（目前畫面／做法）",
                 "issue": "（從此視角看到的不足）",
                 "optimization": "（具體可執行修改）",
-                "promptPatch": "（可選：可直接貼回 V-007 提示詞的修改片段）",
+                "promptPatch": "（可選：可直接貼回 T-007 提示詞的修改片段）",
                 "expectedGain": "（預期改善）",
                 "evidence": ["sheets/shot01/sheet_001.jpg"],
                 "evidenceImages": ["sheets/shot01/sheet_001.jpg"],
@@ -1571,13 +1571,13 @@ def build_findings_template(manifest: dict[str, Any]) -> dict[str, Any]:
 def build_context_markdown(manifest: dict[str, Any], audit_dir: Path) -> str:
     """產生供 Agent 閱讀的審計上下文摘要。"""
     lines: list[str] = []
-    lines.append("# V-008 影片逐幀審計上下文")
+    lines.append("# T-008 影片逐幀審計上下文")
     lines.append("")
     lines.append(f"- 產生時間：{manifest['createdAt']}")
     lines.append(f"- 審計目錄：`{audit_dir}`")
     lines.append(f"- 來源影片：`{manifest['video']['path']}`")
     if manifest.get("jobId"):
-        lines.append(f"- V-007 任務 ID：`{manifest['jobId']}`")
+        lines.append(f"- T-007 任務 ID：`{manifest['jobId']}`")
     if manifest.get("promptSourceJobId"):
         lines.append(f"- 提示詞來源任務：`{manifest['promptSourceJobId']}`")
     video = manifest["video"]
@@ -1788,11 +1788,11 @@ def build_context_markdown(manifest: dict[str, Any], audit_dir: Path) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="V-008 Tela 影片逐幀審計準備：匯出全部影格、聯繫表、廣告用語掃描與機器預掃描。")
-    parser.add_argument("--jobId", "--job-id", dest="jobId", help="V-007 任務 ID；省略時可用 --video 或自動取最新完成任務")
+    parser = argparse.ArgumentParser(description="T-008 Tela 影片逐幀審計準備：匯出全部影格、聯繫表、廣告用語掃描與機器預掃描。")
+    parser.add_argument("--jobId", "--job-id", dest="jobId", help="T-007 任務 ID；省略時可用 --video 或自動取最新完成任務")
     parser.add_argument("--video", type=Path, help="本機影片路徑（可搭配 --jobId 取得提示詞與分鏡）")
-    parser.add_argument("--folder", type=Path, help="V-007 素材資料夾（補充掃描 A/B/C 與 NP 文字）")
-    parser.add_argument("--output", type=Path, help="審計輸出目錄；預設若在專案內則為 <分支目錄>/V-008（舊結構為 <專案>/videos/V-008），否則 outputs/audits/<jobId或檔名>_<時間>")
+    parser.add_argument("--folder", type=Path, help="T-007 素材資料夾（補充掃描 A/B/C 與 NP 文字）")
+    parser.add_argument("--output", type=Path, help="審計輸出目錄；預設若在專案內則為 <分支目錄>/T-008（舊結構為 <專案>/videos/T-008），否則 outputs/audits/<jobId或檔名>_<時間>")
     parser.add_argument("--projectDir", type=Path, help="分支／輸出根目錄（例如 E:/projects/kuFeiShaCharger/alienScience60s）；預設由影片／素材路徑自動推斷")
     parser.add_argument("--server", default=DEFAULT_SERVER, help="Tela WebUI 位址，預設 http://127.0.0.1:3002")
     parser.add_argument("--analysisHeight", type=int, default=480, help="逐幀分析圖高度，預設 480（不改變幀數與順序）")
@@ -1842,7 +1842,7 @@ def main() -> int:
     if args.output:
         audit_dir = args.output.resolve()
     elif project_dir:
-        audit_dir = project_dir / "V-008"
+        audit_dir = project_dir / "T-008"
     else:
         audit_dir = PROJECT_ROOT / "outputs" / "audits" / f"{default_name}_{stamp}"
     audit_dir.mkdir(parents=True, exist_ok=True)
@@ -2043,14 +2043,14 @@ def main() -> int:
     findings_template = build_findings_template(manifest)
     (audit_dir / "auditFindings.template.json").write_text(json.dumps(findings_template, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"[V-008] 審計目錄：{audit_dir}")
-    print(f"[V-008] 影片：{video_path}（{main_probe['width']}×{main_probe['height']}，{main_probe['fps']:.2f} fps，{main_probe['frames']} 幀）")
-    print(f"[V-008] 分鏡數：{len(shots)}；逐幀總數：{len(frame_index_rows)}；聯繫表：{manifest['sheetCount']}")
-    print(f"[V-008] 廣告用語命中：高風險 {ad_compliance['highCount']}、中風險 {ad_compliance['mediumCount']}")
+    print(f"[T-008] 審計目錄：{audit_dir}")
+    print(f"[T-008] 影片：{video_path}（{main_probe['width']}×{main_probe['height']}，{main_probe['fps']:.2f} fps，{main_probe['frames']} 幀）")
+    print(f"[T-008] 分鏡數：{len(shots)}；逐幀總數：{len(frame_index_rows)}；聯繫表：{manifest['sheetCount']}")
+    print(f"[T-008] 廣告用語命中：高風險 {ad_compliance['highCount']}、中風險 {ad_compliance['mediumCount']}")
     face_summary = face_scan.get("summary") or {}
-    print(f"[V-008] 人臉崩潰預掃描：{face_scan.get('status')}；有臉幀 {face_summary.get('framesWithFace', 0)}／{face_summary.get('totalFrames', 0)}；可疑 {face_summary.get('suspectCount', 0)} 項")
-    print(f"[V-008] 台詞合理性預掃描：{dialogue_review.get('dialogueCount', 0)} 句；重複短語 {len(dialogue_review.get('duplicatePhrases') or [])} 組；同句重複 {len(dialogue_review.get('inLineRepeats') or [])} 句")
-    print(f"[V-008] 上下文：{audit_dir / 'auditContext.md'}")
+    print(f"[T-008] 人臉崩潰預掃描：{face_scan.get('status')}；有臉幀 {face_summary.get('framesWithFace', 0)}／{face_summary.get('totalFrames', 0)}；可疑 {face_summary.get('suspectCount', 0)} 項")
+    print(f"[T-008] 台詞合理性預掃描：{dialogue_review.get('dialogueCount', 0)} 句；重複短語 {len(dialogue_review.get('duplicatePhrases') or [])} 組；同句重複 {len(dialogue_review.get('inLineRepeats') or [])} 句")
+    print(f"[T-008] 上下文：{audit_dir / 'auditContext.md'}")
     if warnings:
         for warning in warnings:
             print(f"[warn] {warning}")

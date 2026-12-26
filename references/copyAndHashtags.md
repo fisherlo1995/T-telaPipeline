@@ -1,6 +1,6 @@
-# V-009 發布文案與 Hashtag 方法（先網上調研熱門文案＋對應 Hashtag，再決定用哪個）
+# T-009 發布文案與 Hashtag 方法（先網上調研熱門文案＋對應 Hashtag，再決定用哪個）
 
-> 適用：短片／帶貨影片完成封面後，V-009 要產出可直接貼到抖音、小紅書、視頻號、B站、YouTube Shorts、TikTok、Instagram、Facebook 的**文案（標題＋正文＋CTA）**與 **Hashtag**。
+> 適用：短片／帶貨影片完成封面後，T-009 要產出可直接貼到抖音、小紅書、視頻號、B站、YouTube Shorts、TikTok、Instagram、Facebook 的**文案（標題＋正文＋CTA）**與 **Hashtag**。
 >
 > 硬性規則（用戶 2026-12-24 指定）：
 > 1. **先上網搜尋熱門文案和對應的 Hashtag，再決定用哪個**——不得憑空寫「熱門」、不得跳過調研直接寫稿；候選與選用決定要寫入 `copyResearch.json` 並經 `makeCopyHashtags.py --stage research` 驗證。
@@ -34,7 +34,7 @@ V-002 劇本 + V-003 分鏡 + 封面（coverBrief / coverManifest）
    → copyBrief.json、hashtags.json、caption.txt、caption_<lang>.txt、caption.md、copyResearch.md
         │
         ▼
-7) preparePublish.py --copyBrief "<branch>\V-009\copy\copyBrief.json" → 平台發布包
+7) preparePublish.py --copyBrief "<branch>\T-009\copy\copyBrief.json" → 平台發布包
 ```
 
 ## 2. 網上調研（步驟 2–3，必須真的查）
@@ -115,7 +115,7 @@ V-002 劇本 + V-003 分鏡 + 封面（coverBrief / coverManifest）
 
 - `V-002` 劇本：一句話故事、核心痛點、核心賣點、人物關係、金句（逐字引用不得改寫）。
 - `V-003` 分鏡：實際畫面有出現的動作／道具／結果（沒拍的不要寫進文案）。
-- `V-009\covers\coverBrief.json` 與 `coverManifest.json`：標題、`eyebrow`、`title`、`line2`、品牌；文案要與封面同一鉤子，不可封面說 A、文案說 B。
+- `T-009\covers\coverBrief.json` 與 `coverManifest.json`：標題、`eyebrow`、`title`、`line2`、品牌；文案要與封面同一鉤子，不可封面說 A、文案說 B。
 - `V-001` 產品分解（若有）：只使用已確認事實；標「待確認」的參數不得寫成肯定句。
 - `copyResearch.json` 選定的文案候選：借用其**句式結構／節奏／選題角度**，內容用本片事實重寫；不可直接貼上別人的原句。
 
@@ -205,7 +205,7 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py `
   --variants zh-Hant,zh-Hans
 ```
 
-輸出（預設 `<branch>\V-009\copy\`）：
+輸出（預設 `<branch>\T-009\copy\`）：
 
 - `copyContext.md`：從 `V-002` 劇本／`V-003` 分鏡／`coverBrief.json` 提煉的痛點、賣點、金句、封面文字，以及**建議查詢清單**與調研步驟。
 - `copyDraft.json`：待填草稿模板（含 `researchFile: "copyResearch.json"`、平台、語言、品牌、產品、店鋪）。
@@ -315,7 +315,7 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py `
 
 ```powershell
 py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py `
-  --stage finalize --folder "<branch>" --draft "<branch>\V-009\copy\copyDraft.json"
+  --stage finalize --folder "<branch>" --draft "<branch>\T-009\copy\copyDraft.json"
 ```
 
 - 可用 `--research "<路徑>"` 指定調研檔（預設讀 `copyDraft.json.researchFile` 或 `<outDir>\copyResearch.json`）。
@@ -323,7 +323,7 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py `
 - 輸出：
 
 ```text
-V-009\copy\
+T-009\copy\
   copyContext.md        ← prepare 產生（含劇本摘要、封面文字、建議查詢）
   copyResearch.json     ← 你填的網上調研：候選＋來源證據＋選用決定
   copyResearch.md       ← research／finalize 產生：調研總覽（候選表、選用 ✅、理由）
@@ -339,9 +339,9 @@ V-009\copy\
 
 ```powershell
 py -3 skills\T-telaPipeline\scripts\preparePublish.py `
-  --video "<branch>\V-009\final_master.mp4" `
-  --cover "<branch>\V-009\covers\cover_faceoff_9x16_trad.jpg" `
-  --copyBrief "<branch>\V-009\copy\copyBrief.json" `
+  --video "<branch>\T-009\final_master.mp4" `
+  --cover "<branch>\T-009\covers\cover_faceoff_9x16_trad.jpg" `
+  --copyBrief "<branch>\T-009\copy\copyBrief.json" `
   --platforms douyin,xiaohongshu,wechatChannels,bilibili,youtube,tiktok,instagram
 ```
 

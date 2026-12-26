@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// V-007 逐段自動連跑佇列（繁體中文註釋）：
-// 每段以「該段提示詞＋反向提示詞＋該段 ≤9 張參考圖」單鏡生成；每段完成立即交付並在背景啟動 V-008 單段證據準備，
-// 不等待審計即接續下一段。V-008 修正後可用 --enqueueFix 把修正分鏡當作新的一段重新排在第 4 段之後（依此類推）。
-// 三階段閘門：一采（first）→ 全部通過 V-008 → 二采（second）→ 全部通過 V-008 → 超分（upscale）。
+// T-007 逐段自動連跑佇列（繁體中文註釋）：
+// 每段以「該段提示詞＋反向提示詞＋該段 ≤9 張參考圖」單鏡生成；每段完成立即交付並在背景啟動 T-008 單段證據準備，
+// 不等待審計即接續下一段。T-008 修正後可用 --enqueueFix 把修正分鏡當作新的一段重新排在第 4 段之後（依此類推）。
+// 三階段閘門：一采（first）→ 全部通過 T-008 → 二采（second）→ 全部通過 T-008 → 超分（upscale）。
 // 用法：
 //   node segmentQueue.mjs --folder "<分支目錄>" --segment list
 //   node segmentQueue.mjs --folder "<分支目錄>" --stage first --auto [--waitAudits]
@@ -74,8 +74,8 @@ if (args.help) {
 }
 const branch = args.folder ? resolve(process.cwd(), String(args.folder)) : undefined;
 if (!branch || !existsSync(branch)) fail('缺少或找不到 --folder（分支目錄）');
-const videoDir = join(branch, 'V-007');
-const auditRoot = join(branch, 'V-008', 'segments');
+const videoDir = join(branch, 'T-007');
+const auditRoot = join(branch, 'T-008', 'segments');
 const promptsDir = join(branch, 'V-006', 'telaAssets', 'prompts');
 const refsDir = join(branch, 'V-006', 'telaAssets', 'refs');
 const manifestFile = join(branch, 'V-006', 'telaAssets', 'telaAssetManifest.json');
@@ -166,7 +166,7 @@ function saveState(state) {
   writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
 }
 
-// 檢查 V-008 單段審計是否通過（auditFindings.json 的 verdict 含 PASS 且不含 FAIL）
+// 檢查 T-008 單段審計是否通過（auditFindings.json 的 verdict 含 PASS 且不含 FAIL）
 // 若基準段原審計 FAIL 但已由修正段取代（resolvedBy 列出修正段 ID），且所有修正段在同一階段審計 PASS，則視為通過
 let stateRef = null;
 function auditPassed(item, stage) {
@@ -194,15 +194,15 @@ function pidAlive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
-// 每段完成後執行 V-008 單段證據準備（Windows 上 detached py 不可靠，改同步執行並寫入 auditRun.log；
-// 證據完成後才接續下一段生成，審計本身仍由 V-008 流程逐幀查看聯繫表後判定 PASS／FAIL）
+// 每段完成後執行 T-008 單段證據準備（Windows 上 detached py 不可靠，改同步執行並寫入 auditRun.log；
+// 證據完成後才接續下一段生成，審計本身仍由 T-008 流程逐幀查看聯繫表後判定 PASS／FAIL）
 function startAudit(item, stage) {
   if (args.noAudit) return;
-  if (!existsSync(auditScript)) { console.warn('[segmentQueue] 找不到 V-008 prepareAudit.py，略過單段審計證據'); return; }
+  if (!existsSync(auditScript)) { console.warn('[segmentQueue] 找不到 T-008 prepareAudit.py，略過單段審計證據'); return; }
   const outFile = item.stages[stage].file;
   const auditDir = join(auditRoot, `${item.id}${STAGE_SUFFIX[stage]}`);
   mkdirSync(auditDir, { recursive: true });
-  console.log(`[segmentQueue] V-008 單段證據準備：${auditDir}`);
+  console.log(`[segmentQueue] T-008 單段證據準備：${auditDir}`);
   const result = spawnSync('py', ['-3', auditScript, '--video', outFile, '--folder', branch, '--projectDir', branch, '--output', auditDir], {
     encoding: 'utf8',
     windowsHide: true,
@@ -212,8 +212,8 @@ function startAudit(item, stage) {
   writeFileSync(join(auditDir, 'auditRun.log'), logText, 'utf8');
   const ok = result.status === 0 && existsSync(join(auditDir, 'auditManifest.json'));
   item.stages[stage].audit = { status: ok ? 'done' : 'failed', dir: auditDir, pid: null, finishedAt: nowIso() };
-  console.log(`[segmentQueue] V-008 單段證據${ok ? '完成' : '失敗'}：${auditDir}（exit ${result.status}）`);
-  if (!ok) console.warn(`[segmentQueue] V-008 證據準備失敗，請查看 ${join(auditDir, 'auditRun.log')}`);
+  console.log(`[segmentQueue] T-008 單段證據${ok ? '完成' : '失敗'}：${auditDir}（exit ${result.status}）`);
+  if (!ok) console.warn(`[segmentQueue] T-008 證據準備失敗，請查看 ${join(auditDir, 'auditRun.log')}`);
 }
 
 // 等背景審計結束（--waitAudits）；以 auditManifest.json 是否存在判定完成或失敗
@@ -367,7 +367,7 @@ stateRef = state;
 const requested = args.segment !== undefined ? String(args.segment) : undefined;
 const stageArg = args.stage !== undefined ? String(args.stage) : undefined;
 
-// 追加修正段（V-008 修正後的分鏡當作新的一段，排在第 4 段之後；依此類推）
+// 追加修正段（T-008 修正後的分鏡當作新的一段，排在第 4 段之後；依此類推）
 // 調整既有修正段的裁切起點：--setFixOffset V05:1.4
 if (args.setFixOffset) {
   const [idRaw, secRaw] = String(args.setFixOffset).split(':');
@@ -483,7 +483,7 @@ function eligible(item) {
     const prev = stage === 'second' ? item.stages.first : item.stages.second;
     if (prev.status !== 'done') return { ok: false, reason: `前一階段（${STAGE_LABEL[stage === 'second' ? 'first' : 'second']}）未完成` };
     const gate = stage === 'second' ? 'first' : 'second';
-    if (!args.skipAuditGate && !auditPassed(item, gate)) return { ok: false, reason: `${STAGE_LABEL[gate]}尚未通過 V-008（auditFindings.json verdict 非 PASS）` };
+    if (!args.skipAuditGate && !auditPassed(item, gate)) return { ok: false, reason: `${STAGE_LABEL[gate]}尚未通過 T-008（auditFindings.json verdict 非 PASS）` };
   }
   return { ok: true };
 }
@@ -516,7 +516,7 @@ for (const item of targets) {
   if (!ok) { saveState(state); continue; }
   okCount += 1;
   saveState(state);
-  // 每段完成立即交付並在背景啟動 V-008（不等待），接著跑下一段
+  // 每段完成立即交付並在背景啟動 T-008（不等待），接著跑下一段
   startAudit(item, stage);
   saveState(state);
 }
@@ -530,5 +530,5 @@ if (args.waitAudits) {
 console.log(`[segmentQueue] 完成 ${okCount}/${targets.length} 段（${STAGE_LABEL[stage]}）`);
 listQueue(state);
 const passed = targets.filter((item) => auditPassed(item, stage)).length;
-console.log(`[segmentQueue] 本批 V-008 已通過 ${passed}/${targets.length} 段；全部通過後再執行下一階段（${stage === 'first' ? '--stage second --auto' : stage === 'second' ? '--stage upscale --auto' : '合成 concatSegments.mjs --stage upscale'}）`);
+console.log(`[segmentQueue] 本批 T-008 已通過 ${passed}/${targets.length} 段；全部通過後再執行下一階段（${stage === 'first' ? '--stage second --auto' : stage === 'second' ? '--stage upscale --auto' : '合成 concatSegments.mjs --stage upscale'}）`);
 if (okCount < targets.length) process.exitCode = 1;

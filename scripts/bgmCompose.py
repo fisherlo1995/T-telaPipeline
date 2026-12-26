@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 配樂總綱與 Cue 提示詞編譯（bgmCompose.py；繁體中文註釋）
+"""T-009 配樂總綱與 Cue 提示詞編譯（bgmCompose.py；繁體中文註釋）
 
 蒸餾自 電影級配樂.md + 电影配乐与声音设计工具：
 - 先鎖死《全片配樂總綱 Global Score Bible》：音色宇宙 3–5 件、調性家族、BPM、錄音空間、Global Sonic Anchor、Leitmotifs。
@@ -10,7 +10,7 @@
 
 用法：
   py -3 skills\\T-telaPipeline\\scripts\\bgmCompose.py --folder "<branch>"
-  py -3 skills\\T-telaPipeline\\scripts\\bgmCompose.py --brief "<V-009>\\bgmBrief.json" --t008Audit "<branch>\\V-008"
+  py -3 skills\\T-telaPipeline\\scripts\\bgmCompose.py --brief "<T-009>\\bgmBrief.json" --t008Audit "<branch>\\T-008"
   py -3 ... --theme "夜晚充電安全提醒" --bpm 108 --key "D minor" --mood tech_product
 """
 
@@ -675,7 +675,7 @@ def build_plan(brief: dict[str, Any], t008: dict[str, Any] | None, args: argpars
     bible = {
         "title": theme,
         "theme": theme,
-        "inputMode": "模式 A：影片真實時間碼（V-007／V-008 分鏡）" if t008 or duration > 0 else "模式 B：估算時間碼",
+        "inputMode": "模式 A：影片真實時間碼（T-007／T-008 分鏡）" if t008 or duration > 0 else "模式 B：估算時間碼",
         "videoDurationSec": round(duration or sum(c["duration"] for c in cues), 3),
         "durationText": format_time(duration or sum(c["duration"] for c in cues)),
         "emotionCurve": " → ".join(f"{c['mood']}（{c['dialogueLevel']}）" for c in cues[:4]) + ("…" if len(cues) > 4 else ""),
@@ -810,7 +810,7 @@ def build_plan(brief: dict[str, Any], t008: dict[str, Any] | None, args: argpars
 def build_markdown(plan: dict[str, Any]) -> str:
     b = plan["bible"]
     lines: list[str] = []
-    lines.append(f"# V-009 配樂總綱與 Cue 提示詞包 — {plan['theme']}")
+    lines.append(f"# T-009 配樂總綱與 Cue 提示詞包 — {plan['theme']}")
     lines.append("")
     lines.append(f"- 產生時間：{plan['createdAt']}｜影片長度：{b['durationText']}（{b['videoDurationSec']}s）｜輸入模態：{b['inputMode']}")
     if b.get("assumption"):
@@ -906,11 +906,11 @@ def build_markdown(plan: dict[str, Any]) -> str:
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 配樂總綱與 Cue 提示詞編譯（蒸餾自電影級配樂＋電影配樂與聲音設計工具）")
-    parser.add_argument("--folder", type=Path, help="分支目錄（自動找 V-009\\bgmBrief.json 與 V-008\\auditManifest.json）")
+    parser = argparse.ArgumentParser(description="T-009 配樂總綱與 Cue 提示詞編譯（蒸餾自電影級配樂＋電影配樂與聲音設計工具）")
+    parser.add_argument("--folder", type=Path, help="分支目錄（自動找 T-009\\bgmBrief.json 與 T-008\\auditManifest.json）")
     parser.add_argument("--brief", type=Path, help="bgmBrief.json 路徑")
-    parser.add_argument("--t009Dir", type=Path, help="V-009 輸出目錄（含 bgmBrief.json）")
-    parser.add_argument("--t008Audit", type=Path, help="V-008 審計目錄或 auditManifest.json")
+    parser.add_argument("--t009Dir", type=Path, help="T-009 輸出目錄（含 bgmBrief.json）")
+    parser.add_argument("--t008Audit", type=Path, help="T-008 審計目錄或 auditManifest.json")
     parser.add_argument("--outputDir", type=Path, help="輸出目錄（預設同 bgmBrief.json 所在目錄）")
     parser.add_argument("--theme", default="", help="主題／片名（寫入總綱與報告）")
     parser.add_argument("--mood", choices=sorted(PRESETS.keys()), help="強制全片使用某個情緒預設")
@@ -922,13 +922,13 @@ def main() -> int:
 
     folder = args.folder.resolve() if args.folder else None
     brief_path = args.brief.resolve() if args.brief else None
-    t009 = args.t009Dir.resolve() if args.t009Dir else (folder / "V-009" if folder else None)
+    t009 = args.t009Dir.resolve() if args.t009Dir else (folder / "T-009" if folder else None)
     if not brief_path and t009:
         brief_path = t009 / "bgmBrief.json"
     if not brief_path or not brief_path.exists():
         raise RuntimeError("找不到 bgmBrief.json：請提供 --brief、--t009Dir 或 --folder（需先執行 prepareBgmCover.py）")
     brief = load_json(brief_path)
-    t008_path = args.t008Audit.resolve() if args.t008Audit else ((folder / "V-008") if folder else brief_path.parent.parent / "V-008")
+    t008_path = args.t008Audit.resolve() if args.t008Audit else ((folder / "T-008") if folder else brief_path.parent.parent / "T-008")
     t008 = load_t008_manifest(t008_path if t008_path and t008_path.exists() else None)
     out_dir = args.outputDir.resolve() if args.outputDir else brief_path.parent
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -965,13 +965,13 @@ def main() -> int:
     plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
     md_path.write_text(build_markdown(plan), encoding="utf-8")
 
-    print(f"[V-009] 配樂總綱：{md_path}")
-    print(f"[V-009] 配樂計畫：{plan_path}")
-    print(f"[V-009] 主題：{plan['theme']}｜調性：{plan['bible']['keyFamily']}｜BPM：{plan['bible']['mainBpm']}｜Anchor：{plan['bible']['globalSonicAnchor']}")
+    print(f"[T-009] 配樂總綱：{md_path}")
+    print(f"[T-009] 配樂計畫：{plan_path}")
+    print(f"[T-009] 主題：{plan['theme']}｜調性：{plan['bible']['keyFamily']}｜BPM：{plan['bible']['mainBpm']}｜Anchor：{plan['bible']['globalSonicAnchor']}")
     approval_info = research.get("userApproval") or {}
-    print(f"[V-009] BGM 調研 Gate：PASS（{research_path}；候選 {len(research.get('candidates') or [])} 個；MP3 試聽 {len((research.get('previews') or {}).get('files') or [])} 個；用戶批准 {', '.join(approval_info.get('approvedCandidateIds') or [])}；選用 {len((research.get('selection') or {}).get('decisions') or [])} 項）")
+    print(f"[T-009] BGM 調研 Gate：PASS（{research_path}；候選 {len(research.get('candidates') or [])} 個；MP3 試聽 {len((research.get('previews') or {}).get('files') or [])} 個；用戶批准 {', '.join(approval_info.get('approvedCandidateIds') or [])}；選用 {len((research.get('selection') or {}).get('decisions') or [])} 項）")
     for c in plan["cues"]:
-        print(f"[V-009] {c['id']} {c['segmentId']} {format_time(c['start'])}–{format_time(c['end'])}（{c['duration']}s）｜{c['mood']}｜{c['dialogueLevel']}｜Suno Style {c['formatB']['styleCharCount']} 字符｜Format A {len(c['formatA'])} 字符")
+        print(f"[T-009] {c['id']} {c['segmentId']} {format_time(c['start'])}–{format_time(c['end'])}（{c['duration']}s）｜{c['mood']}｜{c['dialogueLevel']}｜Suno Style {c['formatB']['styleCharCount']} 字符｜Format A {len(c['formatA'])} 字符")
     return 0
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 本機原創 BGM 程序合成引擎（synthBgm.py；繁體中文註釋）
+"""T-009 本機原創 BGM 程序合成引擎（synthBgm.py；繁體中文註釋）
 
 讀 bgmScorePlan.json（bgmCompose.py 產生）→ 逐 Cue 以 numpy/scipy 合成 48kHz 立體聲 WAV：
 - 完全離線、原創、可商用，無第三方著作權（不取樣、不抄旋律）。
@@ -8,12 +8,12 @@
 - 樂器：soft_pad、warm_strings、tension_strings、brass_swell、pulse_synth、clean_pluck、acoustic_pluck、
   felt_piano、pizzicato、marimba、pluck、sub_bass、low_drone、heartbeat、guzheng、xiao、erhu、dissonant_strings、cello_sustain；
   打擊：action（太鼓/大鼓/軍鼓/16 分 Hi-hat）、tech（四踩/拍手/offbeat hat）、comedy（木魚/沙錘）、warm（沙錘/輕刷）、soft（極輕）、heartbeat、none。
-- 輸出：<V-009>/bgm/synth_<CUE>.wav、bgmSynthesis.json；可再輸出 bgmRecommendations.synth.json 供 prepareBgmMix.py 直接使用。
+- 輸出：<T-009>/bgm/synth_<CUE>.wav、bgmSynthesis.json；可再輸出 bgmRecommendations.synth.json 供 prepareBgmMix.py 直接使用。
 
 用法：
   py -3 ...\\synthBgm.py --folder "<branch>" --all --writeRecommendations
-  py -3 ...\\synthBgm.py --plan "<V-009>\\bgmScorePlan.json" --cue CUE-01
-  py -3 ...\\synthBgm.py --plan ... --all --mergeRecommendations "<V-009>\\bgmRecommendations.json"
+  py -3 ...\\synthBgm.py --plan "<T-009>\\bgmScorePlan.json" --cue CUE-01
+  py -3 ...\\synthBgm.py --plan ... --all --mergeRecommendations "<T-009>\\bgmRecommendations.json"
 """
 
 from __future__ import annotations
@@ -1024,7 +1024,7 @@ def synth_cue(cue: dict[str, Any], out_path: Path) -> dict[str, Any]:
         "sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
         "provenance": {
             "source": "original-procedural-synthesis",
-            "site": "V-009 synthBgm.py（本機原創程序合成）",
+            "site": "T-009 synthBgm.py（本機原創程序合成）",
             "license": "原創自生成（Original / 可商用、可改編、免署名；不含任何第三方取樣或版權旋律）",
             "heatVerified": False,
         },
@@ -1053,7 +1053,7 @@ def write_recommendations(plan: dict[str, Any], synth_results: dict[str, dict[st
         rec = {
             "rank": 1,
             "title": f"原創合成配樂｜{cue.get('mood')}（{cue['id']}）",
-            "artist": "V-009 synthBgm.py（原創程序合成）",
+            "artist": "T-009 synthBgm.py（原創程序合成）",
             "source": "original-synthesis",
             "platform": "本機合成（原創）",
             "sourceUrl": "",
@@ -1098,8 +1098,8 @@ def write_recommendations(plan: dict[str, Any], synth_results: dict[str, dict[st
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 本機原創 BGM 程序合成（讀 bgmScorePlan.json → WAV）")
-    parser.add_argument("--folder", type=Path, help="分支目錄（讀 <folder>/V-009/bgmScorePlan.json）")
+    parser = argparse.ArgumentParser(description="T-009 本機原創 BGM 程序合成（讀 bgmScorePlan.json → WAV）")
+    parser.add_argument("--folder", type=Path, help="分支目錄（讀 <folder>/T-009/bgmScorePlan.json）")
     parser.add_argument("--plan", type=Path, help="bgmScorePlan.json 路徑")
     parser.add_argument("--outDir", type=Path, help="輸出目錄（預設 <plan 目錄>/bgm）")
     parser.add_argument("--cue", action="append", help="只合成指定 Cue（可重複，如 --cue CUE-01）")
@@ -1110,7 +1110,7 @@ def main() -> int:
     args = parser.parse_args()
 
     folder = args.folder.resolve() if args.folder else None
-    plan_path = args.plan.resolve() if args.plan else ((folder / "V-009" / "bgmScorePlan.json") if folder else None)
+    plan_path = args.plan.resolve() if args.plan else ((folder / "T-009" / "bgmScorePlan.json") if folder else None)
     if not plan_path or not plan_path.exists():
         raise RuntimeError("找不到 bgmScorePlan.json：請先執行 bgmCompose.py（或提供 --plan／--folder）")
     plan = load_json(plan_path)
@@ -1137,7 +1137,7 @@ def main() -> int:
         res = synth_cue(cue, out_file)
         synth_doc["cues"][cue["id"]] = res
         done.append(res)
-        print(f"[V-009] 合成 {cue['id']}（{cue['segmentId']}）{res['durationSec']}s｜{res['mood']}｜{cue['dialogueLevel']}｜{res['bpm']} BPM｜{cue['key']}｜RMS {res['rmsDbfs']} dBFS｜{out_file}")
+        print(f"[T-009] 合成 {cue['id']}（{cue['segmentId']}）{res['durationSec']}s｜{res['mood']}｜{cue['dialogueLevel']}｜{res['bpm']} BPM｜{cue['key']}｜RMS {res['rmsDbfs']} dBFS｜{out_file}")
 
     if not done:
         raise RuntimeError("沒有任何 Cue 被合成（檢查 --cue 與 bgmScorePlan.json）")
@@ -1145,12 +1145,12 @@ def main() -> int:
     synth_doc["updatedAt"] = datetime.now().isoformat(timespec="seconds")
     synth_doc["outDir"] = str(out_dir)
     synth_path.write_text(json.dumps(synth_doc, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[V-009] 合成記錄：{synth_path}")
+    print(f"[T-009] 合成記錄：{synth_path}")
 
     if args.writeRecommendations or args.mergeRecommendations:
         rec_out = args.recommendationsOut.resolve() if args.recommendationsOut else plan_dir / "bgmRecommendations.synth.json"
         data = write_recommendations(plan, synth_doc["cues"], rec_out, args.mergeRecommendations)
-        print(f"[V-009] 推薦檔（原創 rank1）：{rec_out}｜段落 {len(data['segments'])}")
+        print(f"[T-009] 推薦檔（原創 rank1）：{rec_out}｜段落 {len(data['segments'])}")
     return 0
 
 

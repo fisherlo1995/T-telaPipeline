@@ -1,4 +1,4 @@
-# V-007 參數、選項與指令範例（完整參考）
+# T-007 參數、選項與指令範例（完整參考）
 
 > 本檔是 SKILL.md 原本的「預設參數／選項／指令範例」完整版；SKILL.md 只留摘要。
 
@@ -74,7 +74,7 @@
 | `--repo <GitHub URL或owner/repo>` | GitHub 倉庫；支援 `/tree/<分支>/<視頻目錄>`（自動拉取整個專案）；每次執行先拉取最新內容再上傳到本機 Tela |
 | `--subdir <子資料夾>` | GitHub 倉庫內的素材／分支子資料夾；未指定時自動偵測唯一含提示詞的資料夾 |
 | `--repoDir <快取資料夾>` | GitHub 倉庫本機快取位置，預設 `E:/projects/<repo>`（與提示詞來源同一專案目錄） |
-| `--projectDir <資料夾>` | 分支／輸出根目錄；產物存到 `<projectDir>/V-007` |
+| `--projectDir <資料夾>` | 分支／輸出根目錄；產物存到 `<projectDir>/T-007` |
 | `--duration <秒>` | 總時長（秒）；抽卡／試片／成片必填；二采／二采+超分／超分忽略 |
 | `--source <jobId或影片路徑>` | 二采／二采+超分／超分來源；省略時優先使用資料夾內唯一影片，否則取最新完成影片 |
 | `--scene <balanced\|action>` | 一采／二采預設；可用中文「均衡」「武戏」 |
@@ -103,7 +103,7 @@
 | `--faceFixSampler <sampler>` | 高清修臉採樣器，預設沿用場景採樣器 |
 | `--faceFixExpand <15>` | 人臉遮罩擴展百分比（0–100），預設 `15` |
 | `--faceFixFeather <16>` | 人臉遮罩羽化像素（0–64），預設 `16` |
-| `--noAutoAudit` | 生成完成後不自動執行 V-008 證據準備 |
+| `--noAutoAudit` | 生成完成後不自動執行 T-008 證據準備 |
 | `--dryRun` | 只輸出計畫與請求內容，不建立任務 |
 | `--allowMock` | 允許 mock 模式（僅測試用） |
 
@@ -122,17 +122,17 @@ node T-telaPipeline/scripts/telaGenerate.mjs 成片 --folder "D:\素材\第1集"
 # 使用 GitHub 私有倉庫作為素材來源（每次先 pull 整個專案最新內容再上傳到本機 Tela）
 node T-telaPipeline/scripts/telaGenerate.mjs 成片 --repo "https://github.com/owner/repo" --subdir "第1集" --duration 60
 
-# 新目錄結構：同一產品不同視頻分支（alienScience60s），自動拉取整個專案、輸出到 alienScience60s/V-007
+# 新目錄結構：同一產品不同視頻分支（alienScience60s），自動拉取整個專案、輸出到 alienScience60s/T-007
 node T-telaPipeline/scripts/telaGenerate.mjs 試片 --repo "https://github.com/fisherlo1995/kuFeiShaCharger/tree/main/alienScience60s" --aspect 9:16 --duration 61.1
 
 # 局部重抽：只生成第 2 分鏡段（先抽上一段尾幀作首幀，對齊上下分鏡）
-node T-telaPipeline/scripts/telaGenerate.mjs 試片 --folder "D:\素材\第1集" --aspect 9:16 --duration 61.1 --onlyShot 2 --firstFrame "D:\素材\第1集\V-008\localRegen\seg2_firstFrame.png"
+node T-telaPipeline/scripts/telaGenerate.mjs 試片 --folder "D:\素材\第1集" --aspect 9:16 --duration 61.1 --onlyShot 2 --firstFrame "D:\素材\第1集\T-008\localRegen\seg2_firstFrame.png"
 
 # 單鏡重抽（例：A 段第 11 秒的 SH06）：只送該分鏡提示詞＋np.txt，長度 = 該鏡對齊後秒數
 node T-telaPipeline/scripts/telaGenerate.mjs 抽卡 --folder "<分支目錄>" --aspect 9:16 --duration 3.75 \
-  --promptFile "<分支目錄>/V-008/localRegen/prompts/SH06.txt" \
+  --promptFile "<分支目錄>/T-008/localRegen/prompts/SH06.txt" \
   --negativePromptFile "<分支目錄>/V-006/telaAssets/prompts/np.txt" \
-  --firstFrame "<分支目錄>/V-008/localRegen/SH06_firstFrame.png"
+  --firstFrame "<分支目錄>/T-008/localRegen/SH06_firstFrame.png"
 
 # 分段參考圖預算（TELA 單次 render 上限 9 張）：素材池 >9 張時，逐段以 --refs 指定該段 ≤9 張（順序對應段內 <Picture 1..K>）
 node T-telaPipeline/scripts/telaGenerate.mjs 抽卡 --folder "<分支目錄>" --aspect 9:16 --duration 15.08 \
@@ -142,22 +142,22 @@ node T-telaPipeline/scripts/telaGenerate.mjs 抽卡 --folder "<分支目錄>" --
 
 # 人臉修復只修有問題分鏡再合成（先用 subShotPlan.mjs 產生 subShotPlan.json）
 node T-telaPipeline/scripts/telaGenerate.mjs 人臉修復 --folder "<分支目錄>" --source <舊jobId> \
-  --plan "<分支目錄>/V-008/localRegen/subShotPlan.json"
+  --plan "<分支目錄>/T-008/localRegen/subShotPlan.json"
 
 # 分段 storyboard：一段一個 job，A1 放第 1 個分鏡、A2 放第 2 個分鏡…（由 shotQueue.mjs 自動產生 plan）
 node T-telaPipeline/scripts/telaGenerate.mjs 抽卡 --folder "<分支目錄>" \
-  --shotsFile "<分支目錄>/V-007/plans/A_first_storyboard.json" \
+  --shotsFile "<分支目錄>/T-007/plans/A_first_storyboard.json" \
   --refs "<同段 refs 1>,<同段 refs 2>,..." --aspect 9:16 --duration <A段對齊秒數> --mp 0.5 --noAutoAudit
 
 # 分段 storyboard 二采：來源為該段一采母版 A_first.mp4，逐鏡 canvas 精修後自動 concat 成整段
 node T-telaPipeline/scripts/telaGenerate.mjs 二采 --folder "<分支目錄>" \
-  --source "<分支目錄>/V-007/A_first.mp4" \
-  --shotsFile "<分支目錄>/V-007/plans/A_second_storyboard.json" \
+  --source "<分支目錄>/T-007/A_first.mp4" \
+  --shotsFile "<分支目錄>/T-007/plans/A_second_storyboard.json" \
   --refs "<同段 refs 1>,<同段 refs 2>,..." --noAutoAudit
 
 # 分段超分：來源為該段二采母版 A_second.mp4（整段 1 個超分 job）
 node T-telaPipeline/scripts/telaGenerate.mjs 超分 --folder "<分支目錄>" \
-  --source "<分支目錄>/V-007/A_second.mp4" --noAutoAudit
+  --source "<分支目錄>/T-007/A_second.mp4" --noAutoAudit
 
 # 分階段 Gate（含人工確認）：
 #   一采全 PASS → shotConcat --stage first --segment all → 發 master_first.mp4 給用戶確認

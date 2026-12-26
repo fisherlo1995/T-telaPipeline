@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""V-008 台詞相似度（升級 2026-12-25）：
+"""T-008 台詞相似度（升級 2026-12-25）：
 - 繁簡正規化；逐字用「帶聲調拼音＋多音字集合」比對，聲調不同（如 困 kùn→坤 kūn）不再算同音；
 - LCS 逐字比對，回報 lcs（0–1）、expectedPinyin、heardPinyin、mismatches（聽錯／漏讀的音節）。
 stdin JSON: {"expected":"...","heard":"..."}

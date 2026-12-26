@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-009 免費商用／CC 音樂素材庫搜尋、下載與替換 Gate（bgmLibrary.py；繁體中文註釋）
+"""T-009 免費商用／CC 音樂素材庫搜尋、下載與替換 Gate（bgmLibrary.py；繁體中文註釋）
 
 用途（必須在 bgmResearch.py --stage research PASS 之後、--stage previews 之前執行）：
-- prepare：讀 V-009\\bgmResearch.json 的熱門 BGM 候選 B1..Bn，為每個候選產生：
+- prepare：讀 T-009\\bgmResearch.json 的熱門 BGM 候選 B1..Bn，為每個候選產生：
   同曲（exact）＋相似風格（similar）查詢、10 個素材庫的搜尋 URL、bgmLibrarySearch.json / .md、
   手動紀錄模板 bgmLibraryManual.json。
 - search：自動搜尋可解析的庫（Mixkit、Incompetech、Freesound、愛給網標題）；
@@ -89,7 +89,7 @@ def library_by_id(reg: dict[str, Any], lib_id: str) -> dict[str, Any] | None:
 def resolve_audit_dir(folder: Path | None) -> Path:
     if not folder:
         raise RuntimeError("缺少 --folder <branch>")
-    return folder.resolve() / "V-009"
+    return folder.resolve() / "T-009"
 
 
 def load_brief_research(audit_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -731,7 +731,7 @@ def apply_manual_entry(doc: dict[str, Any], entry: dict[str, Any], reg: dict[str
 # ---------------------------------------------------------------------------
 
 def build_markdown(doc: dict[str, Any], errors: list[str], warnings: list[str], reg: dict[str, Any]) -> str:
-    lines = ["# V-009 免費商用／CC 音樂素材庫搜尋與替換紀錄", ""]
+    lines = ["# T-009 免費商用／CC 音樂素材庫搜尋與替換紀錄", ""]
     lines.append(f"- 狀態：{doc.get('status') or '—'}")
     lines.append(f"- 建立／更新：{doc.get('createdAt') or '—'} ／ {doc.get('updatedAt') or '—'}")
     lines.append(f"- 素材庫清單版本：{doc.get('registryVersion') or '—'}")
@@ -1238,17 +1238,17 @@ def verify_document(doc: dict[str, Any], reg: dict[str, Any], research: dict[str
 
 def main() -> int:
     configure_utf8()
-    parser = argparse.ArgumentParser(description="V-009 免費商用／CC 音樂素材庫搜尋、下載與替換 Gate")
+    parser = argparse.ArgumentParser(description="T-009 免費商用／CC 音樂素材庫搜尋、下載與替換 Gate")
     parser.add_argument("--stage", choices=["prepare", "search", "merge", "download", "verify", "apply-choice", "apply-ai", "selected-status", "links"], required=True)
-    parser.add_argument("--folder", type=Path, required=True, help="分支目錄（自動找 V-009\\bgmResearch.json）")
+    parser.add_argument("--folder", type=Path, required=True, help="分支目錄（自動找 T-009\\bgmResearch.json）")
     parser.add_argument("--force", action="store_true", help="prepare 時覆寫既有 bgmLibrarySearch.json／bgmLibraryManual.json")
     parser.add_argument("--candidate", default="", help="只處理指定候選（逗號分隔，如 B1,B2）")
     parser.add_argument("--library", default="", help="只處理指定素材庫（逗號分隔，如 mixkit,incompetech）")
-    parser.add_argument("--manual", type=Path, help="merge：手動紀錄 JSON（預設 <V-009>\\bgmLibraryManual.json）")
+    parser.add_argument("--manual", type=Path, help="merge：手動紀錄 JSON（預設 <T-009>\\bgmLibraryManual.json）")
     parser.add_argument("--maxPerLibrary", type=int, default=2, help="download：每個素材庫最多下載幾首替換（預設 2）")
     parser.add_argument("--maxPerCandidate", type=int, default=6, help="download：每個候選最多下載幾首替換（預設 6）")
     parser.add_argument("--choice", default="", help="apply-choice：用戶選定的素材庫替換 ID（例如 L2）；apply-ai／selected-status：選定 B 候選（例如 B2）")
-    parser.add_argument("--file", default="", help="apply-ai：AI 生成／同風格替換 MP3 路徑（相對 V-009 或絕對）")
+    parser.add_argument("--file", default="", help="apply-ai：AI 生成／同風格替換 MP3 路徑（相對 T-009 或絕對）")
     parser.add_argument("--title", default="", help="apply-ai：AI 替換曲顯示名稱（可選）")
     args = parser.parse_args()
 
@@ -1263,25 +1263,25 @@ def main() -> int:
     if args.stage == "prepare":
         if doc_path.exists() and not args.force:
             doc = load_json(doc_path)
-            print(f"[V-009] 已存在（未覆寫；要重設用 --force）：{doc_path}")
+            print(f"[T-009] 已存在（未覆寫；要重設用 --force）：{doc_path}")
         else:
             doc = build_search_template(brief, research, reg, only_candidates)
             doc["librariesCheckedAt"] = today()
             save_doc(doc, audit_dir)
-            print(f"[V-009] 已建立素材庫搜尋清單：{doc_path}")
+            print(f"[T-009] 已建立素材庫搜尋清單：{doc_path}")
         if not manual_path.exists() or args.force:
             write_json(manual_path, manual_template())
-            print(f"[V-009] 已建立手動紀錄模板：{manual_path}")
+            print(f"[T-009] 已建立手動紀錄模板：{manual_path}")
         pending_browser = [lib["name"] for lib in reg.get("libraries") or [] if not lib.get("autoSearch")]
-        print(f"[V-009] 素材庫 {len(reg.get('libraries') or [])} 個（國內直連：aigei／tosound／ear0；海外 HK 代理：其餘）")
-        print(f"[V-009] 自動可搜：mixkit、incompetech、freesound、aigei（愛給網只抓標題）→ 跑 --stage search")
-        print(f"[V-009] 需手動搜尋（瀏覽器／general_search）：{'、'.join(pending_browser)}；搜到結果填 {manual_path.name} 後跑 --stage merge")
+        print(f"[T-009] 素材庫 {len(reg.get('libraries') or [])} 個（國內直連：aigei／tosound／ear0；海外 HK 代理：其餘）")
+        print(f"[T-009] 自動可搜：mixkit、incompetech、freesound、aigei（愛給網只抓標題）→ 跑 --stage search")
+        print(f"[T-009] 需手動搜尋（瀏覽器／general_search）：{'、'.join(pending_browser)}；搜到結果填 {manual_path.name} 後跑 --stage merge")
         return 0
 
     if args.stage == "links":
         doc = load_json(doc_path)
         save_doc(doc, audit_dir)
-        print(f"[V-009] 已更新搜尋連結清單：{audit_dir / 'bgmLibrarySearch.md'}")
+        print(f"[T-009] 已更新搜尋連結清單：{audit_dir / 'bgmLibrarySearch.md'}")
         return 0
 
     if args.stage == "merge":
@@ -1311,8 +1311,8 @@ def main() -> int:
             for e in errs:
                 print(f"[error] {e}", file=sys.stderr)
             return 2
-        print(f"[V-009] 已合併 {merged} 筆手動搜尋紀錄 → {doc_path}")
-        print("[V-009] 下一步：如全部庫已 checked，可跑 --stage download 下載替換候選，再 --stage verify")
+        print(f"[T-009] 已合併 {merged} 筆手動搜尋紀錄 → {doc_path}")
+        print("[T-009] 下一步：如全部庫已 checked，可跑 --stage download 下載替換候選，再 --stage verify")
         return 0
 
     if args.stage == "selected-status":
@@ -1436,8 +1436,8 @@ def main() -> int:
             doc = load_json(doc_path)
             doc["aiReplacement"] = {"candidateId": choice, "localMp3": rel, "title": title, "appliedAt": now_iso(), "decisionsUpdated": changed}
             save_doc(doc, audit_dir)
-        print(f"[V-009] 已把 AI 同風格替換（{title}｜{rel}）套用到 bgmResearch.json 的 {choice}；更新 {changed} 項 decisions → licensed-audio（直接使用此 AI MP3）")
-        print(f"[V-009] 下一步：bgmResearch.py --stage previews → bgmResearch.py --stage approve --choice {choice} --userReply \"<用戶原文>\" → bgmCompose.py")
+        print(f"[T-009] 已把 AI 同風格替換（{title}｜{rel}）套用到 bgmResearch.json 的 {choice}；更新 {changed} 項 decisions → licensed-audio（直接使用此 AI MP3）")
+        print(f"[T-009] 下一步：bgmResearch.py --stage previews → bgmResearch.py --stage approve --choice {choice} --userReply \"<用戶原文>\" → bgmCompose.py")
         return 0
 
     if not doc_path.exists():
@@ -1462,7 +1462,7 @@ def main() -> int:
                     continue
                 decision = decision_for_candidate(research, cid)
                 queries = derive_queries(cand, decision, lib)
-                print(f"[V-009] 搜尋 {cid}｜{lib.get('name')} ...")
+                print(f"[T-009] 搜尋 {cid}｜{lib.get('name')} ...")
                 try:
                     AUTO_SEARCHERS[lib["id"]](lib, cand, st, queries)
                     st["checked"] = True
@@ -1480,7 +1480,7 @@ def main() -> int:
                 doc["updatedAt"] = now_iso()
                 write_json(doc_path, doc)
         save_doc(doc, audit_dir)
-        print(f"[V-009] 自動搜尋完成：{total} 個（候選×庫）已嘗試；明細見 {audit_dir / 'bgmLibrarySearch.md'}")
+        print(f"[T-009] 自動搜尋完成：{total} 個（候選×庫）已嘗試；明細見 {audit_dir / 'bgmLibrarySearch.md'}")
         pending = []
         for cand in doc.get("candidates") or []:
             for st in cand.get("libraries") or []:
@@ -1488,10 +1488,10 @@ def main() -> int:
                 if not st.get("checked") and not lib.get("autoSearch"):
                     pending.append(f"{cand.get('candidateId')}×{st.get('libraryId')}")
         if pending:
-            print(f"[V-009] 仍需手動搜尋 {len(pending)} 格：{'、'.join(pending[:20])}{' …' if len(pending) > 20 else ''}")
-            print(f"[V-009] 請讀 {audit_dir / 'bgmLibrarySearch.md'} 的待手動搜尋連結，把結果填入 {manual_path.name} → 跑 --stage merge")
+            print(f"[T-009] 仍需手動搜尋 {len(pending)} 格：{'、'.join(pending[:20])}{' …' if len(pending) > 20 else ''}")
+            print(f"[T-009] 請讀 {audit_dir / 'bgmLibrarySearch.md'} 的待手動搜尋連結，把結果填入 {manual_path.name} → 跑 --stage merge")
         else:
-            print("[V-009] 下一步：跑 --stage download 下載同曲／相似風格替換 MP3")
+            print("[T-009] 下一步：跑 --stage download 下載同曲／相似風格替換 MP3")
         return 0
 
     if args.stage == "download":
@@ -1499,11 +1499,11 @@ def main() -> int:
         save_doc(doc, audit_dir, errs, [])
         for e in errs:
             print(f"[error] {e}", file=sys.stderr)
-        print(f"[V-009] 下載完成：新增 {count} 個替換候選；總替換數 {len(doc.get('replacements') or [])}")
+        print(f"[T-009] 下載完成：新增 {count} 個替換候選；總替換數 {len(doc.get('replacements') or [])}")
         if doc.get("replacements"):
             for r in doc["replacements"]:
-                print(f"[V-009] {r['id']} → 取代 {r['replacesCandidateId']}｜{r.get('libraryName')}｜{r.get('title')}／{r.get('artist')}｜{r.get('matchType')}｜{r.get('durationSec')}s｜{r.get('localMp3')}")
-        print("[V-009] 下一步：跑 --stage verify 驗證覆蓋與替換檔 Gate")
+                print(f"[T-009] {r['id']} → 取代 {r['replacesCandidateId']}｜{r.get('libraryName')}｜{r.get('title')}／{r.get('artist')}｜{r.get('matchType')}｜{r.get('durationSec')}s｜{r.get('localMp3')}")
+        print("[T-009] 下一步：跑 --stage verify 驗證覆蓋與替換檔 Gate")
         return 0 if not errs else 2
 
     if args.stage == "verify":
@@ -1514,20 +1514,20 @@ def main() -> int:
         if errors:
             for e in errors:
                 print(f"[error] {e}", file=sys.stderr)
-            print(f"[V-009] 素材庫替換 Gate FAIL：共 {len(errors)} 項錯誤；請修正後重跑 --stage verify", file=sys.stderr)
+            print(f"[T-009] 素材庫替換 Gate FAIL：共 {len(errors)} 項錯誤；請修正後重跑 --stage verify", file=sys.stderr)
             return 2
         doc["status"] = "ready"
         doc["verifiedAt"] = manifest.get("verifiedAt")
         write_json(audit_dir / "bgmLibraryManifest.json", manifest)
         save_doc(doc, audit_dir, [], warnings)
         mf = manifest["replacements"]
-        print(f"[V-009] 素材庫替換 Gate PASS：搜尋覆蓋 {manifest['coverage']['checked']}/{manifest['coverage']['total']}；替換 MP3 {len(mf)} 個（每個 ≥ {manifest['requiredDurationSec']}s、MP3、sha256 不重複）")
+        print(f"[T-009] 素材庫替換 Gate PASS：搜尋覆蓋 {manifest['coverage']['checked']}/{manifest['coverage']['total']}；替換 MP3 {len(mf)} 個（每個 ≥ {manifest['requiredDurationSec']}s、MP3、sha256 不重複）")
         for f in mf:
             mb = float(f.get("bytes") or 0) / (1024 * 1024)
-            print(f"[V-009] {f['replacementId']}（取代 {f['replacesCandidateId']}）｜{f.get('libraryName')}｜{f.get('title')}／{f.get('artist')}｜{f.get('matchType')}｜{f.get('durationSec')}s｜{mb:.2f} MB｜{f.get('path')}")
-        print(f"[V-009] Manifest：{audit_dir / 'bgmLibraryManifest.json'}")
-        print("[V-009] 下一步（必須）：用 present_files 把所選 B# 的全部 L*.mp3 與 AI 同風格替換 R*.mp3 逐個發給用戶再選（先選 B 已在前一步完成；先不要合成）；逐首列 L 對應取代哪個 B#、來源庫、exact／similar、授權／署名、時長、為何相似；R 列 AI 生成方式、風格 BPM、時長；等用戶明確回覆選 L# 定 R#，或講明保留原 B")
-        print("[V-009] 用戶若選 Lx：先跑 bgmLibrary.py --stage apply-choice --choice Lx（取代 B#）→ previews → approve --choice B#；若選 AI Rx：先跑 apply-ai --choice B# --file <R MP3> → previews → approve --choice B#")
+            print(f"[T-009] {f['replacementId']}（取代 {f['replacesCandidateId']}）｜{f.get('libraryName')}｜{f.get('title')}／{f.get('artist')}｜{f.get('matchType')}｜{f.get('durationSec')}s｜{mb:.2f} MB｜{f.get('path')}")
+        print(f"[T-009] Manifest：{audit_dir / 'bgmLibraryManifest.json'}")
+        print("[T-009] 下一步（必須）：用 present_files 把所選 B# 的全部 L*.mp3 與 AI 同風格替換 R*.mp3 逐個發給用戶再選（先選 B 已在前一步完成；先不要合成）；逐首列 L 對應取代哪個 B#、來源庫、exact／similar、授權／署名、時長、為何相似；R 列 AI 生成方式、風格 BPM、時長；等用戶明確回覆選 L# 定 R#，或講明保留原 B")
+        print("[T-009] 用戶若選 Lx：先跑 bgmLibrary.py --stage apply-choice --choice Lx（取代 B#）→ previews → approve --choice B#；若選 AI Rx：先跑 apply-ai --choice B# --file <R MP3> → previews → approve --choice B#")
         return 0
 
     if args.stage == "apply-choice":
@@ -1610,8 +1610,8 @@ def main() -> int:
         # 同步更新 search JSON 的 choose 記錄
         doc["userChoice"] = {"choice": choice, "replacesCandidateId": cid, "appliedAt": now_iso(), "decisionsUpdated": changed}
         save_doc(doc, audit_dir)
-        print(f"[V-009] 已把素材庫替換 {choice}（{repl.get('libraryName')}｜{repl.get('title')}／{repl.get('artist')}）套用到 bgmResearch.json 的 {cid}；更新 {changed} 項 decisions")
-        print(f"[V-009] 下一步：bgmResearch.py --stage previews → bgmResearch.py --stage approve --choice {cid} --userReply \"<用戶原文>\" → bgmCompose.py")
+        print(f"[T-009] 已把素材庫替換 {choice}（{repl.get('libraryName')}｜{repl.get('title')}／{repl.get('artist')}）套用到 bgmResearch.json 的 {cid}；更新 {changed} 項 decisions")
+        print(f"[T-009] 下一步：bgmResearch.py --stage previews → bgmResearch.py --stage approve --choice {cid} --userReply \"<用戶原文>\" → bgmCompose.py")
         return 0
 
     return 2

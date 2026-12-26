@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V-008 台詞 ASR 核對（繁體中文註釋）
+"""T-008 台詞 ASR 核對（繁體中文註釋）
 用法：py -3 T-telaPipeline/scripts/asrCheck.py --video <mp4> --auditDir <dir> --branch <branch> --startSec <段起始> --endSec <段結束>
 以 faster-whisper（CPU int8）轉寫整段音訊，輸出 transcript.json，並與 V-003 分鏡劇本台詞逐句比對（正規化後的字元序列比對）。
 """

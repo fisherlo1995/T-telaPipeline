@@ -49,7 +49,7 @@ const DEFAULTS = {
   audioMode: 'generate',
   crf: 18,
   pixFmt: 'yuv420p',
-  // V-008 單鏡修復用：時域去拖影（Temporal Latent Upscaler；預設關閉，僅審計判出殘影／動作變形時由 shotQueue --temporal 觸發）
+  // T-008 單鏡修復用：時域去拖影（Temporal Latent Upscaler；預設關閉，僅審計判出殘影／動作變形時由 shotQueue --temporal 觸發）
   temporal: {
     motion: 'auto_adaptive_4x',
     steps: 2,
@@ -140,7 +140,7 @@ function helpText() {
   --negativePromptFile <文字檔> 單鏡重抽反向提示詞（未指定時沿用素材資料夾 np.txt）
   --refs <檔案1,檔案2,...>      單鏡模式指定該段參考圖（最多 9 張，依段內 <Picture 1..K> 順序；覆蓋素材池全部 refs）
   --plan <subShotPlan.json>     人臉修復專用：只修計畫內的分鏡區間，再合成回原成片（其餘保留、音軌對齊）
-  --projectDir <資料夾>        分支／輸出根目錄；預設由素材資料夾自動推斷，產物存到 <projectDir>/V-007 並產生 HTML 報告
+  --projectDir <資料夾>        分支／輸出根目錄；預設由素材資料夾自動推斷，產物存到 <projectDir>/T-007 並產生 HTML 報告
   --audio <generate|forced|none> 輸出音軌模式，預設 generate
   --upscalerModel <模型>       超分模型，預設 relayvsr-x2
   --url <http://127.0.0.1:3002> Tela WebUI 位址
@@ -154,10 +154,10 @@ function helpText() {
   --faceFixSampler <sampler>   高清修臉採樣器，預設沿用場景採樣器
   --faceFixExpand <15>         人臉遮罩擴展百分比（0–100），預設 15
   --faceFixFeather <16>        人臉遮罩羽化像素（0–64），預設 16
-  --temporal <motion>          時域去拖影（Temporal Latent Upscaler）單鏡修復；僅 V-008 Step4 第 9 項判出殘影／拖影／鬼影或動作過快變形時，由 shotQueue --temporal 觸發（抽卡單鏡一采，不可與二采／超分／首尾幀同用）；motion：auto_adaptive_4x（預設）｜auto_adaptive_3x｜auto_adaptive_2x｜full_2x｜full_3x｜full_4x
+  --temporal <motion>          時域去拖影（Temporal Latent Upscaler）單鏡修復；僅 T-008 Step4 第 9 項判出殘影／拖影／鬼影或動作過快變形時，由 shotQueue --temporal 觸發（抽卡單鏡一采，不可與二采／超分／首尾幀同用）；motion：auto_adaptive_4x（預設）｜auto_adaptive_3x｜auto_adaptive_2x｜full_2x｜full_3x｜full_4x
   --temporalSteps <2>          時域去拖影重採樣步數（1 或 2），預設 2
   --temporalModel <stem>       時域去拖影模型（/api/models 的 temporalUpscalers 分類；預設取含 desmear 的模型）
-  --noAutoAudit                生成完成後不自動執行 V-008 證據準備（prepareAudit.py）
+  --noAutoAudit                生成完成後不自動執行 T-008 證據準備（prepareAudit.py）
   --dryRun                     只輸出計畫與請求內容，不建立任務
   --allowMock                  允許 mock 模式（僅測試用）
   --help                       顯示本說明
@@ -190,29 +190,29 @@ function helpText() {
   其餘畫面與原音軌保留。
   生成指令加 --faceFix 可在完成後自動修臉。
 
-時域去拖影（Temporal Latent Upscaler，僅 V-008 審計後的單鏡修復）：
-  預設關閉，不是抽卡／一采／二采／超分的常規階段。只有 V-008 Step4 第 9 項判出某分鏡有殘影／拖影／鬼影
-  或動作過快變形時，才由 V-008 自動單鏡修復腳本或 shotQueue --stage first --code X --force --temporal <motion>
+時域去拖影（Temporal Latent Upscaler，僅 T-008 審計後的單鏡修復）：
+  預設關閉，不是抽卡／一采／二采／超分的常規階段。只有 T-008 Step4 第 9 項判出某分鏡有殘影／拖影／鬼影
+  或動作過快變形時，才由 T-008 自動單鏡修復腳本或 shotQueue --stage first --code X --force --temporal <motion>
   對該分鏡重抽（一采 Ref2VA，不帶前後幀錨點；不可與二采／超分／空間放大／canvas／facefix 同用）。
   模型在 /api/models 的 temporalUpscalers（D:/models/h3_temporal_models/），與空間放大模型不同。
-  修完後 shotQueue 會封存舊審計、重跑 prepareAudit.py 證據準備，必須重跑 V-008 複審 PASS。
+  修完後 shotQueue 會封存舊審計、重跑 prepareAudit.py 證據準備，必須重跑 T-008 複審 PASS。
 
 分階段流程（Gate）：
-  一采（抽卡）→ V-008 審計 → 修復（單鏡重抽／人臉修復）→ 複審 PASS
-  → 二采（--source <修復後成片>）→ V-008 審計 → 修復 → 複審 PASS
-  → 超分（--source <二采修復後成片>）→ V-008 審計。
+  一采（抽卡）→ T-008 審計 → 修復（單鏡重抽／人臉修復）→ 複審 PASS
+  → 二采（--source <修復後成片>）→ T-008 審計 → 修復 → 複審 PASS
+  → 超分（--source <二采修復後成片>）→ T-008 審計。
   「成片」（一采+二采+超分）只在已通過前置檢查且無需修復時使用。
 
-自動 V-008：
+自動 T-008：
   生成完成並保存專案產物後，自動呼叫 T-telaPipeline/scripts/prepareAudit.py 準備逐幀審計證據；
   可用 --noAutoAudit 關閉。
 
 專案輸出：
   新目錄結構（同一產品不同視頻分支）：<repo>/<分支目錄>/T-00x/telaAssets，例如
   E:/projects/kuFeiShaCharger/alienScience60s/V-006/telaAssets；完成後成片與分鏡影片複製到
-  <分支目錄>/V-007/（例如 alienScience60s/V-007/），並產生可播放完整成片與所有分鏡的
-  V-007-report-<jobId>.html 與 report.html。
-  舊目錄結構（<專案>/videos/V-006/telaAssets）仍支援，產物存到 <專案>/videos/V-007/。
+  <分支目錄>/T-007/（例如 alienScience60s/T-007/），並產生可播放完整成片與所有分鏡的
+  T-007-report-<jobId>.html 與 report.html。
+  舊目錄結構（<專案>/videos/V-006/telaAssets）仍支援，產物存到 <專案>/videos/T-007/。
 
 GitHub 私有倉庫：
   使用本機同一 GitHub 帳戶的認證（gh auth login 或 git 認證）；每次執行會先 fetch／pull 最新內容，
@@ -485,7 +485,7 @@ async function syncGitHubRepo(opts) {
   }
   if (!existsSync(folder)) throw new Error(`GitHub 倉庫內找不到素材資料夾：${folder}`);
   console.error(`[github] 素材資料夾：${folder}`);
-  // 分支目錄（例如 alienScience60s）作為輸出根，V-007 產物存到 <分支目錄>/V-007
+  // 分支目錄（例如 alienScience60s）作為輸出根，T-007 產物存到 <分支目錄>/T-007
   const branchDir = findBranchRootFromPath(folder) ?? (opts.subdir ? resolve(repoDir, String(opts.subdir).split(/[\\/]/)[0]) : undefined);
   if (branchDir) console.error(`[github] 分支目錄（輸出根）：${branchDir}`);
   return { folder, branchDir };
@@ -567,7 +567,7 @@ function normalizeOptions(raw, command, positional) {
   // 人臉修復：指定單鏡計畫（只修有問題分鏡再合成）
   const faceFixPlan = raw.plan ? resolve(process.cwd(), String(raw.plan)) : undefined;
   if (faceFixPlan && !existsSync(faceFixPlan)) throw new Error(`--plan 找不到檔案：${faceFixPlan}`);
-  // 時域去拖影（Temporal Latent Upscaler）：僅 V-008 審計判出殘影／動作變形時的單鏡修復，預設關閉
+  // 時域去拖影（Temporal Latent Upscaler）：僅 T-008 審計判出殘影／動作變形時的單鏡修復，預設關閉
   let temporal;
   if (raw.temporal !== undefined) {
     const motion = raw.temporal === true ? DEFAULTS.temporal.motion : String(raw.temporal);
@@ -625,9 +625,9 @@ function normalizeOptions(raw, command, positional) {
     faceFixFeather: raw.faceFixFeather !== undefined
       ? numberOption(raw.faceFixFeather, '--faceFixFeather', { min: 0, max: 64, integer: true })
       : DEFAULTS.faceFix.feather,
-    // 時域去拖影（V-008 單鏡修復；undefined = 關閉）
+    // 時域去拖影（T-008 單鏡修復；undefined = 關閉）
     temporal,
-    // 生成完成後自動執行 V-008 證據準備（預設開啟）
+    // 生成完成後自動執行 T-008 證據準備（預設開啟）
     autoAudit: raw.noAutoAudit ? false : true,
     dryRun: Boolean(raw.dryRun),
     allowMock: Boolean(raw.allowMock),
@@ -1284,7 +1284,7 @@ async function prepareMaterials({ baseUrl, folder, opts, upload }) {
   };
 }
 
-// 讀取分段 storyboard 計畫 JSON（由 V-007 shotQueue.mjs 產生）：一個 job 多分鏡，每鏡含 prompt／frames
+// 讀取分段 storyboard 計畫 JSON（由 T-007 shotQueue.mjs 產生）：一個 job 多分鏡，每鏡含 prompt／frames
 function loadShotsFile(shotsFile) {
   let data;
   try { data = JSON.parse(readFileSync(shotsFile, 'utf8').replace(/^\uFEFF/, '')); }
@@ -1462,7 +1462,7 @@ async function waitForJob(baseUrl, jobId, pollMs) {
   }
 }
 
-// 新目錄結構：<repo>/<分支目錄>/T-00x/telaAssets；回傳分支目錄（輸出根，產物放 <分支>/V-007）
+// 新目錄結構：<repo>/<分支目錄>/T-00x/telaAssets；回傳分支目錄（輸出根，產物放 <分支>/T-007）
 function findBranchRootFromPath(startPath) {
   if (!startPath) return undefined;
   let current = resolve(startPath);
@@ -1545,7 +1545,7 @@ function buildProjectReportHtml(job, saved) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>V-007 生成報告 · ${escapeHtml(job.id)}</title>
+<title>T-007 生成報告 · ${escapeHtml(job.id)}</title>
 <style>
 :root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--ink:#e8ebf0;--muted:#9aa3b2;--accent:#c8a24a;--ok:#3d8b63}
 *{box-sizing:border-box}
@@ -1578,7 +1578,7 @@ a{color:var(--accent)}
 <body>
 <div class="wrap">
   <header>
-    <div style="color:var(--accent);font-size:12px;letter-spacing:.08em;font-weight:700">V-007 · TELA GENERATION REPORT</div>
+    <div style="color:var(--accent);font-size:12px;letter-spacing:.08em;font-weight:700">T-007 · TELA GENERATION REPORT</div>
     <h1>影片生成報告</h1>
     <div class="sub">${escapeHtml(job.id)} · ${escapeHtml(saved.projectDir)}</div>
   </header>
@@ -1614,11 +1614,11 @@ a{color:var(--accent)}
 </html>`;
 }
 
-// 將成片與分鏡影片保存到 <分支目錄>/V-007（舊結構為 <專案>/videos/V-007），並產生可播放的 HTML 報告
+// 將成片與分鏡影片保存到 <分支目錄>/T-007（舊結構為 <專案>/videos/T-007），並產生可播放的 HTML 報告
 function saveProjectOutputs(opts, job) {
   const projectDir = resolveProjectRoot(opts);
   if (!projectDir) return undefined;
-  const outputDir = join(projectDir, 'V-007');
+  const outputDir = join(projectDir, 'T-007');
   mkdirSync(outputDir, { recursive: true });
   const sourceFinal = resolve(job.outputPath);
   const finalFilename = basename(job.outputPath);
@@ -1646,7 +1646,7 @@ function saveProjectOutputs(opts, job) {
     shotFiles,
   };
   const html = buildProjectReportHtml(job, saved);
-  const reportPath = join(outputDir, `V-007-report-${job.id}.html`);
+  const reportPath = join(outputDir, `T-007-report-${job.id}.html`);
   const latestPath = join(outputDir, 'report.html');
   writeFileSync(reportPath, html, 'utf8');
   writeFileSync(latestPath, html, 'utf8');
@@ -1695,31 +1695,31 @@ function printResult(baseUrl, job, project) {
   }, null, 2));
 }
 
-// 生成完成後自動呼叫 V-008 prepareAudit.py 準備逐幀審計證據
+// 生成完成後自動呼叫 T-008 prepareAudit.py 準備逐幀審計證據
 function runAutoAudit(opts, job, project) {
   if (opts.autoAudit === false) return;
   const projectDir = project?.projectDir ?? opts.projectDir;
   if (!projectDir) {
-    console.warn('[audit] 未找到專案目錄，略過自動 V-008 證據準備');
+    console.warn('[audit] 未找到專案目錄，略過自動 T-008 證據準備');
     return;
   }
   const script = resolve(__dirname, 'prepareAudit.py');
   if (!existsSync(script)) {
-    console.warn(`[audit] 找不到 V-008 腳本：${script}`);
+    console.warn(`[audit] 找不到 T-008 腳本：${script}`);
     return;
   }
   const args = ['-3', script, '--jobId', job.id, '--folder', projectDir, '--projectDir', projectDir];
-  console.log(`[audit] 生成完成，自動執行 V-008 證據準備：${projectDir}`);
+  console.log(`[audit] 生成完成，自動執行 T-008 證據準備：${projectDir}`);
   const result = spawnSync('py', args, { stdio: 'inherit', windowsHide: true });
   if (result.error) {
-    console.warn(`[audit] 無法啟動 V-008（py -3）：${result.error.message}`);
+    console.warn(`[audit] 無法啟動 T-008（py -3）：${result.error.message}`);
     return;
   }
   if (result.status !== 0) {
-    console.warn(`[audit] V-008 證據準備退出碼 ${result.status}`);
+    console.warn(`[audit] T-008 證據準備退出碼 ${result.status}`);
     return;
   }
-  console.log('[audit] V-008 證據已準備完成；請依 V-008 逐幀審計並產出報告。');
+  console.log('[audit] T-008 證據已準備完成；請依 T-008 逐幀審計並產出報告。');
 }
 
 // 以 ffmpeg 將長影片切成 ≤maxSeconds 的片段（facefix 單段上限 60 秒）
@@ -1822,7 +1822,7 @@ async function runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, {
   const items = plan.items || [];
   if (!items.length) throw new Error(`修臉計畫沒有分鏡：${planFile}`);
   const label = source.type === 'job' ? source.job.id : basename(sourcePath).replace(/\.[^.]+$/, '');
-  const videoDir = projectDir ? join(projectDir, 'V-007') : dirname(sourcePath);
+  const videoDir = projectDir ? join(projectDir, 'T-007') : dirname(sourcePath);
   mkdirSync(videoDir, { recursive: true });
   // 確保原成片在 <videoDir>/<baseJobId>.mp4（subShotConcat 以 videoDir/baseJobId.mp4 為基底）
   let baseJobId = label;
@@ -1915,7 +1915,7 @@ async function runFaceFixCommand(opts, baseUrl, presetJob) {
     let savedPath = outputPath;
     let savedDir;
     if (projectDir) {
-      savedDir = join(projectDir, 'V-007');
+      savedDir = join(projectDir, 'T-007');
       mkdirSync(savedDir, { recursive: true });
       const targetName = `${sourceLabel.replace(/\.[^.]+$/, '')}_facefix.mp4`;
       savedPath = join(savedDir, targetName);
@@ -1941,7 +1941,7 @@ async function runFaceFixCommand(opts, baseUrl, presetJob) {
 async function runGenerate(command, opts, baseUrl) {
   if (!opts.folder) throw new Error('缺少素材資料夾：請在指令後提供資料夾路徑，或使用 --folder <資料夾>');
   const { paths, loras } = await resolveDefaults(baseUrl);
-  // 時域去拖影（Temporal Latent Upscaler）：僅 V-008 審計後的單鏡一采修復；與二采／超分／錨點／facefix 互斥（引擎守衛）
+  // 時域去拖影（Temporal Latent Upscaler）：僅 T-008 審計後的單鏡一采修復；與二采／超分／錨點／facefix 互斥（引擎守衛）
   let temporalUpscaler;
   if (opts.temporal) {
     if (command !== 'draw') throw new Error('時域去拖影僅支援抽卡（一采 Ref2VA）單鏡修復，不可用於二采／超分／成片');
@@ -1950,7 +1950,7 @@ async function runGenerate(command, opts, baseUrl) {
     if (opts.faceFix) throw new Error('時域去拖影不可與 --faceFix 同用');
     const model = await resolveTemporalUpscalerModel(baseUrl, opts.temporal.model);
     temporalUpscaler = { model, motion: opts.temporal.motion, steps: opts.temporal.steps };
-    console.log(`[plan] 時域去拖影（V-008 單鏡修復）：model=${basename(model)} motion=${temporalUpscaler.motion} steps=${temporalUpscaler.steps}（不帶首尾幀錨點）`);
+    console.log(`[plan] 時域去拖影（T-008 單鏡修復）：model=${basename(model)} motion=${temporalUpscaler.motion} steps=${temporalUpscaler.steps}（不帶首尾幀錨點）`);
   }
   console.log(`[plan] DiT 模型：${basename(paths.checkpoint)}（Ref2VA）`);
   let prepared;
@@ -2066,7 +2066,7 @@ async function runGenerate(command, opts, baseUrl) {
     console.log('[faceFix] 生成完成，開始自動高清修臉 ...');
     await runFaceFixCommand({ ...opts, source: finished.id }, baseUrl, finished);
   }
-  // 生成完成後自動進行 V-008 逐幀審計證據準備
+  // 生成完成後自動進行 T-008 逐幀審計證據準備
   runAutoAudit(opts, finished, project);
 }
 
@@ -2198,7 +2198,7 @@ async function submitAndWait(baseUrl, path, body, opts, label) {
   const finished = await waitForJob(baseUrl, job.id, opts.pollMs);
   const project = saveProjectOutputs(opts, finished);
   printResult(baseUrl, finished, project);
-  // 二采／超分完成後同樣自動進行 V-008 證據準備
+  // 二采／超分完成後同樣自動進行 T-008 證據準備
   runAutoAudit(opts, finished, project);
   return finished;
 }

@@ -1,7 +1,7 @@
-# V-009 影片封面設計指南（封面.md＋社媒封面圖＋社群封面排版 蒸餾＋短視頻爆款封面效果）
+# T-009 影片封面設計指南（封面.md＋社媒封面圖＋社群封面排版 蒸餾＋短視頻爆款封面效果）
 
-> 蒸餾自 `参考SKILLS/封面.md`（20 年視覺敘事與商業封面提示詞架構師：三階段工作流、9 大視覺維度、模型專屬語法、防崩壞、縮圖與留白法則），並結合 V-009 的候選影格、`coverPrompts.md` 與 `makeCover.py` 排版流程。
-> 目標：讓 V-009 出手機端短視頻平台（抖音／小紅書／視頻號／TikTok）**高點擊、縮圖一眼抓人**的封面；同時保留品牌廣告需要的質感方案。
+> 蒸餾自 `参考SKILLS/封面.md`（20 年視覺敘事與商業封面提示詞架構師：三階段工作流、9 大視覺維度、模型專屬語法、防崩壞、縮圖與留白法則），並結合 T-009 的候選影格、`coverPrompts.md` 與 `makeCover.py` 排版流程。
+> 目標：讓 T-009 出手機端短視頻平台（抖音／小紅書／視頻號／TikTok）**高點擊、縮圖一眼抓人**的封面；同時保留品牌廣告需要的質感方案。
 > 通用方法層（意圖分流、平台版位規格、六種年輕化風格＋擴展風格、adaptive-composite 路線、多語言 controlled-typeset、Prompt 9 維推演、Brief schema、QA Gate）已另整理在 [coverBriefAndPrompt.md](coverBriefAndPrompt.md)；本文件保留 V 系列封面三階段、九大視覺維度與 `faceoff`／爆款版式實作規範。
 > **2026-12-24 封面版式蒸餾**：[faceoffLayout.md](faceoffLayout.md)（視覺校準圖在 `references/examples/faceoffLayoutRef/`）。只蒸餾 faceoff 的排版／佈局（構圖、字位、字級比例、描邊、安全區、QA），**不固化任何文字內容**；新片四段文字必須每次重讀劇本重新提煉。封面確認後接步驟 4.7：先上網調研熱門文案與 Hashtag，再寫發布文案（見 [copyAndHashtags.md](copyAndHashtags.md)）。
 
@@ -142,8 +142,8 @@
 ```powershell
 # 首選：對立痛點大字報（先讀劇本 → 生成無字對峙背景 → 壓字 → 繁簡兩版）
 py -3 skills\T-telaPipeline\scripts\makeCover.py `
-  --brief "<branch>\V-009\covers\coverBrief.json" `
-  --background "<branch>\V-009\covers\ai\faceoff_bg.png" `
+  --brief "<branch>\T-009\covers\coverBrief.json" `
+  --background "<branch>\T-009\covers\ai\faceoff_bg.png" `
   --eyebrow "<品類詞 2–5 字>" --title "<上行痛點 4–6 字>" --line2 "<下行後果 7–10 字>" `
   --brand "<品牌原名>" --styles faceoff --ratios 9:16,3:4,16:9 `
   --variants zh-Hant,zh-Hans

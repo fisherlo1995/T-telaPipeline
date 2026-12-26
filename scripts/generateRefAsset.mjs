@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 以 Tela WebUI H3-Image 依指定提示詞重新生成單張參考素材（繁體中文註釋）
-// 用途：V-008 審計回饋要求替換 V-006 refs 內的參考圖（例如 C01.PNG 換成真人實拍特效妝參考圖）。
+// 用途：T-008 審計回饋要求替換 V-006 refs 內的參考圖（例如 C01.PNG 換成真人實拍特效妝參考圖）。
 // 用法：node generateRefAsset.mjs --promptFile "<EN 提示詞檔>" --out "<輸出 PNG 路徑>" [--url http://127.0.0.1:3002] [--pollMs 3000]
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
