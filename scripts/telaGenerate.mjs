@@ -2067,6 +2067,13 @@ async function runGenerate(command, opts, baseUrl) {
   const isSecondPass = command === 'test' || command === 'final';
   const hasVisualRefs = [...prepared.refs, ...prepared.shots.flatMap((shot) => shot.refs || [])]
     .some((ref) => (ref.kind ?? refKindOf(ref.absPath)) !== 'audio');
+  // 舊版 Tela server 只以 request.refs 判斷 Ref2VA 有沒有視覺參考；逐鏡 shots[].refs 已各自帶圖時，
+  // 補一張同片視覺參考作 top-level fallback（runner 仍以 shot.refs 為主，不會改變逐鏡編號／素材）。
+  const topLevelRefs = prepared.refs.length
+    ? prepared.refs
+    : prepared.shots.flatMap((shot) => shot.refs || [])
+        .filter((ref) => (ref.kind ?? refKindOf(ref.absPath)) !== 'audio')
+        .slice(0, 1);
   const request = {
     mode: hasVisualRefs ? 'Ref2VA' : 'T2VA',
     prompt: multiShot ? '' : (singleShot?.prompt ?? ''),
@@ -2076,7 +2083,7 @@ async function runGenerate(command, opts, baseUrl) {
     frames: prepared.shots[0].frames,
     ...modelFields(paths),
     loras,
-    refs: prepared.refs,
+    refs: topLevelRefs,
     refmods: [],
     ...(opts.firstFrame ? { firstFrame: opts.firstFrame } : {}),
     ...(opts.lastFrame ? { lastFrame: opts.lastFrame } : {}),
