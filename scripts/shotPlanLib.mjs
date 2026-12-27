@@ -1,4 +1,4 @@
-// T-007 逐鏡生成共用庫（零依賴，Node >= 18）：對齊 17k+5、T-007 分段（<60 秒、分鏡邊界）、A1/B1 命名、佇列讀寫、精準首尾幀抽取
+// T-007 分鏡佇列共用庫（零依賴，Node >= 18）：對齊 17k+5、T-007 分段（<60 秒、分鏡邊界）、A1/B1 命名、佇列讀寫、精準首尾幀抽取
 // 設計依據：TELA chain 無重疊幀（0 幀），上一鏡最後一幀（frame N-1）作下一鏡 firstFrame keyframe，拼接為各鏡整段首尾相加。
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
