@@ -1788,6 +1788,12 @@ function runAutoAudit(opts, job, project) {
 
 // 對單一片段執行 Tela 高清修臉：掃描人臉 → 產生遮罩 → facefix 局部重繪
 async function faceFixPart(baseUrl, partPath, { paths, loras, opts, scene }) {
+  // 硬限制：被掃描／重繪的片段必須嚴格少於 60 秒（@24fps <1440 幀）
+  const partProbe = probeVideo(partPath);
+  const partFrames = partProbe.frames || Math.round((partProbe.duration || 0) * 24);
+  if (!(partFrames > 0) || partFrames >= FACEFIX_STRICT_LIMIT_FRAMES) {
+    throw new Error(`人臉修復每段必須嚴格少於 60 秒（<${FACEFIX_STRICT_LIMIT_FRAMES} 幀 @24fps）：片段 ${basename(partPath)} 為 ${partFrames} 幀（${(partFrames / 24).toFixed(2)} 秒），已拒絕`);
+  }
   const uploaded = await uploadMedia(baseUrl, partPath);
   console.log(`[faceFix] 已上傳 ${basename(partPath)}（${uploaded.filename}）`);
   const scan = await apiJson(baseUrl, '/api/face-mask', {
@@ -1797,6 +1803,9 @@ async function faceFixPart(baseUrl, partPath, { paths, loras, opts, scene }) {
   });
   const ids = [...new Set((scan.boxes || []).flat().map(face => face.id))];
   if (!ids.length) throw new Error('未識別到人臉，無法修臉');
+  if (Number(scan.originalFrames) >= FACEFIX_STRICT_LIMIT_FRAMES) {
+    throw new Error(`人臉修復每段必須嚴格少於 60 秒：掃描片段為 ${scan.originalFrames} 幀（${(Number(scan.originalFrames) / 24).toFixed(2)} 秒），已拒絕`);
+  }
   console.log(`[faceFix] 人臉掃描完成：${scan.width}x${scan.height}、${scan.originalFrames} 幀、軌跡 ${ids.join(',')}`);
   const mask = await apiJson(baseUrl, '/api/face-mask', {
     method: 'POST',
@@ -1846,6 +1855,18 @@ async function runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, {
   const plan = JSON.parse(readFileSync(planFile, 'utf8'));
   const items = plan.items || [];
   if (!items.length) throw new Error(`修臉計畫沒有分鏡：${planFile}`);
+  // 硬限制：只修計畫列出的問題分鏡，且每個分鏡區間必須嚴格少於 60 秒（等於 60 秒也拒絕）
+  for (const item of items) {
+    const startSec = Number(item.startSec);
+    const endSec = Number(item.endSec);
+    if (!item.shotId || !Number.isFinite(startSec) || !Number.isFinite(endSec) || endSec <= startSec) {
+      throw new Error(`修臉計畫分鏡 ${item.shotId ?? '(缺 shotId)'} 時間區間無效：startSec=${item.startSec}、endSec=${item.endSec}`);
+    }
+    const span = endSec - startSec;
+    if (!(span < FACEFIX_STRICT_LIMIT_SECONDS)) {
+      throw new Error(`人臉修復只准每鏡嚴格少於 60 秒：分鏡 ${item.shotId} 長度 ${span.toFixed(2)} 秒（${startSec}–${endSec}s），必須 <60 秒（<1440 幀 @24fps），已拒絕`);
+    }
+  }
   const label = source.type === 'job' ? source.job.id : basename(sourcePath).replace(/\.[^.]+$/, '');
   const videoDir = projectDir ? join(projectDir, 'T-007') : dirname(sourcePath);
   mkdirSync(videoDir, { recursive: true });
@@ -1865,14 +1886,19 @@ async function runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, {
     const jobIds = [];
     for (const item of items) {
       const clipPath = join(tempDir, `${item.shotId}.mp4`);
-      const duration = Math.max(0.2, item.endSec - item.startSec);
-      // 精確切出該分鏡片段（單鏡一定 ≤60 秒）
+      const duration = item.endSec - item.startSec;
+      // 精確切出該分鏡片段（已於上方驗證必須嚴格 <60 秒）
       const cut = spawnSync('ffmpeg', [
         '-y', '-i', sourcePath, '-ss', String(item.startSec), '-t', String(duration),
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', clipPath,
       ], { encoding: 'utf8', windowsHide: true });
       if (cut.status !== 0) throw new Error(`切出分鏡 ${item.shotId} 失敗：${(cut.stderr || '').slice(-300)}`);
+      const clipProbe = probeVideo(clipPath);
+      const clipFrames = clipProbe.frames || Math.round((clipProbe.duration || 0) * 24);
+      if (!(clipFrames > 0) || clipFrames >= FACEFIX_STRICT_LIMIT_FRAMES) {
+        throw new Error(`人臉修復每段必須嚴格少於 60 秒：分鏡 ${item.shotId} 切出 ${clipFrames} 幀（${(clipFrames / 24).toFixed(2)} 秒），已拒絕`);
+      }
       console.log(`[faceFix] 分鏡 ${item.shotId}（${item.startSec}–${item.endSec}s，${duration.toFixed(2)} 秒）修臉中 ...`);
       const finished = await faceFixPart(baseUrl, clipPath, { paths, loras, opts, scene: opts.scene });
       regenArgs.push(`${item.shotId}=${finished.outputPath}`);
@@ -1908,61 +1934,19 @@ async function runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, {
 }
 
 // 人臉修復指令：對來源影片（或 --faceFix 自動對新成片）執行高清修臉
+// 人臉修復指令（2026-12-27 用戶定）：只准 --plan 指定審計有問題分鏡，每鏡必須嚴格 <60 秒
 async function runFaceFixCommand(opts, baseUrl, presetJob) {
+  if (!opts.faceFixPlan) {
+    throw new Error('人臉修復只准用 --plan <subShotPlan.json> 指定 T-008 審計有問題的分鏡（每鏡必須嚴格少於 60 秒）；已停用整片人臉修復及自動 --faceFix。請先：subShotPlan.mjs --branchDir "<分支目錄>" --codes <問題鏡> --stage <first|second|upscale>');
+  }
   const { paths, loras } = await resolveDefaults(baseUrl);
   const source = presetJob ? { type: 'job', job: presetJob } : await resolveSource(baseUrl, opts.source, opts.folder);
   const sourcePath = source.type === 'job' ? source.job.outputPath : source.path;
   if (!sourcePath || !existsSync(sourcePath)) throw new Error('找不到可修臉的來源影片');
-  const sourceLabel = source.type === 'job' ? source.job.id : basename(sourcePath);
   const projectDir = opts.projectDir ?? resolveProjectRoot({ ...opts, folder: sourcePath });
   console.log(`[faceFix] 來源：${sourcePath}`);
-  // 指定單鏡計畫：只修有問題分鏡再合成
-  if (opts.faceFixPlan) return await runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, { paths, loras });
-  const tempDir = mkdtempSync(join(tmpdir(), 'tela-facefix-'));
-  try {
-    const parts = splitVideoForFaceFix(sourcePath, tempDir, DEFAULTS.faceFix.maxPartSeconds);
-    console.log(`[faceFix] 切段：${parts.length} 段（每段 ≤${DEFAULTS.faceFix.maxPartSeconds} 秒）`);
-    const partOutputs = [];
-    const jobIds = [];
-    for (let index = 0; index < parts.length; index += 1) {
-      console.log(`[faceFix] 處理第 ${index + 1}/${parts.length} 段 ...`);
-      const finished = await faceFixPart(baseUrl, parts[index], { paths, loras, opts, scene: opts.scene });
-      partOutputs.push(finished.outputPath);
-      jobIds.push(finished.id);
-    }
-    let outputPath;
-    if (partOutputs.length === 1) {
-      outputPath = partOutputs[0];
-    } else {
-      outputPath = join(tempDir, 'facefix_concat.mp4');
-      concatFaceFixParts(partOutputs, outputPath);
-    }
-    let savedPath = outputPath;
-    let savedDir;
-    if (projectDir) {
-      savedDir = join(projectDir, 'T-007');
-      mkdirSync(savedDir, { recursive: true });
-      const targetName = `${sourceLabel.replace(/\.[^.]+$/, '')}_facefix.mp4`;
-      savedPath = join(savedDir, targetName);
-      copyFileSync(outputPath, savedPath);
-      console.log(`[faceFix] 已保存修臉成片：${savedPath}`);
-    }
-    console.log(JSON.stringify({
-      ok: true,
-      source: sourcePath,
-      faceFixJobs: jobIds,
-      outputPath: savedPath,
-      savedOutputDir: savedDir ?? null,
-      parts: parts.length,
-      strength: opts.faceFixStrength,
-      prompt: opts.faceFixPrompt,
-    }, null, 2));
-    return savedPath;
-  } finally {
-    try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* 忽略清理失敗 */ }
-  }
+  return await runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, { paths, loras });
 }
-
 async function runGenerate(command, opts, baseUrl) {
   if (opts.faceFix) throw new Error('已停用 --faceFix 生成後自動整片修臉：人臉修復只准用「人臉修復 --plan <subShotPlan.json>」指定審計有問題的分鏡，且每鏡必須嚴格少於 60 秒');
   if (!opts.folder) throw new Error('缺少素材資料夾：請在指令後提供資料夾路徑，或使用 --folder <資料夾>');
