@@ -1296,7 +1296,21 @@ async function prepareMaterials({ baseUrl, folder, opts, upload }) {
   };
 }
 
-// 讀取分段 storyboard 計畫 JSON（由 T-007 shotQueue.mjs 產生）：一個 job 多分鏡，每鏡含 prompt／frames
+// 解析一組參考素材路徑（支援字串或 {absPath|path|file}；相對路徑以 shotsFile 目錄為基準）
+function normalizeShotRefPaths(rawRefs, baseDir, label) {
+  if (rawRefs === undefined) return undefined;
+  if (!Array.isArray(rawRefs)) throw new Error(`${label} 必須是陣列`);
+  return rawRefs.map((entry) => {
+    const raw = String(entry && typeof entry === 'object' ? entry.absPath ?? entry.path ?? entry.file ?? '' : entry).trim();
+    if (!raw) return undefined;
+    const abs = isAbsolute(raw) ? raw : resolve(baseDir, raw);
+    if (!existsSync(abs)) throw new Error(`${label} 找不到參考素材：${abs}`);
+    return abs;
+  }).filter(Boolean);
+}
+
+// 讀取分段 storyboard 計畫 JSON（由 T-007 shotQueue.mjs 產生）：一個 job 多分鏡，每鏡含 prompt／frames／refs。
+// refs 逐鏡指定（<Picture N>／<Video 1> 在每鏡各自從 1 編號）；頂層 refs 僅為舊版共用池相容。
 function loadShotsFile(shotsFile) {
   let data;
   try { data = JSON.parse(readFileSync(shotsFile, 'utf8').replace(/^\uFEFF/, '')); }
@@ -1323,6 +1337,10 @@ function loadShotsFile(shotsFile) {
     if (!Number.isInteger(frames) || frames < 5 || (frames - 5) % 17 !== 0) {
       throw new Error(`--shotsFile 第 ${index + 1} 鏡 frames=${entry.frames} 不是 24fps 17k+5 對齊幀數（最短 5）`);
     }
+    const hasOwnRefs = Object.prototype.hasOwnProperty.call(entry, 'refs');
+    const shotRefs = hasOwnRefs
+      ? normalizeShotRefPaths(entry.refs, baseDir, `--shotsFile 第 ${index + 1} 鏡 refs`)
+      : undefined;
     return {
       prompt,
       ...(promptNeg ? { promptNeg: String(promptNeg).trim() } : {}),
@@ -1330,17 +1348,12 @@ function loadShotsFile(shotsFile) {
       seed: entry.seed ?? -1,
       ...(entry.cfg !== undefined ? { cfg: entry.cfg } : {}),
       chain: entry.chain !== false,
+      ...(hasOwnRefs ? { refs: shotRefs } : {}),
     };
   });
-  const rawRefs = Array.isArray(data?.refs) ? data.refs : [];
-  const refsList = rawRefs.map((entry) => {
-    const raw = String(entry && typeof entry === 'object' ? entry.absPath ?? entry.path ?? entry.file ?? '' : entry).trim();
-    if (!raw) return undefined;
-    const abs = isAbsolute(raw) ? raw : resolve(baseDir, raw);
-    if (!existsSync(abs)) throw new Error(`--shotsFile 找不到參考圖：${abs}`);
-    return abs;
-  }).filter(Boolean);
-  return { shots, refsList, negativePrompt: data?.negativePrompt };
+  const refsList = normalizeShotRefPaths(Array.isArray(data?.refs) ? data.refs : [], baseDir, '--shotsFile refs') ?? [];
+  const perShotRefs = shots.some((shot) => Array.isArray(shot.refs));
+  return { shots, refsList, perShotRefs, negativePrompt: data?.negativePrompt };
 }
 
 // 角色鎖硬檢（2026-12-24）：含 Cxx 的鏡頭必須同時有 Cxx 基準參考＋Cxx_FACE 專用臉部錨定參考，且 prompt 有角色鎖行與固定角色臉句。
@@ -1396,6 +1409,41 @@ async function prepareExplicitMaterials({ baseUrl, opts, videoFrames }) {
     negativePrompt = negText;
   } else {
     throw new Error('需要 --shotsFile 或 --promptFile');
+  }
+  if (spec?.perShotRefs) {
+    if (opts.refsList !== undefined) throw new Error('--refs 不可與 --shotsFile shots[].refs 逐鏡參考同時使用（逐鏡 refs 已寫在計畫內）');
+    const uploadedCache = new Map();
+    const uploadRef = async (absPath) => {
+      if (opts.dryRun) return { absPath, kind: MEDIA_KINDS[extname(absPath).toLowerCase()] || 'image' };
+      if (!uploadedCache.has(absPath)) uploadedCache.set(absPath, await uploadMedia(baseUrl, absPath));
+      const uploaded = uploadedCache.get(absPath);
+      return { absPath: uploaded.absPath, kind: uploaded.kind };
+    };
+    const mappingLines = [];
+    for (let index = 0; index < shots.length; index += 1) {
+      const shot = shots[index];
+      const rawShot = spec.shots[index] || {};
+      const code = rawShot.code || `鏡${index + 1}`;
+      const shotRefPaths = (Array.isArray(shot.refs) ? shot.refs : spec.refsList).map(String);
+      assertRefBudget(shotRefPaths, `--shotsFile 第 ${index + 1} 鏡（${code}）refs`);
+      for (const f of shotRefPaths) if (!existsSync(f)) throw new Error(`${code} 參考素材不存在：${f}`);
+      assertCharacterLock(shot.prompt, shotRefPaths, `storyboard ${code}`);
+      const shotRefs = [];
+      for (const absPath of shotRefPaths) shotRefs.push(await uploadRef(absPath));
+      shot.refs = shotRefs;
+      const media = shotRefs.map((item, i) => ({ absPath: item.absPath, name: basename(shotRefPaths[i] ?? item.absPath), kind: item.kind }));
+      const mapping = buildRefMapping(media, opts.audioMode);
+      mappingLines.push(`[${code}] 逐鏡 refs（<Picture 1..K>／<Video 1> 每鏡各自從 1 編號）`);
+      mappingLines.push(formatMapping(media, mapping));
+    }
+    return {
+      shots,
+      refs: [],
+      negativePrompt,
+      mappingText: mappingLines.join('\n'),
+      warnings: [],
+      scan: { shots: shots.map((shot, i) => ({ letter: String(i + 1), filename: basename((shot.refs?.[0]?.absPath) || `shot_${i + 1}`), prompt: shot.prompt })), negativePrompt, media: [] },
+    };
   }
   const refPaths = opts.refsList ?? spec?.refsList ?? [];
   // 逐鏡 refs 規則：允許 0 張參考圖（純文字 T2VA 生成路人鏡）；不再強制要求至少 1 張。
@@ -1969,7 +2017,10 @@ async function runGenerate(command, opts, baseUrl) {
   if (opts.shotsFile || opts.promptFile) {
     prepared = await prepareExplicitMaterials({ baseUrl, opts });
     console.log(`[plan] 分段 storyboard 一 job：${prepared.shots.length} 鏡（${prepared.shots.map((shot) => `${shot.frames}幀`).join(' + ')}＝${prepared.shots.reduce((sum, shot) => sum + shot.frames, 0)} 幀）`);
-    console.log(`[plan] refs 對應表（全域 ${prepared.refs.length} 張 ≤9，依序對應 <Picture 1..${prepared.refs.length}>）：\n${prepared.mappingText}`);
+    const perShotMode = prepared.shots.some((shot) => Array.isArray(shot.refs));
+    console.log(perShotMode
+      ? `[plan] 逐鏡 refs（每鏡本地 <Picture 1..K> 與 <Video 1>）：\n${prepared.mappingText}`
+      : `[plan] refs 對應表（全域 ${prepared.refs.length} 張 ≤9，依序對應 <Picture 1..${prepared.refs.length}>）：\n${prepared.mappingText}`);
   } else {
     prepared = await prepareMaterials({ baseUrl, folder: opts.folder, opts, upload: !opts.dryRun && !(opts.refsList && opts.refsList.length) });
     // 分段參考圖覆蓋（--refs，單鏡模式）：只上傳該段 ≤9 張並依序對應段內 <Picture 1..K>
@@ -2013,8 +2064,10 @@ async function runGenerate(command, opts, baseUrl) {
   const multiShot = prepared.shots.length >= 2;
   const singleShot = prepared.shots.length === 1 ? prepared.shots[0] : undefined;
   const isSecondPass = command === 'test' || command === 'final';
+  const hasVisualRefs = [...prepared.refs, ...prepared.shots.flatMap((shot) => shot.refs || [])]
+    .some((ref) => (ref.kind ?? refKindOf(ref.absPath)) !== 'audio');
   const request = {
-    mode: prepared.refs.length ? 'Ref2VA' : 'T2VA',
+    mode: hasVisualRefs ? 'Ref2VA' : 'T2VA',
     prompt: multiShot ? '' : (singleShot?.prompt ?? ''),
     ...(prepared.negativePrompt ? { negativePrompt: prepared.negativePrompt } : {}),
     width: dims.width,
@@ -2152,7 +2205,8 @@ function buildCanvasRequestFromJob(job, { paths, loras, scene, secondDims, probe
   delete clone.canvas;
   let mode = base.mode;
   if (mode === 'FL2VA' || mode === 'Upscale') mode = 'T2VA';
-  const hasVisualRef = (base.refs ?? []).some(ref => (ref.kind ?? MEDIA_KINDS[extname(ref.absPath).toLowerCase()]) !== 'audio');
+  const hasVisualRef = [...(base.refs ?? []), ...((base.shots ?? []).flatMap((shot) => shot.refs ?? []))]
+    .some(ref => (ref.kind ?? MEDIA_KINDS[extname(ref.absPath).toLowerCase()]) !== 'audio');
   if (mode === 'Ref2VA' && !hasVisualRef) mode = 'T2VA';
   const secondPass = buildSecondPassOptions(paths, scene, secondDims);
   const shots = Array.isArray(base.shots) && base.shots.length ? base.shots : undefined;

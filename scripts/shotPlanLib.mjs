@@ -371,7 +371,8 @@ export function buildShotPlan(branchDir) {
 
 export function queueFile(branchDir) { return join(resolve(branchDir), 'T-007', 'shotQueue.json'); }
 
-// TELA storyboard 一個 job 只有一組全域 refs（≤9）；同段所有分鏡必須共用完全相同的 refs 順序
+// 僅用於舊版「同段共用一組全域 refs」摘要相容；2026-12-27 起 TELA storyboard 原生支援 shots[].refs 逐鏡參考，
+// 生成端一律整段一個 job，不再用本函式擋逐鏡 refs 差異。
 export function validateSegmentCommonRefs(segmentId, segmentItems) {
   if (!segmentItems.length) return [];
   const first = segmentItems[0];
@@ -421,8 +422,8 @@ export function buildQueueState(branchDir) {
   });
   const segments = plan.segments.map((s) => {
     const segItems = items.filter((it) => it.segmentId === s.id).sort((a, b) => a.orderInSegment - b.orderInSegment);
-    // 逐鏡 refs 模式（2026-12-24）：同段各鏡 refs 不同或含 0 張時，不強求共用池；
-    // 生成端 shotQueue 會自動切換逐鏡生成（perShotRefs），段層 refs 僅保留共同池或空陣列。
+    // 逐鏡 refs 模式（2026-12-27）：每鏡 refs 各自保存於 items[].refs，並以 TELA shots[].refs 傳入同一個 storyboard job；
+    // 段層 refs 只是相容摘要（全部相同才有值），不再影響整段／逐鏡生成選擇。
     let refs = [];
     try { refs = validateSegmentCommonRefs(s.id, segItems); } catch { refs = []; }
     return {

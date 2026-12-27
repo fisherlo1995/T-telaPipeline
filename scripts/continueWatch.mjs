@@ -267,13 +267,34 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
     console.log(`[continueWatch] DRY-RUN 會發送：doubao --resume ${cfg.conversationId} -p "${prompt}"  （${branch} / ${decision.candidate?.stage || '-'} / ${decision.candidate?.signature || '-'}）`);
     return entry;
   }
-  let fd;
-  try { fd = openSync(branchLog(branch), 'a'); } catch { fd = 'ignore'; }
-  const child = spawn(process.execPath, [cliEntry(), ...cliArgs], {
+  // 背景隱藏啟動（2026-12-27 用戶定「全部改為背景執行」）：
+  // 直接 spawn(node run.cjs, {detached:true, windowsHide:true}) 時，run.cjs 再 spawn 的 doubao.exe CLI 會自己配新 console
+  // → Windows 11 預設交給 Windows Terminal → 彈出可見終端機視窗。
+  // 改為：寫臨時 VBS → wscript（style 0 隱藏）→ cmd.exe /d /s /c "… >> branchLog 2>&1" → node run.cjs → doubao.exe，
+  // 整棵進程樹都在隱藏 console 內（實測：無視窗、日誌完整、父進程退出後仍續跑）。
+  const logPath = branchLog(branch);
+  const q = (s) => `"${String(s).replace(/"/g, '')}"`;
+  const cmdline = [q(process.execPath), q(cliEntry()), ...cliArgs.map(q)].join(' ') + ` >> ${q(logPath)} 2>&1`;
+  const vbsPath = join(STATE_DIR, `launch-${process.pid}-${Date.now()}.vbs`);
+  try {
+    ensureDir(STATE_DIR);
+    const wd = cfg.workdir && existsSync(cfg.workdir) ? String(cfg.workdir).replace(/"/g, '') : '';
+    const vbs = 'Set sh = CreateObject("WScript.Shell")\r\n' +
+      (wd ? `sh.CurrentDirectory = "${wd}"\r\n` : '') +
+      'sh.Run "' + (`cmd.exe /d /s /c "${cmdline}"`).replace(/"/g, '""') + '", 0, False\r\n';
+    writeFileSync(vbsPath, '\ufeff' + vbs, 'utf16le');
+    // 清 24 小時前的舊 launcher（run --all 每分鐘跑，順手清）
+    for (const f of readdirSync(STATE_DIR)) {
+      if (!f.startsWith('launch-') || !f.endsWith('.vbs')) continue;
+      try { const fp = join(STATE_DIR, f); if (Date.now() - statSync(fp).mtimeMs > 86400000) unlinkSync(fp); } catch {}
+    }
+  } catch (e) {
+    try { appendFileSync(branchLog(branch), `\n[continueWatch ${nowIso()}] launcher vbs error: ${e.message}\n`); } catch {}
+  }
+  const child = spawn('wscript.exe', ['//B', '//Nologo', vbsPath], {
     detached: true,
-    stdio: ['ignore', fd, fd],
+    stdio: 'ignore',
     windowsHide: true,
-    cwd: cfg.workdir && existsSync(cfg.workdir) ? cfg.workdir : undefined,
   });
   child.on('error', (e) => { try { appendFileSync(branchLog(branch), `\n[continueWatch ${nowIso()}] spawn error: ${e.message}\n`); } catch {} });
   child.unref();

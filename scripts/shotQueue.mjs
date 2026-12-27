@@ -30,7 +30,7 @@ import {
   loadQueueState, saveQueueState, probeFrameCount, extractFirstFrame, extractLastFrame,
   parseGenOutput, shotAuditPassed, auditDirFor, expectedStageFile, nowIso, buildQueueState,
   segmentMasterFile, fullMasterFile, segmentJobFile, storyboardPlanFile, fileSha256,
-  stageStateDigest, splitVideoByFrames, validateSegmentCommonRefs, syncWhiteboxRefs, refsLimitError,
+  stageStateDigest, splitVideoByFrames, syncWhiteboxRefs, refsLimitError,
 } from './shotPlanLib.mjs';
 import { conformAndMux, detectVfxPrompt, splitShotAudioVideo } from './temporalAv.mjs';
 
@@ -282,13 +282,17 @@ function startAudit(code, stage, outFile) {
   log(`T-008 單鏡證據${ok ? '完成' : '失敗'}：${auditDir}（exit ${result.status}）`);
 }
 
-// 建立一段的 storyboard 計畫（同段共用一組 ≤9 全域 refs；每鏡提示詞全文＋frames；A1→分鏡1、A2→分鏡2…）
+// 建立一段的 storyboard 計畫（一個 Tela job 內每鏡獨立 refs：場景 CAM_A/B、角色圖、本鏡白模 <Video 1>；
+// 每鏡提示詞全文＋frames；A1→分鏡1、A2→分鏡2…）。逐鏡 refs 由 TELA shots[].refs 原生支援，
+// 不再因 refs 不一致退回逐鏡 job；逐鏡 job 只用於審計後 --code X --force 重抽。
 function writeStoryboardPlan(segmentId, stage) {
   const items = segmentItems(segmentId);
   if (!items.length) throw new Error(`段 ${segmentId} 沒有分鏡`);
-  const refs = validateSegmentCommonRefs(segmentId, items);
-  for (const f of refs) if (!existsSync(f)) throw new Error(`段 ${segmentId} 參考圖不存在：${f}`);
   const shots = items.map((item) => {
+    const refs = (item.refs || []).map(String);
+    const limitErr = refsLimitError(refs, `${segmentId}/${item.code}`);
+    if (limitErr) throw new Error(`段 ${segmentId} 逐鏡 refs 超限：${limitErr}`);
+    for (const f of refs) if (!existsSync(f)) throw new Error(`段 ${segmentId} ${item.code} 參考素材不存在：${f}`);
     const promptFile = resolvePromptFile(item);
     if (!promptFile || !existsSync(promptFile)) throw new Error(`${item.code} 找不到提示詞檔：${promptFile}`);
     const prompt = readFileSync(promptFile, 'utf8').trim();
@@ -304,6 +308,7 @@ function writeStoryboardPlan(segmentId, stage) {
       seed: -1,
       chain: true,
       promptFile,
+      refs,
     };
   });
   const totalFrames = shots.reduce((sum, shot) => sum + shot.frames, 0);
@@ -313,13 +318,14 @@ function writeStoryboardPlan(segmentId, stage) {
     generatedAt: nowIso(),
     totalFrames,
     totalSec: Number((totalFrames / 24).toFixed(3)),
-    refs,
+    refsMode: 'perShot',
+    refs: [],
     shots,
   };
   const planFile = storyboardPlanFile(videoDir, segmentId, stage);
   mkdirSync(dirname(planFile), { recursive: true });
   writeFileSync(planFile, `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
-  return { planFile, refs, shots, totalFrames, plan };
+  return { planFile, refs: [], shots, totalFrames, plan };
 }
 
 function resolveSavedPath(parsed) {
@@ -435,14 +441,13 @@ function generateSegmentStage(segId, stage) {
       genArgs = [
         telaScript, '抽卡', '--folder', branch,
         '--shotsFile', plan.planFile,
-        '--refs', plan.refs.join(','),
         '--aspect', String(args.aspect || '9:16'),
         '--duration', String(seg.alignedSec),
         '--mp', String(args.mp || 0.5),
         '--scene', String(args.scene || 'balanced'),
         '--noAutoAudit',
       ];
-      log(`一采 段 ${segId}：整段一個 Tela storyboard job（${items.length} 鏡：${items.map((it) => `${it.code}→鏡${it.orderInSegment}`).join('、')}）；${totalFrames} 幀／${seg.alignedSec}s；全域 refs ${plan.refs.length} 張`);
+      log(`一采 段 ${segId}：整段一個 Tela storyboard job（${items.length} 鏡：${items.map((it) => `${it.code}→鏡${it.orderInSegment}`).join('、')}）；${totalFrames} 幀／${seg.alignedSec}s；逐鏡 refs ${plan.shots.map((s) => `${s.code}:${(s.refs || []).length}`).join(' ')}`);
     } else if (stage === 'second') {
       sourceFile = buildSegmentMaster(segId, 'first');
       plan = writeStoryboardPlan(segId, 'second');
@@ -450,7 +455,6 @@ function generateSegmentStage(segId, stage) {
         telaScript, '二采', '--folder', branch,
         '--source', sourceFile,
         '--shotsFile', plan.planFile,
-        '--refs', plan.refs.join(','),
         '--scene', String(args.scene || 'balanced'),
         '--noAutoAudit',
       ];
@@ -777,7 +781,7 @@ function listQueue() {
       if (!info || info.status === 'pending') return `${STAGE_LABEL[s]}段job—`;
       return `${STAGE_LABEL[s]}段job=${info.status}${info.jobId ? `(${info.jobId.slice(0, 8)})` : ''}`;
     }).join('｜');
-    console.log(`\n段 ${seg.id}：${seg.shotCodes[0]}–${seg.shotCodes[seg.shotCodes.length - 1]}（${seg.shotIds[0]}–${seg.shotIds[seg.shotIds.length - 1]}）｜${seg.frames} 幀／${seg.alignedSec} 秒（<60 秒）｜${(seg.refs || []).length} 張全域 refs`);
+    console.log(`\n段 ${seg.id}：${seg.shotCodes[0]}–${seg.shotCodes[seg.shotCodes.length - 1]}（${seg.shotIds[0]}–${seg.shotIds[seg.shotIds.length - 1]}）｜${seg.frames} 幀／${seg.alignedSec} 秒（<60 秒）｜逐鏡 refs（同段一個 storyboard job 內每鏡各自傳入）`);
     console.log(`  ${segFlags}`);
     for (const item of segmentItems(seg.id)) {
       const flags = STAGES.map((s) => stageFlag(item, s)).join('｜');
@@ -931,25 +935,10 @@ if (stage === 'first') {
   }
 }
 for (const seg of targets) {
-  // 逐鏡 refs 規則（防路人套用主角參考圖）：同段各鏡 refs 不一致／有鏡 0 refs 時，
-  // 禁止整段 storyboard job（TELA 一個 job 只能共用一組 refs，會把主角圖送給所有鏡），改為逐鏡只送本鏡 refs。
-  const segItems = segmentItems(seg.id);
-  const refSignatures = new Set(segItems.map((it) => (it.refs || []).map(String).join('|')));
-  const perShotRefs = stage !== 'upscale' && (refSignatures.size > 1 || [...refSignatures][0] === '');
-  let ok = true;
-  if (perShotRefs) {
-    log(`段 ${seg.id} ${STAGE_LABEL[stage]}：逐鏡 refs 不一致或含 0 refs，改為逐鏡生成（每鏡只送本鏡所需參考圖，禁止共用主角圖）`);
-    for (const item of segItems) {
-      const info = item.stages[stage];
-      if (!force && info.status === 'done') { log(`略過 ${item.code}：已完成（重抽請加 --force）`); continue; }
-      if (info.status === 'running') { log(`略過 ${item.code}：執行中`); continue; }
-      const shotOk = generatePerShot(item, stage);
-      if (!shotOk) ok = false;
-      saveQueueState(branch, state);
-    }
-  } else {
-    ok = generateSegmentStage(seg.id, stage);
-  }
+  // 2026-12-27 用戶定：常規一采／二采一律整段一個 Tela storyboard job；每鏡自己的場景 CAM_A/B、角色圖、
+  // 本鏡白模 clip 透過 shots[].refs 傳入同一 job（不再因 refs 不一致退回逐鏡 job）。
+  // 逐鏡 job 僅用於審計後發現問題鏡的 --stage <stage> --code X --force 重抽（上方 explicit 分支）。
+  const ok = generateSegmentStage(seg.id, stage);
   if (ok) okCount += 1;
   saveQueueState(branch, state);
 }
