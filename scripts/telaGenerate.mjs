@@ -60,9 +60,12 @@ const DEFAULTS = {
     expand: 15,
     feather: 16,
     prompt: '保持人物原有五官、表情、膚色和光照，面部清晰自然。',
-    maxPartSeconds: 60,
+    maxPartSeconds: 60, // 舊整片切段參數（已停用）；人臉修復現只准 --plan 問題分鏡，且每鏡必須嚴格 <60 秒（<1440 幀 @24fps）
   },
 };
+
+const FACEFIX_STRICT_LIMIT_SECONDS = 60; // 人臉修復硬限制：每段必須嚴格少於 60 秒（<1440 幀 @24fps），等於 60 秒都拒絕
+const FACEFIX_STRICT_LIMIT_FRAMES = 1440;
 
 const TEMPORAL_MOTIONS = ['auto_adaptive_4x', 'auto_adaptive_3x', 'auto_adaptive_2x', 'full_2x', 'full_3x', 'full_4x'];
 
@@ -152,7 +155,7 @@ function helpText() {
   --promptFile <文字檔>         單鏡重抽：直接使用該檔作為提示詞（例：該分鏡的 [Shot N] 提示詞），不掃描 A–E
   --negativePromptFile <文字檔> 單鏡重抽反向提示詞（未指定時沿用素材資料夾 np.txt）
   --refs <檔案1,檔案2,...>      單鏡重抽或舊式同段共用時指定參考圖（最多 9 張，依 <Picture 1..K> 順序）；整段 storyboard 的逐鏡 refs 寫在 shots[].refs
-  --plan <subShotPlan.json>     人臉修復專用：只修計畫內的分鏡區間，再合成回原成片（其餘保留、音軌對齊）
+  --plan <subShotPlan.json>     人臉修復必填：只修計畫內的問題分鏡區間（每鏡必須 <60 秒），再合成回原成片（其餘保留、音軌對齊）
   --projectDir <資料夾>        分支／輸出根目錄；預設由素材資料夾自動推斷，產物存到 <projectDir>/T-007 並產生 HTML 報告
   --audio <generate|forced|none> 輸出音軌模式，預設 generate
   --upscalerModel <模型>       超分模型，預設 relayvsr-x2
@@ -160,7 +163,7 @@ function helpText() {
   --pollMs <3000>              輪詢間隔毫秒
   --generateMissing            素材缺失且已獲使用者同意時，以 T-004 提示詞（H3-Image）生成缺失素材
   --generateAssets <C01,SC01>  搭配 --generateMissing，只生成指定 T-004 資產
-  --faceFix                    生成完成後自動對成片執行高清修臉
+  --faceFix                    （已停用）只准用 人臉修復 --plan 指定問題分鏡，禁止自動整片修臉
   --faceFixStrength <0.45>     高清修臉重繪幅度（0.01–1），預設 0.45
   --faceFixPrompt <文字>       高清修臉提示詞，預設保持五官、表情、膚色與光照
   --faceFixSteps <N>           高清修臉步數，預設沿用場景步數
@@ -197,11 +200,11 @@ function helpText() {
   （存為 refs/t003_<資產ID>.png；NP 缺失則以 T-004 負面詞合併寫入 np.txt），再繼續生成。
 
 人臉修復（facefix）：
-  指令「人臉修復」對 --source 指定影片（預設最新成片）先以 Tela /api/face-mask 掃描人臉、
-  產生遮罩，再以 facefix 局部重繪修復人臉；單段最長 60 秒，超過會自動切段、逐段修復後拼接。
-  加 --plan <subShotPlan.json>：只修計畫內的分鏡（切出該鏡 → facefix → subShotConcat 替回），
+  只准修 T-008 審計判出有問題的分鏡，必須用 --plan <subShotPlan.json> 指定（無 --plan 直接拒絕）；
+  每個分鏡（計畫 item）必須嚴格少於 60 秒（<1440 幀 @24fps），等於或超過 60 秒直接報錯拒絕。
+  流程：切出該鏡 → /api/face-mask 掃描 → facefix 局部重繪 → subShotConcat 替回原成片（其餘保留、原音軌對齊）。
   其餘畫面與原音軌保留。
-  生成指令加 --faceFix 可在完成後自動修臉。
+  已停用整片人臉修復、自動切段拼接及生成指令 --faceFix 自動整片修臉。
 
 時域去拖影（Temporal Latent Upscaler，僅 T-008 審計後的單鏡修復）：
   預設關閉，不是抽卡／一采／二采／超分的常規階段。只有 T-008 Step4 第 9 項判出某分鏡有殘影／拖影／鬼影
@@ -1783,29 +1786,6 @@ function runAutoAudit(opts, job, project) {
   console.log('[audit] T-008 證據已準備完成；請依 T-008 逐幀審計並產出報告。');
 }
 
-// 以 ffmpeg 將長影片切成 ≤maxSeconds 的片段（facefix 單段上限 60 秒）
-function splitVideoForFaceFix(srcPath, outDir, maxSeconds) {
-  const probe = probeVideo(srcPath);
-  const duration = Number(probe.duration) || 0;
-  if (duration <= maxSeconds + 0.5) return [srcPath];
-  const parts = [];
-  const count = Math.ceil(duration / maxSeconds);
-  for (let index = 0; index < count; index += 1) {
-    const start = index * maxSeconds;
-    const length = Math.min(maxSeconds, duration - start);
-    if (length < 0.3) continue;
-    const out = join(outDir, `part_${String(index + 1).padStart(2, '0')}.mp4`);
-    const result = spawnSync('ffmpeg', [
-      '-y', '-ss', String(start), '-t', String(length), '-i', srcPath,
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out,
-    ], { encoding: 'utf8', windowsHide: true });
-    if (result.status !== 0) throw new Error(`ffmpeg 切段失敗：${(result.stderr || '').slice(-300)}`);
-    parts.push(out);
-  }
-  return parts;
-}
-
 // 對單一片段執行 Tela 高清修臉：掃描人臉 → 產生遮罩 → facefix 局部重繪
 async function faceFixPart(baseUrl, partPath, { paths, loras, opts, scene }) {
   const uploaded = await uploadMedia(baseUrl, partPath);
@@ -1858,22 +1838,6 @@ async function faceFixPart(baseUrl, partPath, { paths, loras, opts, scene }) {
   });
   console.log(`[faceFix] 已建立修臉任務 ${job.id}（${scan.boxes.length} 幀、重繪幅度 ${opts.faceFixStrength}）`);
   return await waitForJob(baseUrl, job.id, opts.pollMs);
-}
-
-// 拼接多段修臉影片（優先無損 copy，失敗則重編碼）
-function concatFaceFixParts(partOutputs, outPath) {
-  const listFile = join(dirname(outPath), `concat_${Date.now()}.txt`);
-  writeFileSync(listFile, partOutputs.map(file => `file '${file.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'), 'utf8');
-  let result = spawnSync('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', outPath], { encoding: 'utf8', windowsHide: true });
-  if (result.status !== 0) {
-    result = spawnSync('ffmpeg', [
-      '-y', '-f', 'concat', '-safe', '0', '-i', listFile,
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac', '-b:a', '192k', outPath,
-    ], { encoding: 'utf8', windowsHide: true });
-  }
-  try { rmSync(listFile, { force: true }); } catch { /* 忽略清理失敗 */ }
-  if (result.status !== 0) throw new Error(`ffmpeg 拼接失敗：${(result.stderr || '').slice(-300)}`);
 }
 
 // 人臉修復（單鏡計畫）：只修 subShotPlan.json 指定的分鏡，再替回原成片（其餘保留、音軌對齊）
@@ -2000,6 +1964,7 @@ async function runFaceFixCommand(opts, baseUrl, presetJob) {
 }
 
 async function runGenerate(command, opts, baseUrl) {
+  if (opts.faceFix) throw new Error('已停用 --faceFix 生成後自動整片修臉：人臉修復只准用「人臉修復 --plan <subShotPlan.json>」指定審計有問題的分鏡，且每鏡必須嚴格少於 60 秒');
   if (!opts.folder) throw new Error('缺少素材資料夾：請在指令後提供資料夾路徑，或使用 --folder <資料夾>');
   const { paths, loras } = await resolveDefaults(baseUrl);
   // 時域去拖影（Temporal Latent Upscaler）：僅 T-008 審計後的單鏡一采修復；與二采／超分／錨點／facefix 互斥（引擎守衛）
@@ -2134,11 +2099,6 @@ async function runGenerate(command, opts, baseUrl) {
   const finished = await waitForJob(baseUrl, job.id, opts.pollMs);
   const project = saveProjectOutputs(opts, finished);
   printResult(baseUrl, finished, project);
-  // 可選：生成完成後自動對成片執行高清修臉
-  if (opts.faceFix) {
-    console.log('[faceFix] 生成完成，開始自動高清修臉 ...');
-    await runFaceFixCommand({ ...opts, source: finished.id }, baseUrl, finished);
-  }
   // 生成完成後自動進行 T-008 逐幀審計證據準備
   runAutoAudit(opts, finished, project);
 }
