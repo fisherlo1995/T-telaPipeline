@@ -377,13 +377,13 @@ export function validateSegmentCommonRefs(segmentId, segmentItems) {
   if (!segmentItems.length) return [];
   const first = segmentItems[0];
   const base = (first.refs || []).map(String);
-  if (!base.length) throw new Error(`段 ${segmentId} ${first.code} 缺少 refs（分段 storyboard 需整段共用 1–9 張圖＋可選 1 支白模影片）`);
+  if (!base.length) throw new Error(`段 ${segmentId} ${first.code} 缺少 refs（舊相容摘要需第一鏡至少 1 張圖；現行生成改走逐鏡 shots[].refs，不再呼叫本函式）`);
   const limitErr = refsLimitError(base, `${segmentId}/${first.code}`);
   if (limitErr) throw new Error(`段 ${segmentId} refs 超限：${limitErr}`);
   const norm = (list) => (list || []).map((p) => resolve(String(p)).toLowerCase()).join('|');
   for (const item of segmentItems.slice(1)) {
     if (norm(item.refs) !== norm(base)) {
-      throw new Error(`段 ${segmentId} 分鏡 ${item.code} 的 refs 與 ${first.code} 不一致：TELA 分段 storyboard 一個 job 只支援一組全域 refs（${base.length} 張 ≤9），請先在 T-006 對齊同段各鏡 refs 順序與編號`);
+      throw new Error(`段 ${segmentId} 分鏡 ${item.code} 的 refs 與 ${first.code} 不一致（僅舊版同段共用摘要相容檢查；現行同一 storyboard job 以 shots[].refs 逐鏡傳入，不呼叫本函式）`);
     }
   }
   return base;
