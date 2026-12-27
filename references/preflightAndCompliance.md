@@ -28,12 +28,12 @@
 - **C 人和物**：每個人、關鍵道具、場景都有實際參考圖或文字錨點；動作用到的東西有著落；匿名群演寫五官隨機／各不相同、人數寫死；場景圖朝向與使用鏡頭一致；每鏡 `refs` 只列本鏡實際使用（TELA 0–9 張），不四圖池、不列未用圖；含 `Cxx` 角色鏡必有 `Cxx.PNG`＋`Cxx_FACE.PNG`；產品只一件、包裝／接口／文字不被改動。
 - **D 動作**：動作寫成可拍過程，停只因被擋／被抓／落空；每人開始體態＝上一鏡結束體態，體態變化在鏡頭內完成；出鏡的人有反應表演；打鬥／特效有物理因果與接觸點；唔把多步動作塞入短鏡；爆炸／粉霧吞沒鏡要符合 T-007 五鎖（起爆中心／時序／消失／音效／延續）。
 - **E 戲**：群演反應前有看得見的原因；台詞照最新劇本（R 系列照已通過 `script.json`／`dialogueMap.to`），逐字不重複、不漏字、不改序；情緒／表演唔靠抽象形容詞堆砌。
-- **F 技術**：T-005 存在時跑 `segmentCheck.mjs`（T5-G1–G18）並 PASS；TELA 逐鏡 `alignedFrames = 5 + 17k`、每段 `<60 秒` 且切在分鏡邊界、H3 六段齊、每鏡只有 `[Shot 1]`、無時碼、`<d>[Mandarin]` 台詞原文成對、CN／EN 台詞逐字一致、無字幕／水印／Logo／UI 衛生句在、負面詞不與正文打架；參考圖符合 TELA 限制。
+- **F 技術**：T-005 存在時跑 `segmentCheck.mjs`（T5-G1–G18）並 PASS；TELA 逐鏡 `alignedFrames = 5 + 17k`、每段 ≤32 鏡（已移除 60 秒限制；≤32 鏡＝單一段 A 全片）且切在分鏡邊界、H3 六段齊、每鏡只有 `[Shot 1]`、無時碼、`<d>[Mandarin]` 台詞原文成對、CN／EN 台詞逐字一致、無字幕／水印／Logo／UI 衛生句在、負面詞不與正文打架；參考圖符合 TELA 限制。
 
 ## 2. 十道硬門（任一 FAIL 即不得進 Step 1；不適用寫 `N/A`＋原因）
 
 ### 2.1 包絡硬門
-- **逐鏡 H3 Ref2VA 稿**：每鏡 `frames = 5 + 17k`（≥5 幀、24fps）；`alignedSec = alignedFrames / 24`；分段 `Σ frames < 1440`、切點只在分鏡邊界、`segments[]` 覆蓋全部鏡不重不漏；H3 六段標題順序齊：`subject_definitions:`／`summary:`／`retention_analysis:`／`detailed_description:`／`overall_soundscape:`／`non_diegetic_music:`；每鏡只有一個 `[Shot 1]`、無時碼、`<d>` 成對且含語言標籤。
+- **逐鏡 H3 Ref2VA 稿**：每鏡 `frames = 5 + 17k`（≥5 幀、24fps）；`alignedSec = alignedFrames / 24`；分段 `每段 ≤32 鏡（已移除 60 秒／≤32 鏡（已移除 60 秒／1440 幀限制）限制）、切點只在分鏡邊界、`segments[]` 覆蓋全部鏡不重不漏；H3 六段標題順序齊：`subject_definitions:`／`summary:`／`retention_analysis:`／`detailed_description:`／`overall_soundscape:`／`non_diegetic_music:`；每鏡只有一個 `[Shot 1]`、無時碼、`<d>` 成對且含語言標籤。
 - **Seedance 2.5 段級稿（如有）**：目標版本／Tmax 已解析（2.0 ≤15 秒；2.5 ≤30 秒）；一行合法段標題＋依次五欄；每段字符、時長與需顯示時碼連續性合法；欄目只按獨占整行標題識別，正文引用的 `【欄目名】` 不計為額外欄目。
 
 ### 2.2 模型可見載荷門

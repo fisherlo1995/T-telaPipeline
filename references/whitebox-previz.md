@@ -63,7 +63,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 - 路徑：`<branch>`＝`<Projects>\<productSlug>\<videoSlug>`（本機 Projects 根預設 `E:\projects`）。
 - R 技能在 `R-001/whitebox/`、`R-004/whitebox/`；G 技能在 `G-003/whitebox/`；spec 檔名一律 `previz.json`。
 - 場景同源母版（`--clay`）輸出到 `R-004/sceneAssets/`、`G-003/sceneAssets/`（默認 `<previz.json 所在目錄>\scene`）；每 scene 約 3 秒內出齊 `SCxx_PLAN_TOPDOWN.png`／`SCxx_PLAN_annot.png`／`SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png`＋`clay_manifest.json`（2048×1152）；只作母版，**不入 refs**；寫實空景錨圖 `R-004/refs/SCxx_CAM_A.png`／`SCxx_CAM_B.png` 以 clay 為第一參考圖渲出，經 `sceneAssetAuditCheck.mjs --folder <branch>` PASS 才入 refs。
-- **渲染耗時（本機 RTX 3070 Ti／i7-12700K 實測）**：Workbench 1080×1920@24fps 約 **0.2–0.6 s／幀**（含 Blender 每鏡一次進程啟動開銷約 7–15 秒）；一段 60 秒（1440 幀）約 **10–18 分鐘**；3–5 秒單鏡約 **15–30 秒**。靜格（`--stills`）每次進程啟動 7–15 秒但只出 1 格，**不要逐格啟動**。
+- **渲染耗時（本機 RTX 3070 Ti／i7-12700K 實測）**：Workbench 1080×1920@24fps 約 **0.2–0.6 s／幀**（含 Blender 每鏡一次進程啟動開銷約 7–15 秒）；一段 60 秒（≤32 鏡（已移除 60 秒／1440 幀限制））約 **10–18 分鐘**；3–5 秒單鏡約 **15–30 秒**。靜格（`--stills`）每次進程啟動 7–15 秒但只出 1 格，**不要逐格啟動**。
 - 執行建議：白模渲染喺本機 GPU 上跑，**若 TELA 隊列正忙（GPU 滿載），先等空檔或排在其他 TELA 生成前後**；不得 cancel／kill／重啟 TELA 進程（見 T 鐵則 15）。`spawnSync` 已 `windowsHide`，無窗口彈出。
 
 ---
