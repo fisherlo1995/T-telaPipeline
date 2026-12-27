@@ -352,7 +352,7 @@ TELA 的「接上一分鏡」**不是重疊幀**——重疊 0 幀。`shots[].ch
 
 | 階段 | 預設 | 說明 |
 | --- | --- | --- |
-| 一采 | `Ref2VA`（0 refs 時自動 `T2VA`）／`0.5 MP`／依使用者比例 | **逐鏡 refs（含路人／群眾鏡必須 0 張主角參考圖）**：同段 refs 相同才整段 storyboard job，`shotQueue.mjs --stage first --auto` 遇逐鏡 refs 不同／0 refs 會自動改逐鏡生成；問題鏡 `--code A5 --force` 單鏡重抽 |
+| 一采 | `Ref2VA`／`0.5 MP`／依使用者比例；每鏡自己的 refs 決定該鏡是否用圖或純文字 | **逐鏡 refs（含路人／群眾鏡必須 0 張主角參考圖）**：同段固定一個 storyboard job，`shots[].refs` 每鏡獨立（含本鏡白模 `<Video 1>`）；問題鏡 `--code A5 --force` 單鏡重抽 |
 | 一采用戶確認 | 全片 `master_first.mp4` | 一采全 PASS→`shotConcat --stage first --segment all`→發用戶確認→`shotQueue --approve first --note "…"`；未確認不得二采 |
 | 二采 | 整段 canvas 精修（來源＝該段一采母版 `A_first.mp4`） | `--stage second --auto`（一采確認有效才執行）；問題鏡 `--code A5 --force`（來源＝該鏡 `A5.mp4`） |
 | 二采用戶審批 | 全片 `master_second.mp4` | 二采全 PASS→`shotConcat --stage second --segment all`→發用戶審批→用戶說通過→`shotQueue --approve second --note "…"`；未通過不得超分 |

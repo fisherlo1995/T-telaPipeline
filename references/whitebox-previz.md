@@ -14,7 +14,7 @@
 | ① | **R-001 拆解＋原片資產圖之後**（R 技能） | **原片白模影片**：按 `R-001/teardown.json` 的 `shots[]`（鏡號／時間碼／鏡長／景別／運鏡／主體走位）用白模重現原片的機位、走位與時序，先看「原片結構白模」 | `R-001/whitebox/` | `teardown.shots[].startSec/endSec`（24fps 換算；每鏡一 clip） |
 | ② | **R-004 資產圖全部生成並獲通過之後、R-005 之前**（R 技能） | **分鏡白模影片**：按 `R-004/storyboard.json`（逐鏡 `compositionLock`：景別／機位／角度／主體位置／視線／軸線／焦段）＋`R-003/script.json` 時間碼，用白模演一遍改編後的分鏡 | `R-004/whitebox/` | 每鏡 `frames = 5 + 17k`（與 R-005 `segments.json` 對齊後逐字一致） |
 | ②' | **G-003 資產圖全部生成並獲通過之後、G-004 之前**（G 系列） | 同上（分鏡白模影片），先看白模再整理素材 | `G-003/whitebox/` | 每鏡 `frames = 5 + 17k`（與 G-004 `segments.json` 一致） |
-| ③ | **T-007 一采**（T 技能） | 逐鏡白模 clip 直接送入 TELA 當**參考影片 `<Video 1>`**（機位／走位／動作時序參考）；T 不另生成白模，只「使用」 | 由 `shotPlanLib` 自動從 `R-004/whitebox/clips/<code>.mp4`（或 `G-003/whitebox/clips/<code>.mp4`）接入該鏡 `refs` | 與 segments.json 的 `frames` 相同（白模 clip 幀數＝該鏡生成幀數） |
+| ③ | **T-007 一采**（T 技能） | 逐鏡白模 clip 送入 TELA 當**參考影片 `<Video 1>`**（機位／走位／動作時序參考）；T 不另生成白模，只「使用」 | 由 `shotPlanLib` 自動從 `R-004/whitebox/clips/<code>.mp4`（或 `G-003/whitebox/clips/<code>.mp4`）接入該鏡 `refs`，再由 `shotQueue` 寫進同段一個 storyboard job 的 `shots[].refs`（逐鏡獨立，不退回逐鏡 job） | 與 segments.json 的 `frames` 相同（白模 clip 幀數＝該鏡生成幀數） |
 
 > ②/②' 的「分鏡白模」＝**進 R-005／G-004 整理素材之前**的預演：先看白模確認機位、走位、時序無誤，再寫提示詞與 `telaAssets`；白模 clip 同時就是 T-007 的 `<Video 1>` 參考。
 
@@ -168,8 +168,8 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 ## 6. T 技能（T-007）如何使用白模影片
 
 - **T 不生成白模**，只讀 `<branch>/R-004/whitebox/clips/<code>.mp4`（R 系列）或 `<branch>/G-003/whitebox/clips/<code>.mp4`（G 系列）；亦可用 `segments.json` 的 `shots[].whiteboxClip` 明確指定（相對 branch 或絕對路徑）。
-- `T-telaPipeline/scripts/shotPlanLib.mjs` 的 `buildShotPlan` 會自動把該鏡白模 clip **附到該鏡 `refs` 尾端**（`item.whiteboxClip` 記錄路徑；每次 `shotQueue` 啟動用 `syncWhiteboxRefs` 對齊既有 `shotQueue.json`）；`shotQueue` 傳 `--refs` 給 `telaGenerate`，TELA 將影片獨立編號為 **`<Video 1>`**（圖片仍是 `<Picture 1..N>`，最多 9 張；白模影片不佔 9 張圖片名額，且每鏡只准 1 支影片）。
-- 由於同段各鏡各自有不同白模 clip（refs 簽名不同），`shotQueue` 會自動走**逐鏡生成（perShotRefs）**，每鏡只送本鏡圖片 refs＋本鏡白模 `<Video 1>`（符合「路人鏡不共用主角圖」的原有規則）。
+- `T-telaPipeline/scripts/shotPlanLib.mjs` 的 `buildShotPlan` 會自動把該鏡白模 clip **附到該鏡 `refs` 尾端**（`item.whiteboxClip` 記錄路徑；每次 `shotQueue` 啟動用 `syncWhiteboxRefs` 對齊既有 `shotQueue.json`）；`shotQueue` 把整段各鏡的 `refs` 寫入同一 storyboard 計畫的 `shots[].refs`，`telaGenerate` 逐鏡上傳並保留每鏡自己的 **`<Video 1>`**（圖片仍是每鏡本地 `<Picture 1..N>`，最多 9 張；白模影片不佔 9 張圖片名額，且每鏡只准 1 支影片）。
+- **整段一個 job，不是逐鏡 job（2026-12-27 修正）**：同段各鏡各自帶不同白模 clip、不同圖片組合或 0 refs，全部由 `shots[].refs` 在同一個 TELA storyboard job 內逐鏡套用（TELA 服務端原生支援），`shotQueue --stage first --auto` 不再因 refs 不一致退回逐鏡生成；也符合「路人鏡不共用主角圖」。只有 T-008 審計後個別問題鏡才用 `--code <鏡> --force` 單鏡重抽（仍帶本鏡白模 `<Video 1>`）。
 - **提示詞硬規則**：R-005／G-004 的每鏡 `h3.cn`／`h3.en`／`telaAssets/prompts/<code>.txt`（及 `videoPrompts.json`）必須有一行白模參考句（同一角色全片一致寫法）：
   - EN：`WHITEBOX PREVIZ REFERENCE: <Video 1> is a low-poly gray-box blocking previz for this shot only — follow its camera angle, lens/framing, subject blocking, screen direction and action timing; do NOT copy its clay colors, primitive shapes or lighting; final look comes from <Picture N> references and the description below.`
   - CN：`白模預演參考：<Video 1> 僅為本鏡灰盒走位預演——鏡位、焦段構圖、主體走位、螢幕方向與動作時序一律跟 <Video 1>；不得照抄其白模顏色、幾何造型或燈光；最終質感以 <Picture N> 資產參考與以下描述為準。`
