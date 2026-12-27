@@ -202,8 +202,7 @@ function helpText() {
 人臉修復（facefix）：
   只准修 T-008 審計判出有問題的分鏡，必須用 --plan <subShotPlan.json> 指定（無 --plan 直接拒絕）；
   每個分鏡（計畫 item）必須嚴格少於 60 秒（<1440 幀 @24fps），等於或超過 60 秒直接報錯拒絕。
-  流程：切出該鏡 → /api/face-mask 掃描 → facefix 局部重繪 → subShotConcat 替回原成片（其餘保留、原音軌對齊）。
-  其餘畫面與原音軌保留。
+  流程：切出該鏡 → /api/face-mask 掃描 → facefix 局部重繪 → subShotConcat 替回原成片（其餘畫面與原音軌保留）。
   已停用整片人臉修復、自動切段拼接及生成指令 --faceFix 自動整片修臉。
 
 時域去拖影（Temporal Latent Upscaler，僅 T-008 審計後的單鏡修復）：

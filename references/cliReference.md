@@ -86,7 +86,7 @@
 | `--firstFrame <圖片路徑>` | 局部重抽首幀（通常為上一段尾幀圖）；單鏡模式帶入 `firstFrame`（Ref2VA 引導，跨鏡人物替換不建議） |
 | `--lastFrame <圖片路徑>` | 尾幀引導圖（可選；Ref2VA 鏡頭內動作引導用，不建議跨鏡人物替換） |
 | `--refs <檔案1,檔案2,...>` | 單鏡模式（`--promptFile`）指定該段參考圖，最多 9 張、依段內 `<Picture 1..K>` 順序；覆蓋素材池全部 refs（分段參考圖預算用） |
-| `--plan <subShotPlan.json>` | 人臉修復專用：只修計畫內的分鏡區間，再合成回原成片（其餘保留、音軌對齊） |
+| `--plan <subShotPlan.json>` | **人臉修復必填**（2026-12-27）：只修 T-008 審計有問題的分鏡區間；每鏡必須**嚴格少於 60 秒（<1440 幀 @24fps，等於 60 秒也拒絕）**；無 `--plan` 直接拒絕；再合成回原成片（其餘保留、音軌對齊） |
 | `--promptFile <文字檔>` | 單鏡重抽：直接使用該檔作為提示詞（例：該分鏡的 `[Shot N]` 提示詞），不掃描 A–E |
 | `--shotsFile <storyboard.json>` | 分段 storyboard 模式：一個 job 多分鏡整段生成（`shots[]` 含 `prompt`／`promptFile`、`promptNeg`、`frames` 17k+5、可選 `seed`／`cfg`／`chain`；≤32 鏡；同 job 共用 `--refs` 全域參考圖；與 `--promptFile` 互斥）；亦可用於任意影片來源的整段二采 |
 | `--negativePromptFile <文字檔>` | 單鏡重抽反向提示詞（未指定時沿用素材資料夾 `np.txt`） |
@@ -96,7 +96,7 @@
 | `--pollMs <3000>` | 輪詢間隔 |
 | `--generateMissing` | 素材缺失且已獲使用者同意時，以 T-004 提示詞（H3-Image）生成缺失素材 |
 | `--generateAssets <C01,SC01>` | 搭配 `--generateMissing`，只生成指定 T-004 資產 |
-| `--faceFix` | 生成完成後自動對成片執行高清修臉 |
+| `--faceFix` | **（已停用）** 禁止生成後自動整片修臉；人臉修復只准用 `人臉修復 --plan` 指定問題分鏡（每鏡 <60 秒） |
 | `--faceFixStrength <0.45>` | 高清修臉重繪幅度（0.01–1），預設 `0.45` |
 | `--faceFixPrompt <文字>` | 高清修臉提示詞 |
 | `--faceFixSteps <N>` | 高清修臉步數，預設沿用場景步數 |
@@ -140,7 +140,7 @@ node T-telaPipeline/scripts/telaGenerate.mjs 抽卡 --folder "<分支目錄>" --
   --negativePromptFile "<分支目錄>/T-006/telaAssets/prompts/np.txt" \
   --refs "<分支目錄>/T-006/telaAssets/refs/1.PNG,<分支目錄>/T-006/telaAssets/refs/2.PNG,<分支目錄>/T-006/telaAssets/refs/10.PNG"
 
-# 人臉修復只修有問題分鏡再合成（先用 subShotPlan.mjs 產生 subShotPlan.json）
+# 人臉修復只修有問題分鏡再合成（必須先用 subShotPlan.mjs --codes <問題鏡> 產生 subShotPlan.json；每鏡必須嚴格 <60 秒／<1440 幀）
 node T-telaPipeline/scripts/telaGenerate.mjs 人臉修復 --folder "<分支目錄>" --source <舊jobId> \
   --plan "<分支目錄>/T-008/localRegen/subShotPlan.json"
 

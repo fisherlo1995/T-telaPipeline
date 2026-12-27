@@ -75,7 +75,7 @@ metadata:
 | `二采` | 只進行一鍵二采 | 對既有成片做 canvas 精修（不重跑一采、不超分） |
 | `二采+超分` | 同時進行一鍵二采與超分 | 對既有成片先二采，再於同一任務接續超分 |
 | `超分` | 只進行一鍵超分 | 對既有成片做像素超分（可對已超分成片再次超分） |
-| `人臉修復` | 使用 Tela 高清修臉（facefix） | 對 `--source` 影片先 `/api/face-mask` 掃描人臉並產生遮罩，再以 `facefix` 局部重繪；單段最長 60 秒，超過自動切段修復後拼接；加 `--plan subShotPlan.json` 只修指定分鏡再合成回原成片 |
+| `人臉修復` | 使用 Tela 高清修臉（facefix） | **只准修 T-008 審計有問題分鏡，必須加 `--plan subShotPlan.json`（無 `--plan` 直接拒絕）**；每鏡必須**嚴格少於 60 秒（<1440 幀 @24fps，等於 60 秒也拒絕）**；切出該鏡 → `/api/face-mask` 掃描 → `facefix` 局部重繪 → `subShotConcat` 替回原成片；已停用整片切段修復及生成後 `--faceFix` |
 
 英文別名：`draw`、`test`、`final`、`secondPass`、`secondPassUpscale`、`upscale`、`faceFix`。
 
@@ -201,11 +201,11 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
    - 使用者同意後，加 `--generateMissing` 重跑：腳本以 Tela `H3-Image` 依 T-004 提示詞生成缺失參考圖（存為 `refs/t003_<資產ID>.png`；可用 `--generateAssets C01,SC01` 指定資產）；NP 缺失則以 T-004 負面詞合併寫入 `prompts/np.txt`。
    - 分鏡提示詞（A–E）缺失時 T-004 無法補（需 T-003／T-005），腳本會報錯提示先補分鏡提示詞。
 7. **人臉修復（facefix）**：
-   - 獨立指令：`人臉修復 --folder <分支目錄> --source <jobId或影片路徑>`（省略 `--source` 取最新完成成片）。
-   - 人臉有問題時**優先使用 Tela 高清修臉**（`facefix`），不要為人臉問題重抽整鏡。
-   - **只修有問題分鏡（推薦）**：先 `subShotPlan.mjs --at "<秒>"` 產生 `subShotPlan.json`，再加 `--plan "<subShotPlan.json>"`：腳本切出該分鏡 → facefix → `subShotConcat.mjs` 替回原成片（其餘保留、原音軌對齊）。
-   - Tela 單次 facefix 最長 60 秒：整片模式超過 60 秒會自動以 ffmpeg 切段、逐段修臉後拼接；單鏡模式每鏡一定 ≤60 秒。
-   - 生成指令加 `--faceFix`：生成完成後自動對新成片執行高清修臉。
+   - 獨立指令：`人臉修復 --folder <分支目錄> --source <jobId或影片路徑> --plan "<subShotPlan.json>"`（省略 `--source` 取最新完成成片；**冇 `--plan` 直接報錯拒絕**）。
+   - 人臉有問題時**優先使用 Tela 高清修臉**（`facefix`），只修審計判出有問題的分鏡，不要為人臉問題重抽整鏡。
+   - **只修有問題分鏡（唯一允許方式）**：先 `subShotPlan.mjs --codes "<問題鏡>"`（或 `--at "<秒>"`）產生 `subShotPlan.json`，必須加 `--plan "<subShotPlan.json>"`：腳本逐鏡切出 → facefix → `subShotConcat.mjs` 替回原成片（其餘保留、原音軌對齊）。
+   - **硬限制（2026-12-27 用戶定）**：只准修 `--plan` 列出的問題分鏡；每個分鏡（item）必須**嚴格少於 60 秒（<1440 幀 @24fps），等於 60 秒或以上直接報錯拒絕**（計劃 item 與切出片段、掃描幀數三重檢查）；整片模式／自動切段拼接已停用。
+   - `--faceFix` 自動整片修臉已停用；生成指令加 `--faceFix` 會直接報錯，請生成後用 `人臉修復 --plan` 只修問題分鏡。
    - 參數：`--faceFixStrength`（預設 0.45）、`--faceFixPrompt`（預設「保持人物原有五官、表情、膚色和光照，面部清晰自然。」）、`--faceFixSteps`／`--faceFixSampler`（預設沿用場景）、`--faceFixExpand`（15）、`--faceFixFeather`（16）。
    - 輸出存到 `<分支目錄>/T-007/<來源>_facefix.mp4`（單鏡模式由 `subShotConcat.mjs` 輸出，不覆蓋舊成片）。
 8. **FL2VA 已移除（人物嚴重漂移，禁止使用）**：腳本已移除 `--fl2va` 選項與 FL2VA 專用 DiT 切換；分鏡重抽一律用 Ref2VA（`--promptFile`＋`--duration`，可選 `--firstFrame` 作鏡頭內引導，但不建議用於跨鏡人物替換）。WebUI 亦請勿使用 FL2VA 模式生成人物鏡頭。
