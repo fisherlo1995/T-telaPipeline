@@ -653,7 +653,7 @@ async function apiJson(baseUrl, path, init = {}) {
   try {
     response = await fetch(target, {
       ...init,
-      signal: init.signal ?? AbortSignal.timeout(30_000),
+      signal: init.signal ?? AbortSignal.timeout(300_000),
     });
   } catch (error) {
     throw new Error(`無法連接 Tela WebUI（${target}）：${error.message}`);
