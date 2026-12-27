@@ -224,7 +224,7 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
    - 之後**必須自動接續執行 T-008 流程**（逐張查看聯繫表、必要時回看原圖、輸出審計報告），不可只停在生成完成。
    - 可用 `--noAutoAudit` 關閉自動 T-008。
 11. **分段 storyboard 佇列（`shotQueue.mjs`，現行標準）：一整段＝一個 Tela storyboard job、A1→第 1 分鏡／A2→第 2 分鏡…、生成後才逐鏡審計與問題鏡重抽、兩道人工確認 Gate**
-   - 依據：`T-005` `shotPrompts[]` → `T-006` `prompts/A1.txt…`＋`telaAssetManifest.json` `shots[]`（每鏡 frames／refs；**每鏡自己的 refs 寫入 storyboard 的 `shots[].refs`，各鏡可不同、可 0 張；每鏡圖片 ≤9 張、影片 ≤1 支**）。T-007 把全片按原順序**平均分段、每段少於 60 秒、切點只在分鏡邊界**（例 63.792 秒＝1531 幀→A1–A12、B1–B12 兩段）；`A1`＝第一段第一個分鏡；`A1` 提示詞放 Tela 分鏡第 1 鏡、`A2` 第 2 鏡…。**已移除「每段不得少於 5 秒」規則**（TELA 最短 5 幀）。
+   - 依據：`T-005` `shotPrompts[]` → `T-006` `prompts/A1.txt…`＋`telaAssetManifest.json` `shots[]`（每鏡 frames／refs；**每鏡自己的 refs 寫入 storyboard 的 `shots[].refs`，各鏡可不同、可 0 張；每鏡圖片 ≤9 張、影片 ≤1 支**）。T-007 把全片按原順序**平均分段（已移除 60 秒限制：≤32 鏡時單一段 A＝全片；>32 鏡才按分鏡邊界平均切多段）、切點只在分鏡邊界**（例 63.792 秒＝1531 幀、≤32 鏡→單一段 A）；`A1`＝第一段第一個分鏡；`A1` 提示詞放 Tela 分鏡第 1 鏡、`A2` 第 2 鏡…。**已移除「每段不得少於 5 秒」規則**（TELA 最短 5 幀）。
    - 佇列狀態存 `<分支目錄>/T-007/shotQueue.json`（version 4、mode `storyboard`：`segments[]`、`segmentStages`、`approvals{first,second}`、逐鏡 `items[]`）；逐鏡成片命名：一采 `A1.mp4`、二采 `A1_second.mp4`、超分 `A1_upscale.mp4`；段 job 原片 `T-007/segments/<seg>_<stage>_job.mp4`；storyboard 計畫 `T-007/plans/<seg>_<stage>_storyboard.json`；母版 `T-007/master_first.mp4`／`master_second.mp4`／`master_upscale.mp4`（段母版 `A_first.mp4`…）；審計目錄 `<分支目錄>/T-008/shots/<A1>／<A1_second>／<A1_upscale>`。
    - **一采（整段 storyboard 單一 job）**：
      ```bash

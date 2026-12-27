@@ -33,7 +33,7 @@
 ## 2. 十道硬門（任一 FAIL 即不得進 Step 1；不適用寫 `N/A`＋原因）
 
 ### 2.1 包絡硬門
-- **逐鏡 H3 Ref2VA 稿**：每鏡 `frames = 5 + 17k`（≥5 幀、24fps）；`alignedSec = alignedFrames / 24`；分段 `每段 ≤32 鏡（已移除 60 秒／≤32 鏡（已移除 60 秒／1440 幀限制）限制）、切點只在分鏡邊界、`segments[]` 覆蓋全部鏡不重不漏；H3 六段標題順序齊：`subject_definitions:`／`summary:`／`retention_analysis:`／`detailed_description:`／`overall_soundscape:`／`non_diegetic_music:`；每鏡只有一個 `[Shot 1]`、無時碼、`<d>` 成對且含語言標籤。
+- **逐鏡 H3 Ref2VA 稿**：每鏡 `frames = 5 + 17k`（≥5 幀、24fps）；`alignedSec = alignedFrames / 24`；分段每段 ≤32 鏡（已移除 60 秒／1440 幀限制）、切點只在分鏡邊界；`segments[]` 覆蓋全部鏡不重不漏；H3 六段標題順序齊：`subject_definitions:`／`summary:`／`retention_analysis:`／`detailed_description:`／`overall_soundscape:`／`non_diegetic_music:`；每鏡只有一個 `[Shot 1]`、無時碼、`<d>` 成對且含語言標籤。
 - **Seedance 2.5 段級稿（如有）**：目標版本／Tmax 已解析（2.0 ≤15 秒；2.5 ≤30 秒）；一行合法段標題＋依次五欄；每段字符、時長與需顯示時碼連續性合法；欄目只按獨占整行標題識別，正文引用的 `【欄目名】` 不計為額外欄目。
 
 ### 2.2 模型可見載荷門
