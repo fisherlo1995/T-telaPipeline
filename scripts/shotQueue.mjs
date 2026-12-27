@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // T-007 分段 storyboard 佇列（繁體中文註釋）：一采起「一整段＝一個 Tela storyboard job」。
-// - 分段：T-007 平均分段、每段少於 60 秒、切點只在分鏡邊界；段內 A1→第 1 分鏡、A2→第 2 分鏡…（各分鏡提示詞放入 Tela storyboard shots[]）。
+// - 分段（2026-12-27 用戶定）：已移除每段 60 秒限制——≤32 鏡時單一段 A＝全片，一采／二采／超分全部「整片一個任務」生成；
+//   只保留 TELA 單次 storyboard ≤32 鏡硬上限（>32 鏡才按分鏡邊界平均切多段 A/B…）。段內 A1→第 1 分鏡、A2→第 2 分鏡…（各分鏡提示詞放入 Tela storyboard shots[]）。
 // - 一采：`--stage first --auto` 每段送 1 個多分鏡 job（Tela --shots 原生一次生成整段，saveShots 切回各鏡）→ 自動逐鏡 T-008 證據。
-// - 審計後問題鏡才單獨重抽：`--stage first --code A5 --force`（單鏡雙錨；只重抽該鏡）。
+// - 審計後問題鏡重抽：`--stage first --code A1,A7,A13 --force`（≥2 鏡）→ 合成**同一個** storyboard job 批量重抽（每鏡 chain:false 不接上一鏡），完成後按各鏡 frames 拆回獨立片段；單鏡或 --temporal 仍走原單鏡路徑。
 // - 人工確認 Gate（不可自動跳過）：
 //   一采全部 PASS → shotConcat --stage first --segment all 合成 master_first.mp4 → 發用戶確認 → 用戶確認後 --approve first --note "…"
 //   → 才可 `--stage second --auto`（每段 1 個整段 canvas 二采 job，來源=段一采母版 A_first.mp4）→ 逐鏡審計 → 問題鏡 `--stage second --code … --force`
@@ -26,7 +27,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
-  STAGES, STAGE_SUFFIX, STAGE_LABEL, T007_SCRIPTS, T008_SCRIPTS, blankStage, blankSegmentStage,
+  STAGES, STAGE_SUFFIX, STAGE_LABEL, T007_SCRIPTS, T008_SCRIPTS, blankStage, MAX_SEGMENT_SHOTS, partitionShots,
   loadQueueState, saveQueueState, probeFrameCount, extractFirstFrame, extractLastFrame,
   parseGenOutput, shotAuditPassed, auditDirFor, expectedStageFile, nowIso, buildQueueState,
   segmentMasterFile, fullMasterFile, segmentJobFile, storyboardPlanFile, fileSha256,
@@ -59,7 +60,9 @@ function log(message) { console.log(`[shotQueue] ${message}`); }
 
 const args = parseArgs(process.argv.slice(2));
 if (args.help) {
-  console.log('用法：node shotQueue.mjs --folder "<分支目錄>" --list｜--approve <first|second> --note "<用戶確認原文>"｜--stage <first|second|upscale> [--auto] [--segment A] [--code A1,A2] [--force] [--promptDir <dir>] [--firstFrame <png>] [--lastFrame <png>] [--noChain] [--skipAuditGate] [--noAudit] [--auditStatus] [--reset]');
+  console.log('用法：node shotQueue.mjs --folder "<分支目錄>" --list｜--approve <first|second> --note "<用戶確認原文>"｜--stage <first|second|upscale> [--auto] [--segment A] [--code A1,A2] [--force] [--promptDir <dir>] [--firstFrame <png>] [--lastFrame <png>] [--noChain] [--noBatch] [--skipAuditGate] [--noAudit] [--auditStatus] [--reset]');
+  console.log('  一采 --code 多鏡（例 A1,A7,A13 --force）：合成同一個 storyboard job 批量重抽（每鏡 chain:false 不接上一鏡；只受 TELA ≤32 鏡上限，已無 60 秒限制），完成後按各鏡 frames 拆回獨立片段');
+  console.log('  --noBatch：強制逐鏡單獨 job（舊行為）；--temporal 時域去拖影仍只支援單鏡');
   console.log('  T-008 審計後單鏡時域去拖影修復（僅一采）：--stage first --code <鏡> --force --temporal [auto_adaptive_4x|auto_adaptive_3x|auto_adaptive_2x|full_2x|full_3x|full_4x] [--temporalSteps 1|2] [--temporalModel <stem>]');
   console.log('    僅限「快速運鏡／快速動作」造成的殘影／拖影／鬼影；爆炸／煙塵／粉塵／粒子／火光／碎片／CG 等 VFX 特效鏡頭一律拒絕（detectVfxPrompt 守衛）→ 特效問題改普通一采重抽（不帶 --temporal）');
   console.log('    流程：剪出問題鏡頭→分離畫面/原音軌（保留原音軌）→只修畫面→修復畫面時長對齊原音軌→合成→才交付／拼接（見 temporalAv.mjs）');
@@ -284,7 +287,8 @@ function startAudit(code, stage, outFile) {
 
 // 建立一段的 storyboard 計畫（一個 Tela job 內每鏡獨立 refs：場景 CAM_A/B、角色圖、本鏡白模 <Video 1>；
 // 每鏡提示詞全文＋frames；A1→分鏡1、A2→分鏡2…）。逐鏡 refs 由 TELA shots[].refs 原生支援，
-// 不再因 refs 不一致退回逐鏡 job；逐鏡 job 只用於審計後 --code X --force 重抽。
+// 不再因 refs 不一致退回逐鏡 job；逐鏡 job 只用於審計後單鏡重抽（--code X --force）或 --temporal。
+// chain 必須讀 item.chain（2026-12-27 修 bug：之前硬寫 true 令「不接上一鏡」失效）。
 function writeStoryboardPlan(segmentId, stage) {
   const items = segmentItems(segmentId);
   if (!items.length) throw new Error(`段 ${segmentId} 沒有分鏡`);
@@ -306,7 +310,7 @@ function writeStoryboardPlan(segmentId, stage) {
       ...(promptNeg ? { promptNeg } : {}),
       frames: Number(item.frames),
       seed: -1,
-      chain: true,
+      chain: item.chain !== false, // 2026-12-27 修 bug：讀 item.chain（之前硬寫 true）；item.chain=false 即不接上一鏡
       promptFile,
       refs,
     };
@@ -528,11 +532,13 @@ function applyPerShotResult(item, stage, parsed, savedPath, meta = {}) {
     status: 'done',
     jobId: parsed.jobId || stageInfo.jobId || null,
     segmentJobId: null,
-    origin: 'perShot',
+    origin: meta.origin || 'perShot',
     file: outFile,
     frames: item.frames,
     sourceJobId: meta.sourceJobId || null,
     sourceFile: meta.sourceFile || null,
+    ...(meta.batchJobId ? { batchJobId: meta.batchJobId } : {}),
+    ...(Array.isArray(meta.batchCodes) ? { batchCodes: meta.batchCodes } : {}),
     audit: { status: 'pending', dir: auditDirFor(branch, item.code, stage), finishedAt: null },
     history,
     finishedAt: nowIso(),
