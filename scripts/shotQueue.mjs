@@ -27,7 +27,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
-  STAGES, STAGE_SUFFIX, STAGE_LABEL, T007_SCRIPTS, T008_SCRIPTS, blankStage, blankSegmentStage, MAX_SEGMENT_SHOTS, partitionShots,
+  STAGES, STAGE_SUFFIX, STAGE_LABEL, T007_SCRIPTS, T008_SCRIPTS, blankStage, blankSegmentStage, MAX_SEGMENT_SHOTS, partitionShots, FPS,
   loadQueueState, saveQueueState, probeFrameCount, extractFirstFrame, extractLastFrame,
   parseGenOutput, shotAuditPassed, auditDirFor, expectedStageFile, nowIso, buildQueueState,
   segmentMasterFile, fullMasterFile, segmentJobFile, storyboardPlanFile, fileSha256,
