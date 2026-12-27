@@ -212,7 +212,7 @@ function validateSpec(spec) {
       seen.add(String(s.code));
     }
     if (!Number.isInteger(Number(s && s.frames)) || Number(s && s.frames) < 1) errors.push(`${tag}: frames 必須是 >=1 的整數`);
-    else if (Number(s.frames) > 1440) warnings.push(`${tag}: frames=${s.frames} 超過 60 秒（1440 幀 @24fps）`);
+    // 2026-12-27 起已移除 60 秒（1440 幀）限制，不再就此警告
     if (s && s.set && !(s.set in sets)) errors.push(`${tag}: set "${s.set}" 不在 spec.sets（可用：${Object.keys(sets).join('、') || '無'}）`);
     const cam = s && s.camera;
     if (!cam || !Array.isArray(cam.keys) || !cam.keys.length) errors.push(`${tag}: 缺少 camera.keys（至少 [[1,[cx,cy,cz],[tx,ty,tz]]]）`);
