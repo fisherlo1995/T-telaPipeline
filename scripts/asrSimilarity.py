@@ -2,12 +2,18 @@
 """T-008 台詞相似度（升級 2026-12-25）：
 - 繁簡正規化；逐字用「帶聲調拼音＋多音字集合」比對，聲調不同（如 困 kùn→坤 kūn）不再算同音；
 - LCS 逐字比對，回報 lcs（0–1）、expectedPinyin、heardPinyin、mismatches（聽錯／漏讀的音節）。
+- 2026-12-28：阿拉伯數字按中文讀音比對（0→零 líng、9→九 jiǔ、4→四 sì…），避免劇本「UL94-V0」被 ASR 寫成「UL94V零」時把正確讀音誤判成錯讀；真讀錯（如 3C→飛C）仍 FAIL。
 stdin JSON: {"expected":"...","heard":"..."}
 stdout JSON: {"lcs":0.0-1.0,"lcsPrimary":..., "expectedPinyin":"...","heardPinyin":"...","mismatches":[{"expected":"困(kun4)","heard":"坤(kun1)"}],"missingCount":0,"extraCount":0}
 """
 import json, re, sys
 from zhconv import convert
 from pypinyin import pinyin, Style
+
+DIGIT_PY = {
+    "0": "ling2", "1": "yi1", "2": "er4", "3": "san1", "4": "si4",
+    "5": "wu3", "6": "liu4", "7": "qi1", "8": "ba1", "9": "jiu3",
+}
 
 
 def tokens(text):
@@ -24,6 +30,9 @@ def tokens(text):
             if not py:
                 py = [ch]
             out.append({"ch": ch, "set": set(py), "py": py[0]})
+        elif ch in DIGIT_PY:
+            t = ch.lower()
+            out.append({"ch": ch, "set": {t, DIGIT_PY[t]}, "py": DIGIT_PY[t]})
         elif ch.isalnum():
             t = ch.lower()
             out.append({"ch": ch, "set": {t}, "py": t})
