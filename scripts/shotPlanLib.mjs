@@ -1,4 +1,4 @@
-// T-007 分鏡佇列共用庫（零依賴，Node >= 18）：對齊 17k+5、T-007 分段（<60 秒、分鏡邊界）、A1/B1 命名、佇列讀寫、精準首尾幀抽取
+// T-007 分鏡佇列共用庫（零依賴，Node >= 18）：對齊 17k+5、分段（2026-12-27 起已移除 <60 秒限制：只受 TELA 單次 storyboard ≤32 鏡限制，全片 ≤32 鏡＝單一段 A 一個 job）、A1/B1 命名、佇列讀寫、精準首尾幀抽取
 // 設計依據：TELA chain 無重疊幀（0 幀），上一鏡最後一幀（frame N-1）作下一鏡 firstFrame keyframe，拼接為各鏡整段首尾相加。
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -9,9 +9,11 @@ import { fileURLToPath } from 'node:url';
 export const FPS = 24;
 export const MIN_FRAMES = 5;
 export const ALIGN_STEP = 17;
-export const MAX_SEGMENT_SEC = 60;
-export const MAX_SEGMENT_FRAMES = MAX_SEGMENT_SEC * FPS; // 必須「少於」60 秒：sum < 1440 幀
+// 2026-12-27 用戶定：移除 60 秒分段限制——一采／二采／超分全部以「整片一個任務」生成（≤32 鏡時單一段 A＝全片）。
+// 只保留 TELA 單次 storyboard job 最多 32 分鏡的硬上限；>32 鏡才按分鏡邊界平均切成多段。
 export const MAX_SEGMENT_SHOTS = 32; // TELA 單次 storyboard job 最多 32 分鏡（telaGenerate 硬檢）
+export const MAX_SEGMENT_SEC = null; // 已移除每段秒數上限（保留常數名僅為相容；null＝不限）
+export const MAX_SEGMENT_FRAMES = null; // 已移除每段幀數上限（保留常數名僅為相容；null＝不限）
 export const STAGES = ['first', 'second', 'upscale'];
 export const STAGE_SUFFIX = { first: '', second: '_second', upscale: '_upscale' };
 export const STAGE_LABEL = { first: '一采', second: '二采', upscale: '超分' };
@@ -51,19 +53,22 @@ export function isAlignedFrames(frames) {
   return Number.isInteger(frames) && frames >= MIN_FRAMES && (frames - MIN_FRAMES) % ALIGN_STEP === 0;
 }
 
-// 分段：把所有鏡按順序切成最少段，每段總幀數 < 1440（<60 秒），且盡量平均（最小化最大段長；同長再最小化平方和）
-export function partitionShots(shotFrames, maxFrames = MAX_SEGMENT_FRAMES) {
+// 分段（2026-12-27 起不再限制每段幀數／秒數）：只按 TELA 單次 storyboard 最多 32 鏡切分；
+// 全片 ≤32 鏡 → 單一段 A（覆蓋全片，不受 60 秒限制）；>32 鏡才按分鏡邊界切成最少段，並盡量平均（先最小化最大段長，同長再最小化平方和）。
+export function partitionShots(shotFrames) {
   const n = shotFrames.length;
   if (!n) return [];
-  for (const f of shotFrames) {
-    if (Number(f) >= maxFrames) throw new Error(`單鏡 ${f} 幀已達/超過每段上限 ${maxFrames} 幀（<60 秒），無法分段`);
-  }
   const prefix = [0];
-  for (const f of shotFrames) prefix.push(prefix[prefix.length - 1] + Number(f));
+  for (const f of shotFrames) {
+    const frames = Number(f);
+    if (!Number.isFinite(frames) || frames <= 0) throw new Error(`分鏡幀數無效：${f}`);
+    prefix.push(prefix[prefix.length - 1] + frames);
+  }
   // dp[k][i]：前 i 鏡切成 k 段的最佳 { max, sq, prev }
   const dp = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(null));
   dp[0][0] = { max: 0, sq: 0, prev: -1 };
-  for (let k = 1; k <= n; k += 1) {
+  const maxK = Math.ceil(n / MAX_SEGMENT_SHOTS);
+  for (let k = 1; k <= maxK; k += 1) {
     for (let i = 1; i <= n; i += 1) {
       let best = null;
       for (let j = k - 1; j < i; j += 1) {
@@ -71,7 +76,6 @@ export function partitionShots(shotFrames, maxFrames = MAX_SEGMENT_FRAMES) {
         if (!base) continue;
         if (i - j > MAX_SEGMENT_SHOTS) continue;
         const sum = prefix[i] - prefix[j];
-        if (sum >= maxFrames) continue;
         const cand = { max: Math.max(base.max, sum), sq: base.sq + sum * sum, prev: j };
         if (!best || cand.max < best.max || (cand.max === best.max && cand.sq < best.sq)) best = cand;
       }
@@ -79,10 +83,10 @@ export function partitionShots(shotFrames, maxFrames = MAX_SEGMENT_FRAMES) {
     }
   }
   let bestK = -1;
-  for (let k = 1; k <= n; k += 1) {
+  for (let k = 1; k <= maxK; k += 1) {
     if (dp[k][n]) { bestK = k; break; }
   }
-  if (bestK < 0) throw new Error(`無法把 ${n} 鏡切成每段 <${maxFrames} 幀且 ≤${MAX_SEGMENT_SHOTS} 鏡的分段`);
+  if (bestK < 0) throw new Error(`無法把 ${n} 鏡切成每段 ≤${MAX_SEGMENT_SHOTS} 鏡的分段`);
   const cuts = [];
   let i = n;
   for (let k = bestK; k >= 1; k -= 1) {
@@ -109,9 +113,9 @@ export function segmentLetter(index) {
 }
 
 // 由一組依序鏡頭（含 frames）產生 A1、A2…／B1… 代號與時間軸幀區間
-export function assignShotCodes(shots, maxFrames = MAX_SEGMENT_FRAMES) {
+export function assignShotCodes(shots) {
   const frames = shots.map((s) => Number(s.frames));
-  const segments = partitionShots(frames, maxFrames);
+  const segments = partitionShots(frames);
   const items = [];
   for (const seg of segments) {
     let order = 0;
@@ -295,7 +299,7 @@ export function buildShotPlan(branchDir) {
     const items = assigned.items.map((it, idx) => {
       const declared = shots[idx].code;
       if (declared && declared !== it.code) {
-        throw new Error(`manifest.shots[${it.shId}] 代號 ${declared} ≠ 分段規則應為 ${it.code}（每段 <60 秒、分鏡邊界、A/B… 均分）`);
+        throw new Error(`manifest.shots[${it.shId}] 代號 ${declared} ≠ 分段規則應為 ${it.code}（已移除 60 秒限制；僅每段 ≤32 鏡、分鏡邊界、A/B… 均分）`);
       }
       const rawRefs = (it.refs || []).map((r) => resolveAssetRef(r, refsDir, manifest)).filter(Boolean);
       const { refs, whiteboxClip } = withWhiteboxRef(rawRefs, branch, { ...it, code: it.code });
@@ -449,7 +453,8 @@ export function buildQueueState(branchDir) {
     version: 4,
     mode: 'storyboard',
     fps: FPS,
-    maxSegmentSec: MAX_SEGMENT_SEC,
+    maxSegmentSec: null, // 2026-12-27 起移除每段 60 秒上限（一采／二采／超分整片一個 job）
+    maxSegmentShots: MAX_SEGMENT_SHOTS,
     branchDir: plan.branch,
     createdAt: nowIso(),
     updatedAt: nowIso(),
