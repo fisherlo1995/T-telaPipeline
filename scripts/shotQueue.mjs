@@ -907,7 +907,7 @@ function listQueue() {
       if (!info || info.status === 'pending') return `${STAGE_LABEL[s]}段job—`;
       return `${STAGE_LABEL[s]}段job=${info.status}${info.jobId ? `(${info.jobId.slice(0, 8)})` : ''}`;
     }).join('｜');
-    console.log(`\n段 ${seg.id}：${seg.shotCodes[0]}–${seg.shotCodes[seg.shotCodes.length - 1]}（${seg.shotIds[0]}–${seg.shotIds[seg.shotIds.length - 1]}）｜${seg.frames} 幀／${seg.alignedSec} 秒（<60 秒）｜逐鏡 refs（同段一個 storyboard job 內每鏡各自傳入）`);
+    console.log(`\n段 ${seg.id}：${seg.shotCodes[0]}–${seg.shotCodes[seg.shotCodes.length - 1]}（${seg.shotIds[0]}–${seg.shotIds[seg.shotIds.length - 1]}）｜${seg.frames} 幀／${seg.alignedSec} 秒（≤32 鏡；已移除 60 秒限制）｜逐鏡 refs（同段一個 storyboard job 內每鏡各自傳入）`);
     console.log(`  ${segFlags}`);
     for (const item of segmentItems(seg.id)) {
       const flags = STAGES.map((s) => stageFlag(item, s)).join('｜');
@@ -990,7 +990,7 @@ if (temporal !== undefined) {
 }
 
 if (explicit) {
-  let okCount = 0;
+  const eligible = [];
   for (const code of explicitCodes) {
     const item = state.items.find((it) => it.code.toLowerCase() === code.toLowerCase());
     if (!item) { log(`略過 ${code}：找不到此鏡（可用：${state.items.map((it) => it.code).join('、')}）`); continue; }
@@ -1011,6 +1011,27 @@ if (explicit) {
       log(`略過 ${item.code}：${STAGE_LABEL[prev]}未完成或未通過 T-008 審計，不可只重做${STAGE_LABEL[stage]}`);
       continue;
     }
+    eligible.push(item);
+  }
+  // 2026-12-27 用戶定：≥2 個一采問題鏡 → 合成同一個 storyboard job 批量重抽（每鏡 chain:false 不接上一鏡；
+  // 只受 TELA ≤32 鏡限制，已移除 60 秒限制）；單鏡、--temporal、--noBatch 或指定了 --firstFrame/--lastFrame 才走原單鏡路徑。
+  const canBatch = stage === 'first' && !temporal && !args.noBatch && !args.firstFrame && !args.lastFrame && eligible.length >= 2;
+  if (canBatch) {
+    const ordered = eligible.slice().sort((a, b) => Number(a.timelineStartFrame || 0) - Number(b.timelineStartFrame || 0));
+    const chunks = partitionShots(ordered.map((it) => Number(it.frames))).map((s) => ordered.slice(s.shotStartIndex, s.shotEndIndex));
+    let okCount = 0;
+    log(`一采 批量重抽：${ordered.length} 個問題鏡 → ${chunks.length} 個 Tela storyboard job（每鏡 chain:false 不接上一鏡；每批 ${chunks.map((c) => c.map((it) => it.code).join('+')).join('｜')}）`);
+    for (const batch of chunks) {
+      okCount += generateRetakeBatch(batch);
+      saveQueueState(branch, state);
+    }
+    log(`完成 ${okCount}/${explicitCodes.length} 鏡（${STAGE_LABEL[stage]} 批量重抽）`);
+    listQueue();
+    if (okCount < explicitCodes.length) process.exitCode = 1;
+    process.exit(process.exitCode || 0);
+  }
+  let okCount = 0;
+  for (const item of eligible) {
     const ok = generatePerShot(item, stage);
     if (ok) okCount += 1;
     saveQueueState(branch, state);
