@@ -148,9 +148,10 @@ function helpText() {
   --onlyShot <N[,M]>           局部重抽：只生成指定分鏡段（1 起算，例：2 或 2,3）；配合 --firstFrame 對齊上一段尾幀
   --firstFrame <圖片路徑>      局部重抽首幀（通常為上一段尾幀圖）；單鏡模式帶入 firstFrame（Ref2VA 引導，跨鏡人物替換不建議）
   --lastFrame <圖片路徑>       尾幀引導圖（可選；Ref2VA 鏡頭內動作引導用，不建議用於跨鏡人物替換）
+  --shotsFile <故事板計畫JSON> 整段 storyboard：同段所有鏡頭一個 job；每鏡可帶自己的 shots[].refs（參考圖最多 9 張，白模影片另計 <Video 1>）
   --promptFile <文字檔>         單鏡重抽：直接使用該檔作為提示詞（例：該分鏡的 [Shot N] 提示詞），不掃描 A–E
   --negativePromptFile <文字檔> 單鏡重抽反向提示詞（未指定時沿用素材資料夾 np.txt）
-  --refs <檔案1,檔案2,...>      單鏡模式指定該段參考圖（最多 9 張，依段內 <Picture 1..K> 順序；覆蓋素材池全部 refs）
+  --refs <檔案1,檔案2,...>      單鏡重抽或舊式同段共用時指定參考圖（最多 9 張，依 <Picture 1..K> 順序）；整段 storyboard 的逐鏡 refs 寫在 shots[].refs
   --plan <subShotPlan.json>     人臉修復專用：只修計畫內的分鏡區間，再合成回原成片（其餘保留、音軌對齊）
   --projectDir <資料夾>        分支／輸出根目錄；預設由素材資料夾自動推斷，產物存到 <projectDir>/T-007 並產生 HTML 報告
   --audio <generate|forced|none> 輸出音軌模式，預設 generate
