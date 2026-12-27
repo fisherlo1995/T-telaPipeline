@@ -389,7 +389,7 @@ node T-telaPipeline/scripts/renderAuditReport.mjs --auditDir "<auditDir>"
 17z. **路人主體鏡「零參考圖」專項（B1/B2 型，必查；2026-12-24 二次退回後新增）**：
     - 凡台詞屬於路人、路人是鏡頭主體的鏡（年輕情侶、排隊路人、路人特寫等），逐項核對：① `T-007/shotQueue.json` 該鏡 `refs` 是否為 `[]` 且 `chain=false`；② `T-005/videoPrompts.json`／`R-005/telaAssets/segments.json` 該鏡 `refs` 是否 `[]`；③ prompt 是否寫 `Reference images supplied for this shot: none`、是否仍有 `Fixed four-image reference pool`／`<Picture 1>`／以肯定句引用 C01／C12 外貌（`is NOT C01/C12 and never resembles` 否定句可接受）；④ 該鏡專屬 negative 是否含 `passersby cloned from C01 or C12 reference`、`background extras with lead actor faces`、`young couple faces copied from character sheets`、`duplicated faces` 等；⑤ 成片路人臉／髮型是否仍像主角（C01 長黑髮、C12 圓臉短黑髮）；⑥ 路人是否逐人獨立描述（年齡／臉型／髮型／衣著），不得只寫「a young couple」。
     - 任一未達標列 **S1**（路人仍用主角參考臉列 S1；主角臉大量複製列 S0）；回饋 T-005（路人鏡 refs=[]、移除四圖池句、逐人描述、專屬 negative）→ T-007（`shotQueue --stage first --code B1,B2 --force` 逐鏡 T2VA 重抽，送前 `--list` 確認 refs=0）→ T-008 重審。
-    - 注意：`shotQueue --stage first --auto` 若同段各鏡 refs 相同會送整段 storyboard job 共用該組 refs；路人主體鏡存在時必須先令其 refs=[]（或逐鏡 `--code ... --force`），否則會被四圖池污染。
+    - 注意：`shotQueue --stage first --auto` 一律送整段一個 storyboard job，但每鏡使用自己的 `shots[].refs`；路人主體鏡必須令其 `refs=[]`（該鏡純文字），不得在該鏡 refs 塞任何主角參考圖；如已在成片中受污染，才用 `--code ... --force` 單鏡重抽修正。
 
 17ab. **音畫口型同步專項（Lip-Sync；2026-12-24 音畫錯位退回後新增，必查）**：
     - **逐幀對位**：對每個有出鏡說話人的鏡頭，把說話段所有嘴唇開合幀與音訊語音包絡／ASR 字詞時間並排核對：語音起音與第一下張口誤差 ≤0.08s（2 幀）、最後一字收音時嘴唇已閉合、句中／句末停頓期間嘴唇靜止；不得語音早於／晚於嘴型或伸縮重組。每鏡至少輸出 `lipSyncAudit: { speaker, speechStartSec, speechEndSec, visualMouthStartFrame, visualMouthEndFrame, offsetMs, nativeDialogueAudio, postProcessedDialogueAudio, verdict }`。
