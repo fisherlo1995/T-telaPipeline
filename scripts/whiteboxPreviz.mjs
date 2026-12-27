@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkWhiteboxSpecCoverage, evaluateStoryboardCoverage } from './storyboardCoverageCheck.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PY = join(here, 'whiteboxPreviz.py');
@@ -252,6 +253,22 @@ if (errors.length) {
   process.exit(1);
 }
 const outDir = resolve(String(args.out || dirname(specPath)));
+// 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：分鏡白模（T-004/R-004/G-003）的 spec.shots 必須逐一覆蓋目標分鏡全部 shotId，
+// 少一鏡即 FAIL（r15 曾漏 SH08–SH12 5 鏡）；並檢查 handheld=0、每鏡 frames 5+17k。R-001/whitebox＝原片拆解白模，不套分鏡覆蓋。
+const previzDir = dirname(specPath);
+const branchDir = resolve(previzDir, '..', '..');
+const isOriginalWhitebox = /[\\/]R-001[\\/]whitebox$/i.test(previzDir) || /[\\/]R-001[\\/]whitebox$/i.test(outDir);
+if (!isOriginalWhitebox) {
+  const specCoverage = checkWhiteboxSpecCoverage(branchDir, spec, { outDir, whiteboxDir: previzDir });
+  if (specCoverage.overall === 'FAIL') {
+    console.error('[whiteboxPreviz] ✗ 目標分鏡全集覆蓋硬閘 FAIL：');
+    for (const f of specCoverage.fails) console.error(`  - ${f}`);
+    fail('白模 spec.shots 未覆蓋 T-003 全部分鏡（或 handheld／frames 違規）；不渲染白模');
+  }
+  if (specCoverage.applicable) {
+    log(`目標分鏡全集覆蓋：PASS（spec ${specCoverage.specIds.length}/${specCoverage.targetIds.length} 鏡，逐一對應目標分鏡；handheld=0）`);
+  }
+}
 const clipsDir = join(outDir, 'clips');
 const qaDir = join(outDir, 'qa');
 const fps = Number(spec.fps);
@@ -402,6 +419,18 @@ log(`manifest → ${manifestFile}`);
 if (failed || failedCodes.length) {
   console.error(`[whiteboxPreviz] ✗ 有 ${Math.max(failed, failedCodes.length)} 個問題（failedCodes：${failedCodes.join('、') || '無'}）`);
   process.exit(1);
+}
+// 渲染後再核一次白模全鏈覆蓋（spec→manifest→逐鏡 clips 實測幀數→whitebox_master 實測幀數）；--no-master 時略過。
+if (!isOriginalWhitebox && !args['no-master']) {
+  const cov = evaluateStoryboardCoverage(branchDir, {
+    stage: 'first', scope: 'whitebox', whiteboxDir: outDir, write: false, requireWhiteboxAudit: false,
+  });
+  if (cov.overall !== 'PASS') {
+    console.error('[whiteboxPreviz] ✗ 白模影片全集覆蓋硬閘 FAIL：');
+    for (const f of cov.fails) console.error(`  - ${f}`);
+    process.exit(1);
+  }
+  log(`白模影片全集覆蓋：PASS（${cov.whitebox.total} 鏡／${cov.whitebox.expectedFrames} 幀，whitebox_master 實測 ${cov.whitebox.masterFrames ?? '?'} 幀；逐鏡 clips 幀數一致）`);
 }
 log(`✓ 完成：${ordered.length} 鏡／${manifest.totalFrames} 幀／${manifest.totalSec}s${master ? `，master=${join(outDir, master)}` : ''}`);
 if (args.json) console.log(JSON.stringify(manifest, null, 2));

@@ -34,6 +34,7 @@ import {
   stageStateDigest, splitVideoByFrames, syncWhiteboxRefs, refsLimitError,
 } from './shotPlanLib.mjs';
 import { conformAndMux, detectVfxPrompt, splitShotAudioVideo } from './temporalAv.mjs';
+import { evaluateStoryboardCoverage } from './storyboardCoverageCheck.mjs';
 
 const telaScript = join(T007_SCRIPTS, 'telaGenerate.mjs');
 const concatScript = join(T007_SCRIPTS, 'shotConcat.mjs');
@@ -1015,6 +1016,14 @@ if (explicit) {
   }
   // 2026-12-27 用戶定：≥2 個一采問題鏡 → 合成同一個 storyboard job 批量重抽（每鏡 chain:false 不接上一鏡；
   // 只受 TELA ≤32 鏡限制，已移除 60 秒限制）；單鏡、--temporal、--noBatch 或指定了 --firstFrame/--lastFrame 才走原單鏡路徑。
+  // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：一采重抽前先核 T-003 全部分鏡 → 白模 spec／clips／whitebox_master
+  // → 逐鏡提示詞＋<Video 1> → shotQueue；缺一鏡（例漏掉 SH08–SH12）不得生成。
+  if (stage === 'first' && eligible.length) {
+    saveQueueState(branch, state);
+    const cov = evaluateStoryboardCoverage(branch, { stage: 'first', scope: 'production', write: true });
+    if (cov.overall !== 'PASS') fail(`目標分鏡全集覆蓋硬閘 FAIL（一采重抽前，見 T-008/storyboardCoverage_first.json）：\n  - ${cov.fails.join('\n  - ')}`);
+    log(`目標分鏡全集覆蓋硬閘 PASS：目標 ${cov.storyboard.total} 鏡／白模 ${cov.whitebox.total} 鏡 ${cov.whitebox.expectedFrames} 幀／佇列 ${cov.queue.total} 鏡／提示詞 ${cov.prompts.checked} 份`);
+  }
   const canBatch = stage === 'first' && !temporal && !args.noBatch && !args.firstFrame && !args.lastFrame && eligible.length >= 2;
   if (canBatch) {
     const ordered = eligible.slice().sort((a, b) => Number(a.timelineStartFrame || 0) - Number(b.timelineStartFrame || 0));
@@ -1071,15 +1080,16 @@ if (!force) {
 log(`${STAGE_LABEL[stage]}階段：整段一個 Tela job，準備執行段 ${targets.map((seg) => seg.id).join('、')}${force ? '（--force 重新生成）' : ''}`);
 let okCount = 0;
 if (stage === 'first') {
-  // 白模 previz 鐵則（2026-12-27 用戶定）：一采每鏡都要帶本鏡白模 clip 作 <Video 1> 參考；缺的鏡只警告不擋（舊項目／純文字鏡）
+  // 白模 previz 鐵則（2026-12-27 用戶定）＋全集覆蓋硬閘（2026-12-28 用戶定）：一采每鏡都必須帶本鏡白模 clip 作 <Video 1>；
+  // 缺白模／少一鏡不再只警告：直接 FAIL（目標分鏡全部鏡都要有白模 clip 及 whitebox_master 全覆蓋）。
   const noWb = state.items.filter((it) => !it.whiteboxClip || !existsSync(String(it.whiteboxClip))).map((it) => it.code);
-  const hasWb = state.items.length - noWb.length;
   if (noWb.length) {
-    console.warn(`[shotQueue] ⚠ 白模 previz 影片未接入：${noWb.length}/${state.items.length} 鏡找不到 clips/<code>.mp4（${noWb.slice(0, 12).join('、')}${noWb.length > 12 ? '…' : ''}）`);
-    console.warn('[shotQueue] ⚠ T 技能鐵則要求一采帶逐鏡白模 <Video 1>：請先在 R-004／G-003 用 whiteboxPreviz.mjs 生成分鏡白模（或在 segments.json shots[].whiteboxClip 指定）；補齊後重跑 shotQueue 會自動重對齊 refs');
-  } else if (hasWb) {
-    log(`一采白模參考：${hasWb}/${state.items.length} 鏡全部接入逐鏡白模 clip（TELA 佔位符 <Video 1>）`);
+    fail(`白模覆蓋硬閘 FAIL：${noWb.length}/${state.items.length} 鏡找不到本鏡白模 clips/<code>.mp4（${noWb.slice(0, 12).join('、')}${noWb.length > 12 ? '…' : ''}）→ 先補齊白模（含 whitebox_master 覆蓋全部 T-003 分鏡）再一采`);
   }
+  saveQueueState(branch, state);
+  const cov = evaluateStoryboardCoverage(branch, { stage: 'first', scope: 'production', write: true });
+  if (cov.overall !== 'PASS') fail(`目標分鏡全集覆蓋硬閘 FAIL（一采前，見 T-008/storyboardCoverage_first.json）：\n  - ${cov.fails.join('\n  - ')}`);
+  log(`目標分鏡全集覆蓋硬閘 PASS：目標 ${cov.storyboard.total} 鏡／白模 ${cov.whitebox.total} 鏡 ${cov.whitebox.expectedFrames} 幀／佇列 ${cov.queue.total} 鏡／提示詞 ${cov.prompts.checked} 份（全部接入 <Video 1>）`);
 }
 for (const seg of targets) {
   // 2026-12-27 用戶定：常規一采／二采一律整段一個 Tela storyboard job；每鏡自己的場景 CAM_A/B、角色圖、

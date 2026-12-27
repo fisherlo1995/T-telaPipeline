@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import {
   STAGES, STAGE_LABEL, loadQueueState, probeMedia, extractFirstFrame, extractLastFrame, nowIso,
 } from './shotPlanLib.mjs';
+import { evaluateStoryboardCoverage } from './storyboardCoverageCheck.mjs';
 
 function parseArgs(argv) {
   const out = {};
@@ -161,6 +162,16 @@ for (const entry of String(args.replace || '').split(',').map((s) => s.trim()).f
 
 const selected = state.items.filter((it) => segmentArg === 'ALL' || it.segmentId.toUpperCase() === segmentArg);
 if (!selected.length) fail(`找不到分段 ${args.segment} 的鏡（可用：${[...new Set(state.items.map((it) => it.segmentId))].join('、')}）`);
+// 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：全片母版拼接前必須核 T-003 全部鏡 → 白模 spec／clips／whitebox_master → 提示詞 → shotQueue；
+// 少一鏡（例 r15 漏掉 SH08–SH12 充電器內部 5 鏡）即 FAIL，不得拼出一支「自洽但缺段」的母版。--allowPending／--replace 預覽除外。
+const strictCoverage = segmentArg === 'ALL' && !args.allowPending && !replaceMap.size;
+if (strictCoverage) {
+  const cov = evaluateStoryboardCoverage(branch, { stage, scope: 'production', write: true });
+  if (cov.overall !== 'PASS') {
+    fail(`目標分鏡全集覆蓋硬閘 FAIL（拼接前，見 T-008/storyboardCoverage_${stage}.json）：\n  - ${cov.fails.join('\n  - ')}`);
+  }
+  console.log(`[shotConcat] 目標分鏡全集覆蓋硬閘：PASS（${cov.storyboard.total}/${cov.storyboard.total} 鏡；白模 ${cov.whitebox.total} 鏡／${cov.whitebox.expectedFrames} 幀；shotQueue ${cov.queue.total} 鏡；提示詞 ${cov.prompts.checked} 份）`);
+}
 
 const clips = [];
 const problems = [];
@@ -390,6 +401,16 @@ const report = {
 };
 writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
+// 拼後全鏈覆蓋硬閘：報告 clips 鏡序／幀數、實際母版實測幀數必須與目標分鏡全集（含白模全集）逐鏡一致
+if (strictCoverage) {
+  const cov = evaluateStoryboardCoverage(branch, {
+    stage, scope: 'all', write: true, masterFile: outVideo, masterReport: reportFile,
+  });
+  if (cov.overall !== 'PASS') {
+    fail(`目標分鏡全集覆蓋硬閘 FAIL（拼接後，見 T-008/storyboardCoverage_${stage}.json）：\n  - ${cov.fails.join('\n  - ')}`);
+  }
+  console.log(`[shotConcat] 拼後覆蓋硬閘：PASS（母版 ${clips.length} 鏡／${actualFrames} 幀＝目標分鏡 ${cov.storyboard.total} 鏡全集，見 T-008/storyboardCoverage_${stage}.json）`);
+}
 
 console.log(`[shotConcat] 母版：${outVideo}`);
 console.log(`[shotConcat] ${segmentArg === 'ALL' ? '全片' : `段 ${segmentArg}`}｜${STAGE_LABEL[stage]}｜${clips.length} 鏡｜${actualFrames} 幀／${report.totalSec} 秒（Σ 預期 ${expectedFrames} 幀，重疊 0 幀，模式 ${modeUsed}）`);

@@ -12,8 +12,8 @@
 |---|---|---|---|---|
 | ⓪ | **R-004／G-003 場景資產之前（`sets` 按 Space Map 建好之後）**（R／G 共用） | **場景同源母版（`--clay`）**：由同一份 `previz.json` 的 `sets` 用 Blender 導出 正交俯視施工圖 `SCxx_PLAN_TOPDOWN.png`、標注圖 `SCxx_PLAN_annot.png`（CAM_A＝俯視圖左上角/西北→右下/東南；CAM_B＝右下角/東南→左上/西北＋站位 marks）、A／B clay 幾何真值 `SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png`（人眼 1.5m、水平平視、HFOV≈84°≈20mm、16:9 2048×1152）；**只作母版，不入 refs**；寫實空景錨圖 `SCxx_CAM_A`／`SCxx_CAM_B` 之後以 clay 為第一參考圖渲出（每 scene 只兩張入 refs） | `R-004/sceneAssets/`、`G-003/sceneAssets/`（`--out` 可指定；默認 `<previz.json 目錄>\scene`） | 每 scene 一組（不是逐鏡）；見第 7 節 |
 | ① | **R-001 拆解＋原片資產圖之後**（R 技能） | **原片白模影片**：按 `R-001/teardown.json` 的 `shots[]`（鏡號／時間碼／鏡長／景別／運鏡／主體走位）用白模重現原片的機位、走位與時序，先看「原片結構白模」 | `R-001/whitebox/` | `teardown.shots[].startSec/endSec`（24fps 換算；每鏡一 clip） |
-| ② | **R-004 資產圖全部生成並獲通過之後、R-005 之前**（R 技能） | **分鏡白模影片**：按 `R-004/storyboard.json`（逐鏡 `compositionLock`：景別／機位／角度／主體位置／視線／軸線／焦段）＋`R-003/script.json` 時間碼，用白模演一遍改編後的分鏡 | `R-004/whitebox/` | 每鏡 `frames = 5 + 17k`（與 R-005 `segments.json` 對齊後逐字一致） |
-| ②' | **G-003 資產圖全部生成並獲通過之後、G-004 之前**（G 系列） | 同上（分鏡白模影片），先看白模再整理素材 | `G-003/whitebox/` | 每鏡 `frames = 5 + 17k`（與 G-004 `segments.json` 一致） |
+| ② | **R-004 資產圖全部生成並獲通過之後、R-005 之前**（R 技能） | **分鏡白模影片**：按 `R-004/storyboard.json`（逐鏡 `compositionLock`：景別／機位／角度／主體位置／視線／軸線／焦段）＋`R-003/script.json` 時間碼，用白模演一遍改編後的分鏡；**spec.shots 必須逐一覆蓋目標分鏡全部 shotId（`storyboardCoverageCheck.mjs` 硬閘，少一鏡即 FAIL）** | `R-004/whitebox/` | 每鏡 `frames = 5 + 17k`（與 R-005 `segments.json` 對齊後逐字一致） |
+| ②' | **G-003 資產圖全部生成並獲通過之後、G-004 之前**（G 系列） | 同上（分鏡白模影片），先看白模再整理素材；**spec.shots 同樣必須覆蓋目標分鏡全部 shotId（少一鏡即 FAIL）** | `G-003/whitebox/` | 每鏡 `frames = 5 + 17k`（與 G-004 `segments.json` 一致） |
 | ③ | **T-007 一采**（T 技能） | 逐鏡白模 clip 送入 TELA 當**參考影片 `<Video 1>`**（機位／走位／動作時序參考）；T 不另生成白模，只「使用」 | 由 `shotPlanLib` 自動從 `R-004/whitebox/clips/<code>.mp4`（或 `G-003/whitebox/clips/<code>.mp4`）接入該鏡 `refs`，再由 `shotQueue` 寫進同段一個 storyboard job 的 `shots[].refs`（逐鏡獨立，不退回逐鏡 job） | 與 segments.json 的 `frames` 相同（白模 clip 幀數＝該鏡生成幀數） |
 
 > ②/②' 的「分鏡白模」＝**進 R-005／G-004 整理素材之前**的預演：先看白模確認機位、走位、時序無誤，再寫提示詞與 `telaAssets`；白模 clip 同時就是 T-007 的 `<Video 1>` 參考。
@@ -83,6 +83,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 
 **硬性規則**
 1. **逐鏡 clip 幀數必須等於 spec `frames`，亦必須等於該鏡成片幀數**：R-004／G-003 分鏡白模的 `shots[].code` 與 `frames` 必須與（之後寫的）`R-005/telaAssets/segments.json`／`G-004/telaAssets/segments.json` 的 `code`、`frames` **逐字一致**（`5+17k` 對齊，24fps）。原片白模（R-001）按 `teardown.shots[]` 的 `id`／`startSec`／`endSec` 換算 24fps 幀數（`round((end-start)*24)`，最少 1 幀），並在 `previz.json` 的 `shotId` 對應 `teardown` 鏡號。
+1b. **目標分鏡全集覆蓋（2026-12-28 用戶定，硬閘）**：分鏡白模（`R-004/whitebox`、`G-003/whitebox`、`T-004/whitebox`）的 `previz.json` `shots[].shotId` 必須逐一覆蓋目標分鏡（`T-003/storyboard*.json` 或 `R-004/storyboard*.json`）**全部 shotId**，不得缺鏡、不得重複、不得含非目標鏡；`whitebox_master.mp4` 必須覆蓋全部分鏡（幀數＝Σ 全部鏡 frames）。`whiteboxPreviz.mjs` 在渲染前（含 `--validate-only`／`--dry-run`／`--stills`）跑 `storyboardCoverageCheck.mjs`：缺一鏡即 exit 1、不渲染；渲染後再核 clips／master 實測幀數。`whiteboxAudit.json` 必須 PASS/FIXED，且若記錄 `totalFrames`／`masterSha256`／`shotOrder` 必須與現行 spec／master 一致；白模改動後未重審 → 覆蓋 FAIL。
 2. **畫幅與 fps 跟成片**：讀 `R-001/teardown.json`（或 `R-002`／`P-001`）的 `aspect`；9:16 → `width:1080,height:1920`；16:9 → `1920×1080`；fps 一律 24。`previz.json` 的 `width/height/fps` 是硬鎖，不可用 720p 草稿交付（草稿可 `--samples 4`，但解析度不變）。
 3. **每鏡一 clip、順序＝分鏡順序**：`spec.shots[]` 順序＝時間軸順序；`whitebox_master.mp4` 由工具按 `spec.shots[]` 順序拼。
 4. **每鏡都要有 `camera.keys`**（≥1 個 `[frame,[cx,cy,cz],[tx,ty,tz]]`；運鏡用多個 key，段內 smoothstep 插值；`lensKeys` 可選做變焦；`handheld` 為手持抖動幅度，米）。⚠ **用作 T-007 `<Video 1>` 的分鏡白模，`defaults.handheld` 與每鏡 `camera.handheld` 必須為 0**（2026-12-27 用戶定：`handheld` 是逐幀正弦抖動，TELA 會把震動學進成片造成鏡頭一直震；要手持感寫在 prompt，不在白模加抖）；`--validate-only`／preflight 要檢查全片 handheld 合計為 0 才可交白模。
@@ -154,7 +155,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 ## 5. 白模審計（`whiteboxAudit`，寫入 `whitebox_manifest.json` 旁的 `whiteboxAudit.json`）
 
 在白模渲染完成後、進 R-005／G-004／T-007 之前，逐項核對並寫 `whiteboxAudit.json`（`result:"PASS"|"FIXED"`）：
-1. **幀數對齊**：每鏡 `clips/<code>.mp4` 實測幀數（ffprobe `nb_read_frames`）＝spec `frames`；分鏡白模＝segments.json 的 `frames`；原片白模＝teardown 換算幀數。`whitebox_master.mp4` 幀數＝Σ frames。
+1. **幀數／全集覆蓋對齊（2026-12-28 強化）**：先逐項核目標分鏡（`T-003/storyboard*.json` 或 `R-004/storyboard*.json`）**全部 shotId** 是否都在 `previz.json` `shots[].shotId`、`whitebox_manifest.json` `shots[]`、逐鏡 `clips/<code>.mp4`；少一鏡、多一鏡、重複、順序不符 → 白模審計 FAIL。每鏡 `clips/<code>.mp4` 實測幀數（ffprobe `nb_read_frames`）＝spec `frames`；分鏡白模＝成片該鏡 `frames`（`5+17k`）；原片白模＝teardown 換算幀數。**`whitebox_master.mp4` 幀數＝Σ 全部分鏡 frames（且逐鏡順序＝目標分鏡順序）**；manifest `allClipsPresent=true`、`failedCodes=[]`、`totalFrames`／`masterFrames` 相符。核對工具：`node scripts\storyboardCoverageCheck.mjs --folder "<branch>" --scope whitebox`（必須 exit 0）。
 2. **畫幅／fps**：＝成片 aspect（9:16 1080×1920／16:9 1920×1080）、24fps、H.264、無音軌。
 3. **鏡位對得上分鏡**：每鏡抽首／中／尾 3 格（`--stills` 或 master 抽幀），對 `R-004/storyboard.json`（或 G-002）`compositionLock`：景別（特寫／中景／全景）、機位角度（平視／俯／仰）、主體在畫面位置（左／中／右、前景／後景）、軸線方向一致；**反打鏡不得拍到鏡頭後方家具**（見 T 反向機位規則）。
 4. **走位／動作時序**：角色進出畫、倒地、遞物、轉身時刻與 script 的 `startSec/endSec`／`actionSec` 一致；爆炸鏡起爆格 `birth` ≥ 台詞結束幀（`speech_end`換算）。
@@ -175,7 +176,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
   - CN：`白模預演參考：<Video 1> 僅為本鏡灰盒走位預演——鏡位、焦段構圖、主體走位、螢幕方向與動作時序一律跟 <Video 1>；不得照抄其白模顏色、幾何造型或燈光；最終質感以 <Picture N> 資產參考與以下描述為準。`
   - 同時在 `np.txt`／`globalNegativePrompt` 加：`copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, previz overlay text`（避免生成出灰模質感）。
 - **二采／超分**：沿用 T 原流程（源＝上一階段母版），**不重複附白模**；只有一采（含一采單鏡重抽）帶 `<Video 1>`。
-- **缺白模**：`shotQueue --stage first` 會列出缺 clip 的鏡號並警告（舊項目／純文字路人鏡可照跑）；新項目依本規範必須全部補齊才可一采。
+- **缺白模（2026-12-28 改為硬閘，不再只警告）**：`shotQueue --stage first` 若任何一鏡缺 `whiteboxClip`，或 `storyboardCoverageCheck.mjs` 覆蓋 FAIL（白模 spec／clips／whitebox_master／whiteboxAudit、提示詞缺 `<Video 1>` 參考句、shotQueue 少鏡／多鏡／順序錯）→ **直接 FAIL、不生成**。新舊項目一視同仁：必須先補齊白模（含 `whitebox_master.mp4` 覆蓋目標分鏡全集）＋提示詞白模參考句＋ `shotQueue.json` 全部 24 鏡（見第 8 節）。
 - T-008 審計（`references/audit-guide.md`）：如成片機位／走位明顯偏離白模（`<Video 1>`），按「構圖／走位偏離」記問題並引導 `shotQueue --stage first --code <鏡> --force` 重抽（先確認 prompt 的白模參考句與 clip 正確）。
 
 ---
@@ -238,3 +239,43 @@ node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.mjs
 4. **審計**：寫 `sceneAssetAudit.json`（R：`R-004/sceneAssetAudit.json`；G：`G-004/telaAssets/sceneAssetAudit.json`；T：`T-006/telaAssets/sceneAssetAudit.json`），逐張核 16:9、純空景無人物、與俯視圖家具一致、A／B 互為 180° 對角、無鏡像；跑 `node scripts\sceneAssetAuditCheck.mjs --folder "<branch>"` exit 0；全部 PASS → 只 `SCxx_CAM_A`／`SCxx_CAM_B` 兩張入 `refs/`。
 5. **`anchorSet.json`**：每 scene 記 `plan`／`annot`／`clayA`／`clayB`／`anchorA`／`anchorB`／`diagonalCheck`／`shots{code: 錨圖}`；施工圖／標注圖／clay 永不入 refs；一鏡只用自己機位那張；兩角位覆蓋不了 → 拆多個 `SCxx`（每個仍只兩張）。
 6. 場景錨圖齊備後才渲 `whitebox/clips`（分鏡白模影片）→ T-007 `<Video 1>`。
+---
+
+## 8. 目標分鏡全集覆蓋硬閘（`storyboardCoverageCheck.mjs`，2026-12-28 用戶定）
+
+> 背景（必須记住的教訓）：`alienScience60sV2` r15 一采只有 19 鏡（A1–A7、B1–B12），T-003 的 SH08–SH12（充電器內部 5 鏡）在白模 spec、白模 clips、`whitebox_master.mp4`、逐鏡提示詞、`shotQueue.json`、審計、母版中全部消失；舊 `auditIntegrityCheck.mjs` 只遍歷「已入佇列且 `status=done`」的鏡，對「T-003 全集」零比對，因此自洽 PASS。用戶明確要求：**審計一定要對比是否全部分鏡都出現，少一鏡就要 FAIL；白模視頻同樣要覆蓋全部分鏡**。
+
+### 8.1 工具與命令
+- 腳本：`D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\storyboardCoverageCheck.mjs`（可 CLI，亦可被其他腳本 import `evaluateStoryboardCoverage`／`checkWhiteboxSpecCoverage`）。
+- 命令：
+```powershell
+# 只核白模（spec／clips／whitebox_master／whiteboxAudit）
+node skills\T-telaPipeline\scripts\storyboardCoverageCheck.mjs --folder "<branch>" --stage first --scope whitebox
+# 核白模＋逐鏡提示詞＋shotQueue（生成前／審計用）
+node skills\T-telaPipeline\scripts\storyboardCoverageCheck.mjs --folder "<branch>" --stage first --scope production
+# 全鏈核到 T-007 母版（拼接後／Gate 用；預設）
+node skills\T-telaPipeline\scripts\storyboardCoverageCheck.mjs --folder "<branch>" --stage first --scope all
+```
+- 輸出報告：`<branch>\T-008\storyboardCoverage_<stage>.json`（`overall: PASS|FAIL`、`storyboard.total/shotIds`、`whitebox.*`、`prompts.*`、`queue.*`、`master.*`、`fails[]`）。exit 0＝PASS；1＝FAIL；2＝用法錯誤。
+- 目標分鏡來源：`T-003/storyboard60s.json` → `T-003/storyboard.json` → `T-003/script.json` → `R-004/storyboard_v3.json` → `R-004/storyboard.json`（優先含 `shots[]` 者）；每鏡以 `shotId`（`s.id`）為唯一鍵，按分鏡順序比對。
+- 白模目錄：`--whitebox` 指定優先；否則搜 `T-004/whitebox`、`R-004/whitebox`、`G-003/whitebox`、`G-004/whitebox`（需有 `previz.json`）。
+
+### 8.2 硬檢項目（任何一項 FAIL → `overall=FAIL`）
+1. **白模 spec**：`previz.json` `shots[].shotId` 必須逐一覆蓋目標分鏡全部 shotId；重複／缺鏡／多出非目標鏡 → FAIL。每鏡 `frames` 為整數且 `5+17k` 對齊；`defaults.handheld=0`、每鏡 `camera.handheld=0`。
+2. **白模 manifest**：`whitebox_manifest.json` `shots[]` 覆蓋全部目標鏡；`allClipsPresent=true`、`failedCodes=[]`；`totalFrames`＝spec 全部鏡 frames 合計；逐鏡 `frames` 與 spec 相同。
+3. **白模 clips**：每個目標鏡 `clips/<code>.mp4` 存在，ffprobe 實測幀數＝spec `frames`（且＝shotQueue 該鏡 `frames`）。
+4. **白模母版**：`whitebox_master.mp4` 存在，實測幀數＝Σ 全部分鏡 frames（＝全部目標鏡 clips 之和）；manifest `masterFrames` 相符、`masterSha256` 與實際檔案相符。
+5. **白模審計**：`whiteboxAudit.json` 存在、`result`／`verdict` 為 `PASS`／`FIXED`；若記錄 `totalFrames`、`masterSha256`、`shotOrder`、`items[].verdict`，必須與現行 spec／master 相符（白模改動後未重審即 FAIL）。
+6. **逐鏡提示詞**：`shotQueue.json` 每鏡 `promptFile` 存在非空，且含 `<Video 1>` 及白模參考句（`WHITEBOX PREVIZ REFERENCE` 或 `白模預演參考`）；否則 FAIL。
+7. **shotQueue 全集**：`items[].shotId` 按順序逐一等於目標分鏡全集（不得缺鏡／多鏡／重複／順序錯）；每鏡 `frames`＝白模 spec `frames`；`whiteboxClip` 及 `refs` 內本鏡白模 clip 存在（`<Video 1>`），実測幀數＝該鏡 frames。
+8. **T-007 母版（scope=all）**：`T-007/masters/master_<stage>.json` `mode=perShotConcat`；`clips[]` 鏡序＝目標分鏡全集；每鏡 `frames`＝白模 spec；clips 合計＝白模全集 Σ frames；`expectedFrames`／`actualFrames` 與實際 `master_<stage>.mp4` ffprobe 幀數三者一致。
+
+### 8.3 接入點（生成→審計→拼接→Gate 的硬閘順序）
+1. **白模生成（`whiteboxPreviz.mjs`）**：渲染前先跑 `checkWhiteboxSpecCoverage`（`--validate-only`／`--dry-run`／`--stills` 亦檢）；spec 未覆蓋目標分鏡全集 → exit 1 不渲染。渲染完寫 manifest 後再跑 `evaluateStoryboardCoverage(scope=whitebox, requireWhiteboxAudit=false)` 核 clips／master 實測幀數；FAIL → exit 1。（`R-001/whitebox` 原片拆解白模不套分鏡覆蓋。）
+2. **一采前（`shotQueue.mjs --stage first`，含 `--auto` 與 `--code … --force`）**：任何鏡缺白模 clip → 直接 FAIL（不再只警告）；再跑 `scope=production` 覆蓋硬閘（白模＋提示詞＋shotQueue），FAIL → 不生成。
+3. **T-008 審計（`auditIntegrityCheck.mjs`）**：先跑 `scope=production` 覆蓋硬閘；覆蓋 FAIL → 報告 `storyboardCoverage.overall=FAIL`、`auditIntegrity.overall=FAIL`（即使已入佇列的鏡逐鏡 PASS 也不能整體 PASS）。
+4. **母版拼接（`shotConcat.mjs --stage <stage> --segment all`，含 Step 1Z `--skipAuditGate`）**：拼接前 `scope=production` FAIL → 不拼；拼接後 `scope=all`（帶本次實際 `masterFile`／`masterReport`）再核 clips 鏡序／合計幀數／母版實測幀數，FAIL → exit 1。`--allowPending`／`--replace` 預覽除外。
+5. **Gate（`gate.mjs deliver`／`record`）**：`deliver first|second|upscale|review` 前必跑覆蓋硬閘（正式階段 `scope=all`；`review` 用 `scope=production`＋當次母版）；`record first|second|upscale` 前再跑 `scope=all`；FAIL → 不得交付記錄／不得記 Gate 通過。
+
+### 8.4 白模改動後的同步順序
+`previz.json` 改鏡（新增／刪除／改 frames／走位）→ `whiteboxPreviz.mjs`（spec 覆蓋預檢 → 渲染 clips → 重拼 `whitebox_master.mp4` → 重寫 manifest）→ 重做白模視覺審計並更新 `whiteboxAudit.json`（PASS/FIXED、同步新 `totalFrames`／`masterSha256`／`shotOrder`）→ 同步 `shotQueue.json`（該鏡 `frames`／`whiteboxClip`／`refs`／`promptFile`，新增鏡補齊 item 與 segments）→ 重跑 `storyboardCoverageCheck.mjs --scope production` PASS → 才可一采。

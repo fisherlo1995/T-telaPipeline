@@ -7,6 +7,9 @@
 //     B12「3C」讀成「飛C」全部漏檢。
 //
 // 本硬閘逐鏡核對「審計是否真的有做、做的是不是當前這條片」，任何一項不滿足 → 該鏡 FAIL、overall FAIL：
+//   0. 目標分鏡全集覆蓋（2026-12-28 用戶定）：呼叫 storyboardCoverageCheck.mjs 對 T-003 全部分鏡核白模 spec／clips／
+//      whitebox_master／whiteboxAudit、逐鏡提示詞＋白模 <Video 1>、shotQueue 全集；少一鏡或白模少一鏡 → 覆蓋 FAIL、overall FAIL。
+//      （背景：r15 漏掉 SH08–SH12 5 鏡，舊審計只遍歷已入佇列且 done 的鏡，自洽 PASS 完全無感。）
 //   1. auditFindings.json 存在、skill=T-telaPipeline（T-008）、verdict 必須是純 PASS（CONDITIONAL PASS 不算）、無 S0/S1/S2 issue；
 //   2. 審計時間（reviewedAt/generatedAt）必須晚於當前成片 mtime（重抽後必須重審，舊審計不能沿用）；
 //   3. continuityGate_<stage>.json overall PASS，且該鏡 gate verdict=findings.continuityGate.verdict=PASS；
@@ -29,6 +32,7 @@ import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { evaluateStoryboardCoverage } from './storyboardCoverageCheck.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // 台詞核對（2026-12-25 升級）：繁簡正規化 + 帶聲調拼音 + 多音字集合 LCS。
@@ -773,7 +777,13 @@ for (const it of selected) {
   });
 }
 
-const overall = results.every((r) => r.verdict === 'PASS') ? 'PASS' : 'FAIL';
+// 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：逐鏡 integrity 之前先對 T-003 全部分鏡核白模／提示詞／shotQueue；
+// 任何一鏡缺失 → 覆蓋 FAIL，overall 一律 FAIL（避免「只審已入佇列鏡頭」的自洽 PASS）。
+const storyboardCoverage = evaluateStoryboardCoverage(branch, { stage, scope: 'production', write: true });
+const coverageOk = storyboardCoverage.overall === 'PASS';
+if (!coverageOk) console.error(`[auditIntegrity] 目標分鏡全集覆蓋硬閘 FAIL：${storyboardCoverage.fails.join('；')}`);
+
+const overall = coverageOk && results.length > 0 && results.every((r) => r.verdict === 'PASS') ? 'PASS' : 'FAIL';
 const out = args.out ? resolve(String(args.out)) : join(T008, `auditIntegrity_${stage}.json`);
 const report = {
   skill: 'T-telaPipeline（T-008）',
@@ -782,6 +792,15 @@ const report = {
   stage,
   branch,
   overall,
+  storyboardCoverage: {
+    overall: storyboardCoverage.overall,
+    targetShots: storyboardCoverage.storyboard.total,
+    whiteboxShots: storyboardCoverage.whitebox.total,
+    queueShots: storyboardCoverage.queue.total,
+    promptsChecked: storyboardCoverage.prompts.checked,
+    report: storyboardCoverage.output || null,
+    fails: storyboardCoverage.fails,
+  },
   summary: {
     total: results.length,
     pass: results.filter((r) => r.verdict === 'PASS').length,
@@ -792,7 +811,11 @@ const report = {
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 
-console.log(`[auditIntegrity] stage=${stage} overall=${overall} PASS ${report.summary.pass}/${report.summary.total} → ${out}`);
+console.log(`[auditIntegrity] stage=${stage} overall=${overall} PASS ${report.summary.pass}/${report.summary.total}｜覆蓋 ${storyboardCoverage.overall}（目標 ${storyboardCoverage.storyboard.total} 鏡／白模 ${storyboardCoverage.whitebox.total} 鏡／佇列 ${storyboardCoverage.queue.total} 鏡）→ ${out}`);
+if (!coverageOk) {
+  console.log('  ✗ 目標分鏡全集覆蓋 FAIL：');
+  for (const f of storyboardCoverage.fails) console.log(`      - ${f}`);
+}
 for (const r of results) {
   if (r.verdict === 'FAIL') {
     console.log(`  ✗ ${r.code} (${r.fails.length} 項)`);

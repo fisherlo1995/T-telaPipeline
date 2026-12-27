@@ -19,6 +19,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { evaluateStoryboardCoverage } from './storyboardCoverageCheck.mjs';
 
 // shotPlanLib.mjs 解析：T 技能自包含，優先讀同目錄內建版本（舊安裝目錄才回退兄弟 v7）。
 const here = dirname(fileURLToPath(import.meta.url));
@@ -314,6 +315,12 @@ function cmdRecord() {
   const gates = loadGates();
   const master = fullMasterFile(t7, gate);
   if (!existsSync(master)) fail(`找不到母版 ${master}：請先 shotConcat.mjs --folder "${branch}" --stage ${gate} --segment all`);
+  // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：Gate 記錄前必須核完 T-003 全部鏡 → 白模全集 → 提示詞 → shotQueue → 母版；
+  // 缺一鏡（例漏掉充電器內部 5 鏡）即不得記 Gate 通過。
+  const cov = evaluateStoryboardCoverage(branch, { stage: gate, scope: 'all', write: true });
+  if (cov.overall !== 'PASS') {
+    fail(`目標分鏡全集覆蓋硬閘 FAIL（${gate}，見 T-008/storyboardCoverage_${gate}.json）：\n  - ${cov.fails.join('\n  - ')}`);
+  }
 
   if (gate === 'first' || gate === 'second') {
     const v = checkoutApproval(state, gate);
@@ -375,6 +382,21 @@ function cmdDeliver() {
   let master = deliverTarget(stage);
   if (args.file) master = resolve(String(args.file));
   if (!existsSync(master)) fail(`找不到要交付的母版 ${master}：請先 shotConcat / T-009 產出母版`);
+  // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：交付 first／second／upscale／review 前必核目標分鏡全集，
+  // 缺鏡（母版缺段／白模缺鏡／提示詞缺鏡／shotQueue 缺鏡）不得記錄交付；review（Step 1Z）核 production 覆蓋（白模＋提示詞＋shotQueue）。
+  if (stage !== 'final') {
+    const covStage = stage === 'review' ? 'first' : stage;
+    const cov = evaluateStoryboardCoverage(branch, {
+      stage: covStage,
+      scope: stage === 'review' ? 'production' : 'all',
+      ...(stage === 'review' ? { masterFile: master } : {}),
+      write: true,
+    });
+    if (cov.overall !== 'PASS') {
+      fail(`目標分鏡全集覆蓋硬閘 FAIL（交付 ${stage}，見 T-008/storyboardCoverage_${covStage}.json）：\n  - ${cov.fails.join('\n  - ')}`);
+    }
+    line(`[gate] ✓ 目標分鏡全集覆蓋硬閘 PASS：目標 ${cov.storyboard.total} 鏡／白模 ${cov.whitebox.total} 鏡 ${cov.whitebox.expectedFrames} 幀／佇列 ${cov.queue.total} 鏡／提示詞 ${cov.prompts.checked} 份`);
+  }
   // 報告：交付時一併發報告（--reports 可用 | 分隔多個路徑；省略時用預設報告路徑）
   // 2026-12-25 用戶定：唔係要硬性卡死檔名，而係「每次完成都要好似時限內完成咁完整回覆」——母版＋報告＋摘要；報告檔缺失只警告、唔阻斷交付記錄。
   let reportFiles = args.reports ? String(args.reports).split('|').map((s) => s.trim()).filter(Boolean).map((p) => resolve(p)) : defaultReports(stage);
