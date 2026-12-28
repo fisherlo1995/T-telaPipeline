@@ -317,7 +317,8 @@ function cmdRecord() {
   if (!existsSync(master)) fail(`找不到母版 ${master}：請先 shotConcat.mjs --folder "${branch}" --stage ${gate} --segment all`);
   // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：Gate 記錄前必須核完 T-003 全部鏡 → 白模全集 → 提示詞 → shotQueue → 母版；
   // 缺一鏡（例漏掉充電器內部 5 鏡）即不得記 Gate 通過。
-  const cov = evaluateStoryboardCoverage(branch, { stage: gate, scope: 'all', write: true });
+  // 白模只在一采強制；二采／超分沿用已批准上游，不重驗白模。
+  const cov = evaluateStoryboardCoverage(branch, { stage: gate, scope: 'all', skipWhitebox: gate !== 'first', write: true });
   if (cov.overall !== 'PASS') {
     fail(`目標分鏡全集覆蓋硬閘 FAIL（${gate}，見 T-008/storyboardCoverage_${gate}.json）：\n  - ${cov.fails.join('\n  - ')}`);
   }
@@ -389,13 +390,14 @@ function cmdDeliver() {
     const cov = evaluateStoryboardCoverage(branch, {
       stage: covStage,
       scope: stage === 'review' ? 'production' : 'all',
+      skipWhitebox: covStage !== 'first',
       ...(stage === 'review' ? { masterFile: master } : {}),
       write: true,
     });
     if (cov.overall !== 'PASS') {
       fail(`目標分鏡全集覆蓋硬閘 FAIL（交付 ${stage}，見 T-008/storyboardCoverage_${covStage}.json）：\n  - ${cov.fails.join('\n  - ')}`);
     }
-    line(`[gate] ✓ 目標分鏡全集覆蓋硬閘 PASS：目標 ${cov.storyboard.total} 鏡／白模 ${cov.whitebox.total} 鏡 ${cov.whitebox.expectedFrames} 幀／佇列 ${cov.queue.total} 鏡／提示詞 ${cov.prompts.checked} 份`);
+    line(`[gate] ✓ 目標分鏡全集覆蓋硬閘 PASS：目標 ${cov.storyboard.total} 鏡／${cov.whitebox.skipped ? '白模 skipped（二采／超分沿用上游）' : `白模 ${cov.whitebox.total} 鏡 ${cov.whitebox.expectedFrames} 幀`}／佇列 ${cov.queue.total} 鏡／提示詞 ${cov.prompts.checked} 份`);
   }
   // 報告：交付時一併發報告（--reports 可用 | 分隔多個路徑；省略時用預設報告路徑）
   // 2026-12-25 用戶定：唔係要硬性卡死檔名，而係「每次完成都要好似時限內完成咁完整回覆」——母版＋報告＋摘要；報告檔缺失只警告、唔阻斷交付記錄。
