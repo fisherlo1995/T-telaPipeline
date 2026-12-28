@@ -105,8 +105,38 @@ def load_vfx_frames(folder, code):
             add0(ts + k)
     return fr
 
-def analyze_shot(code, path, prev_gray, next_gray, max_bleed, vfx_frames=None):
+def load_intentional_cuts(folder, code):
+    """Storyboard-declared intentional hard cuts (1-based gate frame) from T-008/auditRequirements.json.
+    Each entry must be {frame, reason} with a non-empty reason (e.g. S30 0.5s product close-up -> storefront sign).
+    Only the declared frame is exempt from internalCut/stutterSpike; any other jump stays FAIL."""
+    p = os.path.join(folder, "T-008", "auditRequirements.json")
+    if not os.path.exists(p):
+        return {}
+    try:
+        d = json.load(open(p, encoding="utf-8-sig"))
+    except Exception:
+        return {}
+    shots = d.get("shots") if isinstance(d, dict) else None
+    entry = (shots or {}).get(code) if isinstance(shots, dict) else None
+    cuts = entry.get("intentionalCuts") if isinstance(entry, dict) else None
+    out = {}
+    if isinstance(cuts, list):
+        for c in cuts:
+            if not isinstance(c, dict):
+                continue
+            try:
+                f = int(c.get("frame"))
+            except Exception:
+                continue
+            reason = str(c.get("reason") or "").strip()
+            if f >= 1 and reason:
+                out[f] = reason
+    return out
+
+
+def analyze_shot(code, path, prev_gray, next_gray, max_bleed, vfx_frames=None, intentional_cuts=None):
     vfx_frames = vfx_frames or set()
+    intentional_cuts = intentional_cuts or {}
     grays, _ = read_frames(path)
     n = len(grays)
     if n < 2:
@@ -206,6 +236,24 @@ def analyze_shot(code, path, prev_gray, next_gray, max_bleed, vfx_frames=None):
         if tail_bleed < BLEED_MIN:
             tail_bleed = 0
 
+    # storyboard-declared intentional hard cut (e.g. S30 product close-up -> storefront sign): exempt only that exact frame
+    intentional_exempt = []
+    if intentional_cuts:
+        kept_cut = []
+        for c in cut_frames:
+            if c["frame"] in intentional_cuts:
+                intentional_exempt.append({"frame": c["frame"], "diff": c["diff"], "type": "cut", "reason": intentional_cuts[c["frame"]]})
+            else:
+                kept_cut.append(c)
+        cut_frames = kept_cut
+        kept_stutter = []
+        for c in stutter_frames:
+            if c["frame"] in intentional_cuts:
+                intentional_exempt.append({"frame": c["frame"], "diff": c["diff"], "type": "stutter", "reason": intentional_cuts[c["frame"]]})
+            else:
+                kept_stutter.append(c)
+        stutter_frames = kept_stutter
+
     fails = []
     if cut_frames:
         fails.append("internalCut:%s" % ",".join("F%d(%.1f)" % (c["frame"], c["diff"]) for c in cut_frames))
@@ -228,6 +276,7 @@ def analyze_shot(code, path, prev_gray, next_gray, max_bleed, vfx_frames=None):
         "cutFrames": cut_frames,
         "stutterFrames": stutter_frames,
         "vfxExemptFrames": vfx_exempt,
+        "intentionalCutExempt": intentional_exempt,
         "longestLowRun": int(longest_low),
         "longestStillRun": int(still_run),
         "stillRunGlobalInfo": int(still_run_global),
@@ -273,7 +322,7 @@ def main():
     for idx, clip in enumerate(clips):
         prev_gray = clips[idx - 1]["grays"][-1] if idx > 0 else None
         next_gray = clips[idx + 1]["grays"][0] if idx + 1 < len(clips) else None
-        res = analyze_shot(clip["code"], clip["path"], prev_gray, next_gray, args.maxBleed, load_vfx_frames(folder, clip["code"]))
+        res = analyze_shot(clip["code"], clip["path"], prev_gray, next_gray, args.maxBleed, load_vfx_frames(folder, clip["code"]), load_intentional_cuts(folder, clip["code"]))
         if res:
             results.append(res)
 

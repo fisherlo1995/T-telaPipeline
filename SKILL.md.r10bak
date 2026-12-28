@@ -90,7 +90,7 @@ metadata:
 
 ### Step 0 — 前置（必做）
 
-1. 取得輸入：`branch`（分支目錄，例 `E:\projects\kuFeiShaCharger\alienScience60sV2`）、`productSlug`、`videoSlug`（對應 Projects 倉庫路徑 `kuFeiShaCharger/alienScience60sV2`）。
+1. 取得輸入：`branch`（分支目錄，例 `D:\projects\kuFeiShaCharger\alienScience60sV2`）、`productSlug`、`videoSlug`（對應 Projects 倉庫路徑 `kuFeiShaCharger/alienScience60sV2`）。
 2. Pull Projects：
    ```powershell
    # cwd = D:\Los-TELA-WebUI-Windows
@@ -403,7 +403,7 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
 ## Gate 發送／等待協議（摘要，完整見 `references/gate-protocol.md`）
 
 - **MP4**（在最終回覆文字中）：
-  `<RichMediaCard>{"refs":["E:\\projects\\<productSlug>\\<videoSlug>\\T-007\\master_first.mp4"]}</RichMediaCard>`
+  `<RichMediaCard>{"refs":["D:\\projects\\<productSlug>\\<videoSlug>\\T-007\\master_first.mp4"]}</RichMediaCard>`
   （JSON 內 Windows 反斜線要寫成 `\\`；只放這一個媒體；不可與 present_files 重複交付同一檔。）
 - **報告（必發，唔可以只發 MP4）**：用 `present_files` 工具發 `gateReport.md`（必發）＋代表逐鏡 `auditReport.html`（1–3 份）；Step 1Z 發逐鏡台詞表；完整成片發 `bgmCoverReport.md`＋`coverSheet.jpg`／主封面。**對話正文亦要寫「交付摘要」**：Gate 名／階段、N/N PASS、逐鏡 verdict、已修／遺留問題、限制（未跑 ASR 等如實寫）、母版規格（幀／秒／MB／sha256 前 8 位）、下一步。
 - **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<FileBatchUpload URL>"`（寫 `T-007\deliveryState.json`，記 sha256／時間／URL，狀態＝等用戶回覆）。

@@ -11,7 +11,7 @@
 
 ## 2. 分支目錄與 T-002 分類對應
 
-專案結構：`E:/projects/<repo>/<分支目錄>/P-001…T-009`（例如 `E:/projects/kuFeiShaCharger/alienScience60s/`）。
+專案結構：`D:/projects/<repo>/<分支目錄>/P-001…T-009`（例如 `D:/projects/kuFeiShaCharger/alienScience60s/`）。
 
 | 分支目錄（videoSlug） | T-002 技能 | timing JSON 檔名（範例） |
 | --- | --- | --- |
@@ -196,8 +196,8 @@ T-002 劇本結構／時長／台詞大幅改動、受影響段超過一半或�
 ```bash
 # 通用：<productSlug>／<videoSlug> 換成實際目錄；T-002 依分類換 T-002-<分類>（shortDramaCommerce／ancientCommerce／alienScienceCommerce），檔名依實際 timing／script 檔
 # T-002
-node T-002-<分類>/scripts/timingCheck.mjs "E:/projects/<productSlug>/<videoSlug>/T-002/<timing>.json" --markdown
-node T-002-<分類>/scripts/renderReport.mjs "E:/projects/<productSlug>/<videoSlug>/T-002/<script>.md"
+node T-002-<分類>/scripts/timingCheck.mjs "D:/projects/<productSlug>/<videoSlug>/T-002/<timing>.json" --markdown
+node T-002-<分類>/scripts/renderReport.mjs "D:/projects/<productSlug>/<videoSlug>/T-002/<script>.md"
 
 # T-004
 （舊 V 系列命令已停用）
@@ -256,12 +256,12 @@ node T-telaPipeline/scripts/telaGenerate.mjs 試片 \
 # 2) 新成片完成後，備份舊審計報告到 rounds/round1/，再重新準備證據
 py -3 T-telaPipeline/scripts/prepareAudit.py \
   --jobId <新任務ID> \
-  --folder "E:/projects/kuFeiShaCharger/alienScience60s" \
-  --projectDir "E:/projects/kuFeiShaCharger/alienScience60s"
+  --folder "D:/projects/kuFeiShaCharger/alienScience60s" \
+  --projectDir "D:/projects/kuFeiShaCharger/alienScience60s"
 
 # 3) 逐幀審計並輸出第二輪報告
 node T-telaPipeline/scripts/renderAuditReport.mjs \
-  --auditDir "E:/projects/kuFeiShaCharger/alienScience60s/T-008"
+  --auditDir "D:/projects/kuFeiShaCharger/alienScience60s/T-008"
 ```
 
 > 若只是音訊響度／削波／BGM／封面問題，先由 T-009 後期處理（loudnorm、BGM、封面），不需要重跑 T-007；若涉及畫面（角色、比例、道具、光線、分鏡），必須重跑 T-007。

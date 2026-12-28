@@ -14,7 +14,7 @@
 //   node projectsSync.mjs list-skills --dir <目標目錄>  ← 列出目錄內技能條目（維護用）
 //
 // 共通選項：--root <Projects 倉庫根>
-// 環境變數：T_PROJECTS_DIR（或 Z_PROJECTS_DIR；本機 Projects 倉庫路徑；預設 Windows E:\projects）
+// 環境變數：T_PROJECTS_DIR（或 Z_PROJECTS_DIR；本機 Projects 倉庫路徑；預設 Windows D:\projects）
 //           T_PROJECTS_REPO（或 Z_PROJECTS_REPO；預設 fisherlo1995/projects）
 //           T_PROJECTS_REMOTE（或 Z_PROJECTS_REMOTE；預設 https://github.com/fisherlo1995/projects.git）
 //
@@ -32,7 +32,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const REPO_SLUG = process.env.T_PROJECTS_REPO || process.env.Z_PROJECTS_REPO || 'fisherlo1995/projects';
 const REPO_URL = process.env.T_PROJECTS_REMOTE || process.env.Z_PROJECTS_REMOTE || `https://github.com/${REPO_SLUG}.git`;
-const DEFAULT_DIRS = ['E:\\projects'];
+const DEFAULT_DIRS = ['D:\\projects'];
 const DEFAULT_DIR = DEFAULT_DIRS[0];
 const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/;
 

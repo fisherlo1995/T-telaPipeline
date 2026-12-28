@@ -708,7 +708,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--t008Audit", type=Path, help="T-008 審計目錄或 auditManifest.json（沿用分鏡與對白資訊）")
     parser.add_argument("--referenceVideo", default="", help="原視頻參考路徑（可選；省略時自動掃描所有 R-* 目錄的 source/source.mp4、rea/stems/original.wav 與聲音分析文件，如 R-001 或 R-002）")
     parser.add_argument("--output", type=Path, help="輸出目錄；預設若在專案內則為 <分支目錄>/T-009（舊結構為 <專案>/videos/T-009），否則 outputs/bgmCovers/<jobId或檔名>_<時間>")
-    parser.add_argument("--projectDir", type=Path, help="分支／輸出根目錄（例如 E:/projects/kuFeiShaCharger/alienScience60s）；預設由影片／T-008 路徑自動推斷")
+    parser.add_argument("--projectDir", type=Path, help="分支／輸出根目錄（例如 D:/projects/kuFeiShaCharger/alienScience60s）；預設由影片／T-008 路徑自動推斷")
     parser.add_argument("--server", default=DEFAULT_SERVER, help="Tela WebUI 位址")
     parser.add_argument("--title", default="", help="封面主標題")
     parser.add_argument("--subtitle", default="", help="封面副標題")

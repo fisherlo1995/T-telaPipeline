@@ -1793,7 +1793,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--video", type=Path, help="本機影片路徑（可搭配 --jobId 取得提示詞與分鏡）")
     parser.add_argument("--folder", type=Path, help="T-007 素材資料夾（補充掃描 A/B/C 與 NP 文字）")
     parser.add_argument("--output", type=Path, help="審計輸出目錄；預設若在專案內則為 <分支目錄>/T-008（舊結構為 <專案>/videos/T-008），否則 outputs/audits/<jobId或檔名>_<時間>")
-    parser.add_argument("--projectDir", type=Path, help="分支／輸出根目錄（例如 E:/projects/kuFeiShaCharger/alienScience60s）；預設由影片／素材路徑自動推斷")
+    parser.add_argument("--projectDir", type=Path, help="分支／輸出根目錄（例如 D:/projects/kuFeiShaCharger/alienScience60s）；預設由影片／素材路徑自動推斷")
     parser.add_argument("--server", default=DEFAULT_SERVER, help="Tela WebUI 位址，預設 http://127.0.0.1:3002")
     parser.add_argument("--analysisHeight", type=int, default=480, help="逐幀分析圖高度，預設 480（不改變幀數與順序）")
     parser.add_argument("--sheetCols", type=int, default=6, help="聯繫表每行幀數，預設 6")

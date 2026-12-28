@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, '..', '..');
-const PROJECTS_ROOT = process.env.T_PROJECTS_DIR || process.env.Z_PROJECTS_DIR || 'E:\\projects';
+const PROJECTS_ROOT = process.env.T_PROJECTS_DIR || process.env.Z_PROJECTS_DIR || 'D:\\projects';
 const DEFAULT_URL = process.env.TELA_WEBUI_URL || 'http://127.0.0.1:3002';
 
 // 所有可調預設參數集中在此，方便日後調整
@@ -139,7 +139,7 @@ function helpText() {
   --repo <GitHub URL或owner/repo> 私有／公開 GitHub 倉庫；支援 /tree/<分支>/<視頻目錄>（例如
                                https://github.com/owner/repo/tree/main/alienScience60s）；每次先拉取整個專案
   --subdir <子資料夾>           GitHub 倉庫內的素材子資料夾（未指定時自動偵測唯一含提示詞的資料夾）
-  --repoDir <快取資料夾>        GitHub 倉庫本機快取位置，預設 E:/projects/<repo>（與提示詞來源同一專案目錄）
+  --repoDir <快取資料夾>        GitHub 倉庫本機快取位置，預設 D:/projects/<repo>（與提示詞來源同一專案目錄）
   --duration <秒>              總時長（秒）；抽卡／試片／成片必填；二采／二采+超分／超分忽略
   --source <jobId或影片路徑>   二采／二采+超分／超分的來源；省略時優先使用資料夾內唯一影片，否則取最新完成影片
   --scene <balanced|action>    預設：balanced；action 即武戏（別名：均衡／武戏）
@@ -224,7 +224,7 @@ function helpText() {
 
 專案輸出：
   新目錄結構（同一產品不同視頻分支）：<repo>/<分支目錄>/T-00x/telaAssets，例如
-  E:/projects/kuFeiShaCharger/alienScience60s/T-006/telaAssets；完成後成片與分鏡影片複製到
+  D:/projects/kuFeiShaCharger/alienScience60s/T-006/telaAssets；完成後成片與分鏡影片複製到
   <分支目錄>/T-007/（例如 alienScience60s/T-007/），並產生可播放完整成片與所有分鏡的
   T-007-report-<jobId>.html 與 report.html。
   舊目錄結構（<專案>/videos/T-006/telaAssets）仍支援，產物存到 <專案>/videos/T-007/。
@@ -434,7 +434,7 @@ async function detectMaterialFolder(root) {
 // 拉取 GitHub 私有／公開倉庫最新內容，回傳本機素材資料夾
 async function syncGitHubRepo(opts) {
   const parsed = parseGitHubSpec(opts.repo);
-  // 預設直接使用 E:/projects/<repo>（與提示詞來源同一專案目錄），避免產物與素材分散
+  // 預設直接使用 D:/projects/<repo>（與提示詞來源同一專案目錄），避免產物與素材分散
   const repoDir = opts.repoDir
     ? join(resolve(process.cwd(), opts.repoDir), `${parsed.owner}__${parsed.repo}`)
     : join(PROJECTS_ROOT, parsed.repo);

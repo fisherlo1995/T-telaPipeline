@@ -62,7 +62,7 @@ metadata:
 
 ## V 系列 Projects 同步（每步開始 pull、完成 push）⛔ 不可跳
 
-> 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `E:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。注意：`uploadGithub.py` 是推去「提示詞源專案倉庫」（如 kuFeiShaCharger），**不是** Projects 倉庫；Projects 同步要用 `projectsSync.mjs`。
+> 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `D:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。注意：`uploadGithub.py` 是推去「提示詞源專案倉庫」（如 kuFeiShaCharger），**不是** Projects 倉庫；Projects 同步要用 `projectsSync.mjs`。
 >
 > 1. **開始 T-009 前必做（pull）**：
 >    ```powershell
@@ -454,7 +454,7 @@ py -3 skills\S-socialPublish\scripts\preparePublish.py `
 ```powershell
 py -3 skills\T-telaPipeline\scripts\uploadGithub.py `
   --repo "https://github.com/<owner>/<repo>/tree/main/<videoSlug>" `
-  --projectDir "E:/projects/<productSlug>/<videoSlug>" `
+  --projectDir "D:/projects/<productSlug>/<videoSlug>" `
   --message "Update T-007/T-008/T-009 artifacts"
 ```
 
