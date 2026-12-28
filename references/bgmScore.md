@@ -1,5 +1,7 @@
 # T-009 配樂總綱與 Cue 提示詞（電影級配樂蒸餾）
 
+> **僅在 BGM 0 號決策 Gate 決定「另配 BGM」時使用（2026-12-29）**：若步驟 0 判定保留原聲不加 BGM（原片無 BGM 且用戶未要求另配），跳過本文件與 `bgmCompose.py`／合成／混音／母帶，直接以已批准畫面超分母版為 `final_master.mp4`。
+
 > 蒸餾自 `参考SKILLS/電影級配樂.md`（20 年經驗配樂工程／AI 音樂提示詞架構師）與 `参考SKILLS/电影配乐与声音设计工具/`（film-scoring-workflow／music-control-vocabulary／sound-design-and-mix／ai-music-prompting）。
 > 本文件是 T-009 **配樂總綱與 Cue 提示詞**的規則來源：**前置 Gate＝完成 `bgmResearch.py --stage research` → 為 ≥4 個候選準備完整 BGM MP3 並跑 `--stage previews` → 用 `present_files` 把全部 MP3 發給用戶試聽 → 用戶明確回覆選定後跑 `--stage approve`（`status=approved`＋`userApproval.approved=true`）；`bgmCompose.py` 會強制驗證以上全部，未經用戶批准不得產生配樂，把選定候選的 `targetBpm`／`promptStyleEn`／`styleBrief` 注入對應 Cue**，先定《全片配樂總綱 Global Score Bible》，再逐 Cue 產出可直接生成／合成的提示詞，最後依調研 `composeRoute` 由 AI 音樂工具或本機 `synthBgm.py` 出曲（`bgmResearch.md`）。
 

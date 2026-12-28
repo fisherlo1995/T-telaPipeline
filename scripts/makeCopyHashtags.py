@@ -1089,7 +1089,7 @@ def write_outputs(out_dir: Path, draft: dict[str, Any], base: dict[str, Any], er
         "brand": base["brand"],
         "product": base["product"],
         "shop": base["shop"],
-        # 頂層欄位＝主要語言（方便 preparePublish.py --copyBrief 直接讀）
+        # 頂層欄位＝主要語言（供 S-socialPublish/scripts/preparePublish.py 以 --title/--description/--tags 讀取）
         "title": primary["title"],
         "caption": primary["caption"],
         "cta": primary["cta"],
@@ -1206,8 +1206,11 @@ def write_outputs(out_dir: Path, draft: dict[str, Any], base: dict[str, Any], er
     md.append("## 下一步")
     md.append("")
     md.append("```powershell")
-    md.append('py -3 skills\\T-telaPipeline\\scripts\\preparePublish.py --video "<branch>\\T-009\\final_master.mp4" --cover "<branch>\\T-009\\covers\\cover_faceoff_9x16_trad.jpg" --copyBrief "<branch>\\T-009\\copy\\copyBrief.json"')
+    md.append('py -3 skills\\S-socialPublish\\scripts\\preparePublish.py --video "<branch>\\T-009\\final_master.mp4" --cover "<branch>\\T-009\\covers\\cover_faceoff_9x16_trad.jpg" --title "<copyBrief.title>" --description "<copyBrief 正文>" --tags "#tag1 #tag2 #tag3 #tag4 #tag5"')
     md.append("```")
+    md.append("")
+    md.append("> `preparePublish.py` 沒有 `--copyBrief`；請由 `copyBrief.json` 逐項傳入 `--title`／`--description`／`--tags`（PowerShell 整串 tags 加引號）。若最終移除 BGM，重建發布包時同步清掉任何 BGM 曲名／作者／CC BY attribution。")
+    md.append("")
     (out_dir / "caption.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     return copy_brief
 

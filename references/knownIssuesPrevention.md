@@ -439,6 +439,21 @@
 9. 外星人／非人角色是否寫自身材質（非瓷器非人類膚）？主角服裝領口／披風／手部膚色袖口有無逐鏡 `costumeLock`／`handOwner`？有無縮小主角／同鏡分身？
 10. 有無檢查 `overall_soundscape` 每鏡三層、無台詞也有底噪、−14 LUFS／≤−1 dBTP 不削波？字母數字台詞有 `pronunciation`＋`Pronunciation lock`？Step 1Z 交付前有無跑完 §4.7 20 項自检並留檔？
 
+### 6.2 r46 追加 10 問（影院版《滿功率充電器》v3.18 專案沉澱，2026-12-29）
+
+> 完整重抽事件表／根因／預防見 `auditFailureDigest.md` §10；此處是生成前快速自檢。
+
+1. **角色鎖**：每鏡 refs 有本鏡在場角色 `Cxx`＋`Cxx_FACE`（最新版）？有舊四視圖殘留？角色鎖缺＝不要生成。
+2. **影院空間鎖**：影院鏡有 `SCxx_BLOCKING`／`SCENE_BLOCKING_LOCK`＋`SCREEN_<角色>_LOCK` refs？座位由下到上、全員面向銀幕、男主座位、左右鄰座、暖燈走道方向一致？銀幕內只出現指定 C01／C02，不會變白西裝主持？
+3. **台詞長度**：可用秒數＝鏡長/24－0.30s；華語 5–5.5 音節/秒；22f 只放 3–4 音節，7–10 音節至少 39–45f；金句／CTA 尾留 0.4–0.6s buffer。有無 9 音節塞 22f 或尾句被截？
+4. **說話人鎖**：每句有 `speakerId`、`onCamera/offCamera`、`voiceGender`、`screenLayer`、`listenerLipsClosed`？在鏡聽者嘴唇全程閉合？畫外音不會被聽成女主或畫面路人？
+5. **一句一發聲**：同鏡只有一個說話人；無「畫外男主＋畫面男配」被張冠李戴？銀幕內外台詞不對錯嘴型？
+6. **動作狀態鎖**：每鏡 manifest 有 `actionState.stateIn/stateOut`？相鄰鏡 `prev.stateOut == next.stateIn`？有無重複起身／已站再起／走道位置跳？A10 類四拍「起身→借過→轉身→小跑上左樓梯」有寫幀位或交上一鏡？
+7. **無台詞鏡**：台詞欄空時提示詞有 `no spoken dialogue`、負面列 `speech/talking/lip movement`？動作動詞單一（`jog` 非 `walk`）？有計畫跑 ASR 查幻聽？
+8. **鏡別可讀性**：關鍵句／讀情緒／認男主用中近景或特寫？A8 類不被放遠到看不清嘴型？長鏡每 12–18f 有動作進展、尾幀唔好靜止？遠景只作環境／走位？
+9. **複雜走位**：A10 類多步離場／上樓梯在首次一采前就有白模 previz 作 `<Video 1>`？不是重抽多輪才補？
+10. **後期三律**：facefix 只作可選且先單鏡 A/B 對照角色錨圖，變形／不像就回退未修母版；T-009 先查所有 `R-*` 原片有無 BGM，無 BGM 默認保留原聲並可直接 copy 已批准超分母版作 `final_master.mp4`；AI 封面逐項對照角色參考（尤其眼鏡有無／配件／產品數量），9:16 不可裁 16:9，須專用橫版背景＋合併 manifest。
+
 ---
 
 ## 7. 機檢落地（g-check-storyboard／g-check-prompts；r45 新增）
@@ -456,3 +471,4 @@
 
 - **r44（2026-12-27）**：初版；來源＝`douyin-7720481542534991138` 21 鏡 T-007／T-008 退回＋用戶反饋＋r42／r43 真人感審計；建立 §1 問題總表、§2 八組鎖、§3 黑名單、§4 各步前置職責、§5 避坑表、§6 自檢 12 問。
 - **v2.0／r45（2026-12-27）**：合訂升級。新增來源：`kuFeiShaCharger/g15sTest` G-15s 劇審版 v1–v5 用戶退回＋v5 抽帧（名牌逐个首登／半句切鏡純聽者／口號 ≤5s／牆插朝外端面／正向禁色粉紅象／尾幀錨衝突）；`alienScience60sV2`、`alienScience60s` T-008 auditFindings／feedbackPlan；`fullPowerCharger` T-008 auditReport（主角識別／銀幕方向／觀眾密度／尾幀微動／長鏡）；`auditFailureDigest.md` v1.1。新增 §1.H 跨項目表、§2.3 牆插修正版（**廢止 r44「bottom port／底部接口」錯寫法**）、§2.9–2.14 鎖句、§4.7 各步補強＋Step 1Z 20 項交付前自检、§5.2 避坑表、§6.1 追加 10 問、§7 機檢 G2B-G10／G4-G18。同步 16 份鏡像＋12 個 G 技能 SKILL／promptSpec／optimization 文檔＋2 個 g-check 腳本；G-15s SKILL.md 新增 r45 鐵律段。
+- **r46（2026-12-29）**：來源＝`fullPowerCharger/douyin-7689800214299236303` 影院版 v3.1–v3.18 全部重抽（A21 截斷、A8 台詞誤配／近景、A12 幻聽、A17 畫外女聲、A6 9 音節塞 22f、角色鎖全片重跑、影院五鏡／銀幕內容漂移、A9／A10／A12 重複起身、A10 多輪離場改台詞方向、A10 白模 previz 才 PASS）；新增 §6.2 追加 10 問；facefix 變形回退、BGM 0 號決策、封面眼鏡與 16:9 專用背景同步寫入 `auditFailureDigest.md` §10、T-telaPipeline 規則與後期指南；全量覆蓋 17 份鏡像。

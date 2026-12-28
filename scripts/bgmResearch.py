@@ -3,7 +3,7 @@
 """T-009 熱門 BGM 網上調研與選用 Gate（繁體中文註釋）
 
 功能：
-- prepare：讀 T-009\\bgmBrief.json（逐鏡分段、mood、BPM、對白提示、建議查詢），自動偵測原視頻／原音軌參考（如 R-001\\source\\source.mp4、R-001\\rea\\stems\\original.wav、R-001\\rea\\video\\sound.md），
+- prepare：讀 T-009\\bgmBrief.json（逐鏡分段、mood、BPM、對白提示、建議查詢），自動偵測所有 R-* 目錄（R-001／R-002…）的原視頻／原音軌參考（如 R-002\\source\\source.mp4、R-002\\rea\\stems\\original.wav、R-002\\rea\\video\\sound.md），
   產出 bgmResearch.json 調研模板（status=pending）。
 - research：驗證 bgmResearch.json 已完成網上搜尋熱門 BGM、記錄來源證據、參考原視頻（如有）並選定每段用哪個 BGM／合成路線；輸出 bgmResearch.md。
 - previews：驗證 ≥4 個「完整 BGM MP3」候選試聽檔（實際存在、MP3 音訊、長度足夠、不是重複檔），寫 bgmPreviewManifest.json，status → awaiting_approval；之後必須把全部 ≥4 個 MP3 發給用戶試聽。
@@ -227,7 +227,7 @@ def validate_previews(research: dict[str, Any], audit_dir: Path | None, brief: d
 
 
 def detect_reference(folder: Path | None, explicit_video: str = "") -> dict[str, Any]:
-    """尋找 R 系列原視頻／原音軌與已拆解的聲音資料；存在時作為 BGM 調研參考。"""
+    """尋找所有 R-* 目錄（R-001／R-002…）的原視頻／原音軌與已拆解的聲音資料；存在時作為 BGM 調研參考。"""
     ref: dict[str, Any] = {
         "available": False,
         "videoPath": "",
@@ -243,40 +243,69 @@ def detect_reference(folder: Path | None, explicit_video: str = "") -> dict[str,
         p = Path(explicit_video)
         if p.exists():
             ref["videoPath"] = str(p.resolve())
-    if not ref["videoPath"] and folder and folder.exists():
+    if folder and folder.exists():
         base = folder.resolve()
-        video_candidates: list[Path] = []
-        for pattern in (
-            "R-001/source/source.mp4",
-            "R-001/source/*.mp4",
-            "R-001/source/*.mov",
-            "R-001/source/*.mkv",
-            "reference/*.mp4",
-            "reference/*.mov",
-            "reference/*.mkv",
-            "source/*.mp4",
-        ):
-            video_candidates.extend(sorted(base.glob(pattern)))
-        video_candidates = [p for p in video_candidates if p.is_file()]
-        if video_candidates:
-            ref["videoPath"] = str(video_candidates[0].resolve())
-        stem = base / "R-001" / "rea" / "stems" / "original.wav"
-        if stem.exists():
-            ref["audioStemPath"] = str(stem.resolve())
-        for rel in (
-            "R-001/rea/video/sound.md",
-            "R-001/rea/video/rhythm.md",
-            "R-001/rea/VIDEO.md",
-            "R-001/teardown.md",
-            "R-001/source/metadata.json",
-        ):
-            p = base / rel
-            if p.exists():
-                ref["analysisDocs"].append(str(p.resolve()))
-    if not ref["audioStemPath"] and folder and folder.exists():
-        stem = folder.resolve() / "R-001" / "rea" / "stems" / "original.wav"
-        if stem.exists():
-            ref["audioStemPath"] = str(stem.resolve())
+        r_dirs = sorted(
+            [d for d in base.iterdir() if d.is_dir() and re.fullmatch(r"R-\d+", d.name, re.I)],
+            key=lambda d: int(d.name.split("-", 1)[1]),
+        )
+        if not ref["videoPath"]:
+            video_candidates: list[Path] = []
+            # 先掃所有 R-* 目錄（不假定原片一定在 R-001），按 R 編號順序取第一個有片者
+            for rdir in r_dirs:
+                for pattern in ("source/source.mp4", "source/*.mp4", "source/*.mov", "source/*.mkv"):
+                    video_candidates.extend(sorted(rdir.glob(pattern)))
+            # 舊項目／非標準放置 fallback
+            if not video_candidates:
+                for pattern in (
+                    "reference/*.mp4",
+                    "reference/*.mov",
+                    "reference/*.mkv",
+                    "source/*.mp4",
+                ):
+                    video_candidates.extend(sorted(base.glob(pattern)))
+            video_candidates = [p for p in video_candidates if p.is_file()]
+            if video_candidates:
+                ref["videoPath"] = str(video_candidates[0].resolve())
+        if not ref["audioStemPath"]:
+            for rdir in r_dirs:
+                stem = rdir / "rea" / "stems" / "original.wav"
+                if stem.exists():
+                    ref["audioStemPath"] = str(stem.resolve())
+                    break
+        if not ref["audioStemPath"]:
+            stem = base / "R-001" / "rea" / "stems" / "original.wav"
+            if stem.exists():
+                ref["audioStemPath"] = str(stem.resolve())
+        docs: list[str] = []
+        for rdir in r_dirs:
+            for rel in (
+                "rea/video/sound.md",
+                "rea/video/rhythm.md",
+                "rea/VIDEO.md",
+                "teardown.md",
+                "source/metadata.json",
+            ):
+                p = rdir / rel
+                if p.exists():
+                    sp = str(p.resolve())
+                    if sp not in docs:
+                        docs.append(sp)
+        if not docs:
+            # 舊項目沒有 R-* 目錄時 fallback R-001 路徑
+            for rel in (
+                "R-001/rea/video/sound.md",
+                "R-001/rea/video/rhythm.md",
+                "R-001/rea/VIDEO.md",
+                "R-001/teardown.md",
+                "R-001/source/metadata.json",
+            ):
+                p = base / rel
+                if p.exists():
+                    sp = str(p.resolve())
+                    if sp not in docs:
+                        docs.append(sp)
+        ref["analysisDocs"] = docs
     probe_target = Path(ref["videoPath"]) if ref["videoPath"] else (Path(ref["audioStemPath"]) if ref["audioStemPath"] else None)
     if probe_target:
         probe = probe_media(probe_target)

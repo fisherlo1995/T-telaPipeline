@@ -1,6 +1,7 @@
 # T-009 熱門 BGM 網上調研、4 個完整 MP3 試聽與用戶批准（先調研→試聽→批准→合成）
 
-> **鐵則（用戶 2026-12-24 定）**：BGM 必須先上網調研熱門且符合本片的候選；調研完成後，**必須把至少 4 個「完整 BGM」MP3 檔案全部發給用戶試聽選擇；只有用戶明確回覆選定／通過後，才可記錄批准並進行合成／混音**。不可跳過調研，也不可在用戶未批准前偷跑 `bgmCompose.py` 或任何合成步驟。
+> **BGM 0 號決策 Gate（2026-12-29 用戶定，先於本文件全部流程）**：T-009 第一步先掃描**所有** `R-*` 目錄（不只 `R-001`，本專案原片在 `R-002`）判定原片有無 BGM，先問用戶／按明確指示分流。**原片無 BGM 且用戶未要求另配→保留原聲、跳過本文件全部 BGM 調研／試聽／合成／混音／母帶**：`T-009\final_master.mp4` 直接 `Copy-Item` 自已批准畫面母版（如 `T-007\master_upscale.mp4`，核 SHA-256 相同），不重編碼，報告如實量測原母版 LUFS／TP／LRA 並註明未母帶。只有決定另配 BGM 才適用以下「不可跳過調研」鐵則；若 BGM 後來撤回，清除文案／publish 的 BGM 曲名、作者、CC BY attribution、素材來源並重建發布包。
+> **鐵則（用戶 2026-12-24 定；僅限已決定配 BGM 的分支）**：BGM 必須先上網調研熱門且符合本片的候選；調研完成後，**必須把至少 4 個「完整 BGM」MP3 檔案全部發給用戶試聽選擇；只有用戶明確回覆選定／通過後，才可記錄批准並進行合成／混音**。不可跳過調研，也不可在用戶未批准前偷跑 `bgmCompose.py` 或任何合成步驟。
 > 有原視頻（R 系列改編的來源片）可作參考：先看原片 BGM 情緒、節奏、BPM、樂器、聲音設計與卡點，再說明如何參考；**只作風格／節奏／結構參考，未經授權不得直接抄用原音軌或熱門歌曲音軌**。
 > 流程：`prepareBgmCover.py`（建 `bgmResearch.json` 模板＋偵測原視頻）→ 上網調研填 `bgmResearch.json` → `bgmResearch.py --stage research` exit 0 → `--stage previews` exit 0 → **用 `present_files` 先只把全部 ≥4 個原始 B MP3 發給用戶試聽（先不理版權）** → 等用戶明確選定 B# → `bgmLibrary.py --stage selected-status --choice B#`：exit 0（已確認版權）直接 `--stage approve --choice B# --userReply "<原文>"` exit 0 → `bgmCompose.py`；exit 3（有版權／未確認授權）才做同風格替換，且先素材庫、後 AI：只針對 B# 在 10 個素材庫搜 exact 優先→similar 下載 L1..Ln；有 L* 就用 `present_files` 只發全部 L* 等用戶選（選 L 用 `apply-choice`）；只有素材庫 0 個可下載結果，或用戶明確回覆 L* 唔合適／要求再試，才 AI 生成同風格 R*.mp3 並只發 R* 等用戶選（選 R 用 `apply-ai`）→ `previews` → `approve`→ `bgmCompose.py`（強制驗證 status=approved＋用戶批准）→ 合成 → 混音。
 
@@ -54,19 +55,19 @@
 
 ## 2. 原視頻／原音軌參考（如有）
 
-`prepareBgmCover.py`／`bgmResearch.py --stage prepare` 會自動偵測：
+`prepareBgmCover.py`／`bgmResearch.py --stage prepare` 會自動掃描**所有 `R-*` 目錄**（按 R 編號順序，如 `R-001`、`R-002`…，不假定只有 `R-001`）偵測：
 
-- 原視頻：`<分支>\R-001\source\source.mp4`（或 `R-001\source\*.mp4`、`reference\*.mp4`）
-- 原音軌：`R-001\rea\stems\original.wav`
-- 已拆解聲音資料：`R-001\rea\video\sound.md`、`rhythm.md`、`R-001\rea\VIDEO.md`、`R-001\teardown.md`、`R-001\source\metadata.json`
+- 原視頻：`<分支>\R-*\source\source.mp4`（或 `R-*\source\*.mp4`／`.mov`／`.mkv`；舊項目 fallback `reference\*.mp4`）
+- 原音軌：`R-*\rea\stems\original.wav`
+- 已拆解聲音資料：`R-*\rea\video\sound.md`、`rhythm.md`、`R-*\rea\VIDEO.md`、`R-*\teardown.md`、`R-*\source\metadata.json`
 - 也可用 `--referenceVideo "<原視頻路徑>"` 明確指定。
 
 使用方法：
 
-- 先讀 `sound.md`／`rhythm.md`／`teardown.md`，再用 `ffprobe` 或試聽確認：BGM 進入／退出時間、BPM／節奏型、樂器與音色、情緒走向、反轉／卡點／停頓／上升音效、對白期間 ducking。
+- 先讀 `sound.md`／`rhythm.md`／`teardown.md`，再用 `ffprobe` 或試聽確認：**原片到底有無 BGM**（對白／底噪／音效不算 BGM）、BGM 進入／退出時間、BPM／節奏型、樂器與音色、情緒走向、反轉／卡點／停頓／上升音效、對白期間 ducking。若原片無 BGM，如實寫「原片無 BGM，只有對白／底噪／音效」，並按 BGM 0 號決策 Gate：用戶未要求另配時直接跳過本文件全部調研／合成流程，不以無 BGM 硬造候選。
 - 把觀察寫入 `bgmResearch.json` 的 `reference.observations`（至少 12 字）與 `reference.howUsed`（至少 8 字，例如「沿用前段低頻脈衝與反轉前停頓，但重新編排旋律與音色，不直接使用原音軌」）。
-- 若 `reference.available=true`，`reference.reviewed` 必須為 `true`，且 `observations`／`howUsed` 不可空，否則 Gate 不過。
-- 若沒有原視頻，`reference.available=false`，不強制參考；但熱門 BGM 網上調研仍必須做。
+- 若 `reference.available=true` 且走「另配 BGM」分支，`reference.reviewed` 必須為 `true`，且 `observations`／`howUsed` 不可空，否則 Gate 不過。
+- 若沒有原視頻，`reference.available=false`，不強制參考；但已決定配 BGM 時，熱門 BGM 網上調研仍必須做。
 
 ## 3. 網上調研方法
 

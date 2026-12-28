@@ -104,7 +104,7 @@
    ```
    `--promptFile` 只送該鏡提示詞、不掃描 A–E；新片段在 `<分支目錄>/T-007/<新jobId>.mp4`。
    - **FL2VA 已移除（禁止使用）**：實測 FL2VA 生成人物嚴重漂移；T-007 已移除 `--fl2va` 與 FL2VA DiT 切換。連續 2–3 次單鏡重抽仍失敗時，回饋 T-004／T-003／T-005 修正提示詞與參考圖，或改用 `--onlyShot` 重抽整段（Ref2VA）。
-   - **人臉問題用 Tela 人臉修復（不重抽整鏡）**：`node T-telaPipeline/scripts/telaGenerate.mjs 人臉修復 --folder "<分支目錄>" --source <舊jobId> --plan "<分支目錄>/T-008/localRegen/subShotPlan.json"`（**必須有 `--plan` 且只列問題鏡；每鏡必須嚴格 <60 秒／<1440 幀，等於 60 秒也拒絕**；`subShotConcat.mjs` 替回、原音軌保留；整片及自動 `--faceFix` 已停用）。
+   - **人臉問題可選用 Tela 人臉修復，但先驗證品質**：`node T-telaPipeline/scripts/telaGenerate.mjs 人臉修復 --folder "<分支目錄>" --source <舊jobId> --plan "<分支目錄>/T-008/localRegen/subShotPlan.json"`（**必須有 `--plan` 且只列問題鏡；每鏡必須嚴格 <60 秒／<1440 幀，等於 60 秒也拒絕**；`subShotConcat.mjs` 替回、原音軌保留；整片及自動 `--faceFix` 已停用）。**2026-12-29 教訓**：中遠景小臉／遮擋／快速動作／光線不足時 facefix 可能造成臉型變形、五官不像參考圖；使用前先單鏡小樣 A/B 對照 `Cxx`／`Cxx_FACE`，有變形／身份漂移／邊緣接縫立即停用，回退未修母版或直接以未修二采母版超分，不得疊加修復或覆寫已通過母版。
 5. **合成（只替換該鏡時間區間）**：
    ```bash
    node T-telaPipeline/scripts/subShotConcat.mjs --videoDir "<分支目錄>/T-007" --baseJobId <舊jobId> \
@@ -129,7 +129,7 @@
 | 新段尾幀→下一鏡首幀 | 新段尾幀需與下一段首幀視覺承接；差異明顯時把下一段一併 `--onlyShot K,K+1` 鏈式重抽，或加 0.2–0.5 秒轉場 | 查看 `boundary_seg<K>_out.png`（左：新段尾幀／右：下一段首幀） |
 | 總時長 | 新舊成片時長差 ≤0.1 秒 | `localRegenReport.json` 的 `durationDiff` |
 | 替換粒度 | 只替換問題分鏡 `[startSec, endSec]`；新片段裁／補到原區間長度，時間軸不偏移 | `subShotPlan.json`、`localRegenReport.json` 的 `replaces` |
-| 人臉修復 | 人臉問題走 Tela `facefix`（**必須 `--plan` 只列問題鏡；每鏡嚴格 <60 秒＝<1440 幀，等於 60 秒也拒絕**）；只修該鏡區間再合成，不重抽整鏡；整片／自動 `--faceFix` 已停用 | `boundary_<shotId>_in/out.png`、`localRegenReport.md` |
+| 人臉修復（可選） | 人臉問題可走 Tela `facefix`（**必須 `--plan` 只列問題鏡；每鏡嚴格 <60 秒＝<1440 幀，等於 60 秒也拒絕**）；只修該鏡區間再合成，不重抽整鏡；整片／自動 `--faceFix` 已停用。**先單鏡小樣 A/B 對照角色／臉部錨圖；中遠景小臉、遮擋、快速動作不預設使用；若臉型變形／不像參考／邊緣接縫立即回退未修母版，不得覆寫已通過母版** | `boundary_<shotId>_in/out.png`、`localRegenReport.md`；報告需記「已修／未採用 facefix（原因）」 |
 | 其餘段 | 未受影響段保留原樣（畫面與音軌不動） | `localRegenReport.md` 分鏡段替換表 |
 
 ### 5.5.3 何時整片重跑（備選）

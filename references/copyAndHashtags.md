@@ -34,7 +34,7 @@ T-002 劇本 + T-003 分鏡 + 封面（coverBrief / coverManifest）
    → copyBrief.json、hashtags.json、caption.txt、caption_<lang>.txt、caption.md、copyResearch.md
         │
         ▼
-7) preparePublish.py --copyBrief "<branch>\T-009\copy\copyBrief.json" → 平台發布包
+7) skills\S-socialPublish\scripts\preparePublish.py --title ... --description ... --tags "..." → 平台發布包（沒有 --copyBrief）
 ```
 
 ## 2. 網上調研（步驟 2–3，必須真的查）
@@ -337,17 +337,21 @@ T-009\copy\
 
 ### 5.6 接入發布包
 
+`preparePublish.py` 實際位於 **`skills\S-socialPublish\scripts\preparePublish.py`**（不在 T-telaPipeline），參數為 `--video`、`--cover`、`--title`（必填）、`--description`、`--tags`、`--platforms`、`--outDir`、`--projectDir`；**沒有 `--copyBrief`**。從 `copyBrief.json` 取出 `title`、主語言正文與 5 個 hashtags 後逐項傳入（PowerShell 的 `--tags` 整串要加引號）：
+
 ```powershell
-py -3 skills\T-telaPipeline\scripts\preparePublish.py `
+py -3 skills\S-socialPublish\scripts\preparePublish.py `
   --video "<branch>\T-009\final_master.mp4" `
   --cover "<branch>\T-009\covers\cover_faceoff_9x16_trad.jpg" `
-  --copyBrief "<branch>\T-009\copy\copyBrief.json" `
+  --title "<copyBrief 的 title>" `
+  --description "<copyBrief 的正文>" `
+  --tags "#tag1 #tag2 #tag3 #tag4 #tag5" `
   --platforms douyin,xiaohongshu,wechatChannels,bilibili,youtube,tiktok,instagram
 ```
 
-- `--copyBrief` 會帶入 `title`、`caption`、5 個 hashtags（`#tag` 以空格連接）；不可再另傳 `--tags` 覆蓋（若同時傳，`--copyBrief` 優先並寫警告）。
-- 每個平台 `metadata.json` 仍會按平台上限截斷標題／描述；`hashtagPlan` 會保留 5 個標籤與 3＋2 角色。
-- 若平台標題上限小於文案標題（例：小紅書 20 字、視頻號 16 字），回報 `warnings` 並在報告註明截斷後文字。
+- 5 個 hashtags 以空格連接成一整串傳給 `--tags`（不可傳 JSON 陣列或漏引號）；`hashtagPlan` 會保留 5 個標籤與 3＋2 角色。
+- 每個平台 `metadata.json` 仍會按平台上限截斷標題／描述；若平台標題上限小於文案標題（例：小紅書 20 字、視頻號 16 字），回報 `warnings` 並在報告註明截斷後文字。
+- **成片改版／移除 BGM 後**：重跑 `preparePublish.py` 指向新 `final_master.mp4`；確認所有平台 metadata／description／caption 不含舊 BGM 曲名、作者、CC BY attribution、素材來源或舊成片 hash，並重建 `publishManifest.json`。
 
 ## 6. 驗證規則（`makeCopyHashtags.py` 實作）
 
@@ -395,5 +399,6 @@ py -3 skills\T-telaPipeline\scripts\preparePublish.py `
 - [ ] 標題／正文／CTA 與影片事實一致；沒新增劇本沒有的功效、價格、優惠、證書編號；金句逐字引用。
 - [ ] 標題長度符合目標平台；若截斷，報告列明原標題與平台版。
 - [ ] 繁簡版本都正確（簡體字用 zhconv、品牌不轉）；P0 以外語言或 RTL 已標 `manual-review`。
-- [ ] `preparePublish.py --copyBrief ...` 執行成功，各平台 `caption.txt` 末尾剛好 5 個 Hashtag。
+- [ ] `skills\S-socialPublish\scripts\preparePublish.py --title ... --description ... --tags "..."` 執行成功（沒有 `--copyBrief` 參數），各平台 `caption.txt` 末尾剛好 5 個 Hashtag。
+- [ ] 成片／BGM／封面改版後已重建發布包；若最終移除 BGM，所有平台文案／metadata／caption 已清除 BGM 曲名、作者、CC BY attribution 與素材來源，且指向新 `final_master.mp4` 的 hash。
 - [ ] 交付時在報告列出：調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）、最終標題、正文、5 個 hashtag（標角色／理由／熱度證據）、平台與語言版本。

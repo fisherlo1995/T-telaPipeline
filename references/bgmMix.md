@@ -1,5 +1,6 @@
 # T-009 用 ffmpeg 混入 BGM
 
+> **僅在 BGM 0 號決策 Gate 決定「另配 BGM」時執行（2026-12-29）**：原片無 BGM 且用戶未要求另配→跳過本文件、`prepareBgmMix.py`、`mixBgm.py`、`masterAudio.py`，`final_master.mp4` 直接複製已批准畫面母版（如 `master_upscale.mp4`，SHA-256 相同），報告如實量測 LUFS／TP 並註明未母帶；若 BGM 被撤回，回退無 BGM 母版並清除文案／publish 的 BGM attribution 後重建發布包。
 > T-009 的 BGM 加入一律使用 ffmpeg：先由 `prepareBgmMix.py` 產生 `bgmMixPlan.json`（段落時間碼、音量、淡入淡出、輸出檔），再用 `mixBgm.py` 依計畫把各段 BGM 混入成片原聲。
 > 不依賴任何外部剪輯工具或插件；Windows 本機可直接執行。
 
@@ -54,9 +55,9 @@ py -3 T-telaPipeline/scripts/mixBgm.py --plan "<bgmCoverDir>/bgmMixPlan.json"
 - 在 `bgmCoverReport.md` 記錄：`bgmMixPlan.json`、使用的 BGM 音訊檔與音量設定、輸出成片 `outputPath`、`bgmMixResult.json`、對白段試聽結果。
 - 有了新成片後，之後的封面與發布改用輸出的 `<影片同名>_bgm.mp4`。
 
-## 5. 音訊母帶（loudnorm）
+## 5. 音訊母帶（loudnorm，條件式）
 
-`mixBgm.py` 的 `alimiter` 只防削波，不校正整體響度；T-008 審計常見 S3 是響度偏高（約 -8～-11 LUFS）與 True Peak 超標。混音後（或不需要混 BGM 的成片）以 `masterAudio.py` 做兩段式 `loudnorm` 母帶：
+`mixBgm.py` 的 `alimiter` 只防削波，不校正整體響度；T-008 審計常見 S3 是響度偏高（約 -8～-11 LUFS）與 True Peak 超標。**有混 BGM／配音／音效或用戶明確要求時**，混音後以 `masterAudio.py` 做兩段式 `loudnorm` 母帶；若用戶要求「不加 BGM、直接用超分母版作最終成片」，**不得**擅自跑 `masterAudio.py` 重編碼原母版音軌，應直接複製 `master_upscale.mp4` 為 `final_master.mp4` 並如實量測、報告註明未母帶。
 
 ```bash
 py -3 T-telaPipeline/scripts/masterAudio.py --video "<final_bgm.mp4>"
