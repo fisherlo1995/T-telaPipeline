@@ -101,7 +101,14 @@ def track_speaker(boxes, speech_frames):
         mid = max(0, len(boxes) - 1)
     tr = {}
     row = boxes[mid] if mid < len(boxes) else []
-    cur = max(row, key=lambda x: x["w"] * x["h"]) if row else None
+    cur = None
+    if row:
+        # 群像鏡（例如遠景觀眾席）：多張臉面積幾乎相同時，最大的單張臉可能只是鄰座
+        # （實測 A4 v3.18：C02 與右鄰面積差 <3%，舊邏輯會誤選右鄰並量到鄰座閉嘴）。
+        # 在面積 ≥ 最大臉 85% 的候選中，改選最接近畫面水平中心（0.5）的主體臉。
+        max_area = max(x["w"] * x["h"] for x in row)
+        main_candidates = [x for x in row if x["w"] * x["h"] >= 0.85 * max_area]
+        cur = min(main_candidates, key=lambda x: abs((x["x"] + x["w"] / 2.0) - 0.5))
     tr[mid] = cur
     for i in range(mid + 1, len(boxes)):
         r = boxes[i]
