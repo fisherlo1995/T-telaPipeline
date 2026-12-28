@@ -342,7 +342,7 @@ def interp_scalar(keys, frame, default):
 # 座標：X＝寬、Y＝深（+Y 為正面）、Z＝高；model 預設 parts 以「底部中心 z=0」定義，
 # build_assembly 會自動量 bbox 並把 root 對齊到 bbox 中心（props 的 p 仍是中心；sets 無 z 時自動落地）。
 MODEL_DEFAULTS = {
-    "charger": (0.042, 0.030, 0.058),
+    "charger": (0.045, 0.028, 0.058),
     "powerbank": (0.068, 0.016, 0.140),
     "phone": (0.072, 0.009, 0.152),
     "laptop": (0.330, 0.230, 0.230),
@@ -410,24 +410,28 @@ def _model_parts(model, entry):
     m = min(w, d, h)
 
     if model == "charger":
-        t = d * 0.10
-        fy = d * 0.5 + t
+        # 2026-12-29 修正（酷飛鯊實物 45×28×58mm）：直立時插腳在 +Z 頂部（15mm），
+        # USB-C 輸出孔在 -Z 底面中央；插牆時用 root rx=-90 令 +Z 指向牆內、-Z（輸出孔）朝外。
+        bw, bd = w, d
+        bh = h
         parts = [
-            _P("rbox", p=(0, 0, h * 0.5), s=(w, d, h), bevel=m * 0.16, seg=3, role="body"),
-            _P("rbox", p=(0, d * 0.5 + t * 0.5 - 0.0005, h * 0.52), s=(w * 0.86, t, h * 0.82), bevel=m * 0.10, role="mid"),
-            # USB-C 口（金屬圈 + 深色舌片；朝 +Y 正面）
-            _P("rbox", p=(0, fy + 0.0006, h * 0.30), s=(w * 0.34, 0.0020, h * 0.115), bevel=m * 0.035, role="metal"),
-            _P("rbox", p=(0, fy + 0.0018, h * 0.30), s=(w * 0.25, 0.0018, h * 0.065), bevel=m * 0.020, role="dark2"),
+            _P("rbox", p=(0, 0, bh * 0.5), s=(bw, bd, bh), bevel=m * 0.18, seg=3, role="body"),
         ]
+        # USB-C 輸出孔在底面（z=0）中央：金屬圈 + 橙紅舌片；長軸沿 Y（實物底部視圖為豎長孔）
+        if entry.get("port", True):
+            parts.extend([
+                _P("rbox", p=(0, 0, -0.0002), s=(0.0052, 0.0118, 0.0016), bevel=0.0007, role="metal"),
+                _P("rbox", p=(0, 0, -0.0009), s=(0.0026, 0.0082, 0.0010), bevel=0.0004, c=(0.95, 0.32, 0.06)),
+            ])
+        # 兩片平行扁平插腳在 +Z 頂部（不是 -Y 背面）
         if entry.get("prongs", True):
-            pl = float(entry.get("prongLen", max(0.010, min(0.018, d * 0.55))))
-            pt = max(0.0014, w * 0.038)
-            pw = max(0.0045, h * 0.105)
-            sp = float(entry.get("pinSpacing", w * 0.17))
-            pz = h * float(entry.get("pinZ", 0.66))
+            pl = float(entry.get("prongLen", 0.015))
+            pt = max(0.0014, bd * 0.060)   # Y 方向厚度
+            pw = max(0.0045, bw * 0.110)   # X 方向寬度（扁平金屬片）
+            sp = float(entry.get("pinSpacing", bw * 0.19))
             for sign in (1.0, -1.0):
-                parts.append(_P("rbox", p=(sign * sp, -d * 0.5 - pl * 0.5 + 0.0004, pz),
-                                s=(pt, pl, pw), bevel=pt * 0.35, role="metal"))
+                parts.append(_P("rbox", p=(sign * sp, 0, bh + pl * 0.5),
+                                s=(pw, pt, pl), bevel=pt * 0.35, role="metal"))
         return parts
 
     if model == "powerbank":
