@@ -22,6 +22,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const STORY_CANDIDATES = [
   'T-003/storyboard60s.json', 'T-003/storyboard.json', 'T-003/script.json',
   'R-004/storyboard_v3.json', 'R-004/storyboard.json',
+  'G-002/storyboard_v3.json', 'G-002/storyboard.json',
 ];
 const WHITEBOX_DIRS = ['T-004/whitebox', 'R-004/whitebox', 'G-003/whitebox', 'G-004/whitebox'];
 const SCOPES = ['whitebox', 'production', 'all'];
@@ -70,7 +71,7 @@ export function loadStoryboardTargets(branch) {
     } catch { /* try next */ }
   }
   if (!file) {
-    return { file: null, data: null, shots: [], ids: [], fails: ['找不到目標分鏡檔（T-003/storyboard*.json 或 R-004/storyboard*.json）'] };
+    return { file: null, data: null, shots: [], ids: [], fails: ['找不到目標分鏡檔（T-003/storyboard*.json 或 R-004/storyboard*.json 或 G-002/storyboard*.json）'] };
   }
   const shots = [];
   const ids = [];

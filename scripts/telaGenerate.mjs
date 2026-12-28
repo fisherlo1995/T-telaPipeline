@@ -1509,8 +1509,31 @@ function formatDuration(startedAt, finishedAt) {
 async function waitForJob(baseUrl, jobId, pollMs) {
   let lastStatus = '';
   let lastProgress = -1;
+  let outageSince = 0;
+  // 2026-12-28：TELA 服務被守護重啟期間，不要立刻失敗——等服務恢復後原 job 會自動重新排隊續跑
+  const outageWaitMs = 20 * 60 * 1000;
+  const retryMs = Math.min(Math.max(Number(pollMs) || 3000, 1000), 5000);
   for (;;) {
-    const { jobs } = await apiJson(baseUrl, '/api/jobs');
+    let jobs;
+    try {
+      ({ jobs } = await apiJson(baseUrl, '/api/jobs'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const connectionIssue = /無法連接 Tela WebUI|fetch failed|ECONNREFUSED|ECONNRESET|other side closed|terminated|socket/i.test(message);
+      if (!connectionIssue) throw error;
+      if (!outageSince) {
+        outageSince = Date.now();
+        console.warn(`[job ${jobId}] 服務暫時連不上，等待守護恢復 TELA 服務後自動續跑…（${message}）`);
+      } else if (Date.now() - outageSince > outageWaitMs) {
+        throw new Error(`等待 Tela WebUI 恢復逾時（20 分鐘）：${message}`);
+      }
+      await sleep(retryMs);
+      continue;
+    }
+    if (outageSince) {
+      console.log(`[job ${jobId}] Tela WebUI 已恢復，繼續等待任務`);
+      outageSince = 0;
+    }
     const job = jobs.find(item => item.id === jobId);
     if (!job) throw new Error(`找不到任務 ${jobId}`);
     if (job.status !== lastStatus || job.progress !== lastProgress) {
