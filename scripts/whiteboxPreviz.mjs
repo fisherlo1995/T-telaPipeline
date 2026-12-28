@@ -24,6 +24,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const PY = join(here, 'whiteboxPreviz.py');
 const SCHEMA = 'whitebox-previz.v1';
 const MANIFEST_SCHEMA = 'whitebox-previz-manifest.v1';
+const PART_SHAPES = new Set(['box', 'rbox', 'roundbox', 'roundedbox', 'cyl', 'cylinder', 'cone', 'frustum', 'sphere', 'sph', 'torus', 'tube']);
+const MODEL_NAMES = new Set(['charger', 'powerbank', 'phone', 'laptop', 'tv', 'monitor', 'speaker', 'bottle', 'cup', 'can', 'table', 'desk', 'chair', 'sofa', 'lamp', 'crate', 'door', 'camera']);
 
 function parseArgs(argv) {
   const out = {};
@@ -203,6 +205,33 @@ function validateSpec(spec) {
   if (width && height && Math.abs(Math.log(width / height)) > Math.log(16)) errors.push('spec 寬高比超過 1:16／16:1 極端比例');
   const sets = spec.sets || {};
   const shots = Array.isArray(spec.shots) ? spec.shots : [];
+  const checkParts = (where, obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    const mn = obj.model ?? (String(obj.t || '').toLowerCase() === 'model' ? (obj.preset || 'crate') : null);
+    if (mn != null && !MODEL_NAMES.has(String(mn).toLowerCase())) {
+      errors.push(`${where}: 未知 model "${mn}"（可用：${[...MODEL_NAMES].join('、')}）`);
+    }
+    if (obj.parts != null) {
+      if (!Array.isArray(obj.parts)) errors.push(`${where}: parts 必須是部件陣列`);
+      else obj.parts.forEach((p, pi) => {
+        if (!p || typeof p !== 'object') { errors.push(`${where}: parts[${pi}] 必須是物件`); return; }
+        const sh = String(p.shape || p.t || 'rbox').toLowerCase();
+        if (!PART_SHAPES.has(sh)) errors.push(`${where}: parts[${pi}].shape 未知 "${sh}"（可用：box/rbox/cyl/cone/sphere/torus/tube）`);
+        if (p.p != null && (!Array.isArray(p.p) || p.p.length < 3)) errors.push(`${where}: parts[${pi}].p 必須是 [x,y,z]`);
+      });
+    }
+  };
+  if (sets && typeof sets === 'object') {
+    for (const [sn, sd] of Object.entries(sets)) {
+      for (const [ii, it] of ((sd && sd.items) || []).entries()) {
+        checkParts(`sets.${sn}.items[${ii}]`, it);
+        const t = String((it && it.t) || 'box').toLowerCase();
+        if (!it.model && t !== 'model' && !Array.isArray(it.parts) && !['box', 'plane', 'cyl', 'sph'].includes(t)) {
+          errors.push(`sets.${sn}.items[${ii}]: 未知 set item 類型 "${t}"（可用 box/plane/cyl/sph 或 model/parts）`);
+        }
+      }
+    }
+  }
   if (!shots.length) errors.push('spec.shots 必須是非空陣列（逐鏡 {code, shotId?, frames, camera, ...}）');
   const seen = new Set();
   shots.forEach((s, i) => {
@@ -255,6 +284,9 @@ function validateSpec(spec) {
       for (const [ai, a] of (c && c.anim ? c.anim : []).entries()) {
         if (a && a.p && (!Array.isArray(a.p) || a.p.length < 2)) errors.push(`${tag}: cast[${ci}].anim[${ai}] 的 p 必須是 [x,y]`);
       }
+    }
+    for (const [pi, pr] of (s && Array.isArray(s.props) ? s.props : []).entries()) {
+      checkParts(`${tag}: props[${pi}]`, pr);
     }
   });
   return { errors, warnings };

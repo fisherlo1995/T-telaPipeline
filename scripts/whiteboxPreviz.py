@@ -145,6 +145,124 @@ def add_ellipsoid(name, radii, loc=(0, 0, 0), color=None, rot=(0, 0, 0), segment
     return obj
 
 
+def _activate(obj):
+    try:
+        bpy.ops.object.select_all(action="DESELECT")
+    except Exception:
+        pass
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+
+def _apply_scale(obj):
+    _activate(obj)
+    try:
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    except Exception:
+        pass
+
+
+def _finish_bevel(obj, bevel=0.0, seg=2, smooth_angle=35.0):
+    """倒角 + 按角度平滑（Workbench 只需几何细节，不需要贴图）。"""
+    if bevel and float(bevel) > 0.0:
+        _apply_scale(obj)
+        try:
+            mod = obj.modifiers.new("WB_Bevel", "BEVEL")
+            mod.width = float(bevel)
+            mod.segments = max(1, int(seg))
+            mod.limit_method = "ANGLE"
+            mod.angle_limit = math.radians(40.0)
+            try:
+                mod.harden_normals = True
+            except Exception:
+                pass
+        except Exception:
+            pass
+    _activate(obj)
+    try:
+        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(float(smooth_angle)))
+    except Exception:
+        try:
+            bpy.ops.object.shade_smooth()
+        except Exception:
+            pass
+    return obj
+
+
+def add_rounded_box(name, size, loc, rz=0.0, color=None, rx=0.0, ry=0.0, bevel=0.008, seg=2):
+    """帶倒角的精細盒體（產品外殼／傢具板件／道具主體）。"""
+    s = [max(0.001, float(size[0])), max(0.001, float(size[1])), max(0.001, float(size[2]))]
+    bw = min(float(bevel), min(s) * 0.45)
+    obj = add_box(name, s, loc, rz, color, rx, ry)
+    return _finish_bevel(obj, bw, seg)
+
+
+def add_rounded_cyl(name, radius, height, loc, rz=0.0, color=None, rx=0.0, ry=0.0, verts=32, bevel=0.004, seg=2):
+    """帶倒角的精細圓柱（瓶身／杯身／充電器插腳座／鏡頭筒）。"""
+    r = max(0.001, float(radius)); h = max(0.001, float(height))
+    bw = min(float(bevel), r * 0.40, h * 0.40)
+    obj = add_cyl(name, r, h, loc, rz, color, rx, ry, verts=max(8, int(verts)))
+    return _finish_bevel(obj, bw, seg)
+
+
+def add_cone(name, r1, r2, height, loc, rz=0.0, color=None, rx=0.0, ry=0.0, verts=32, bevel=0.0, seg=2):
+    bpy.ops.mesh.primitive_cone_add(vertices=max(8, int(verts)), radius1=max(0.001, float(r1)), radius2=max(0.0005, float(r2)),
+                                    depth=max(0.001, float(height)), location=(0, 0, 0))
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+    obj.rotation_euler = (math.radians(float(rx)), math.radians(float(ry)), math.radians(float(rz)))
+    set_color(obj, color or (0.62, 0.62, 0.64))
+    return _finish_bevel(obj, min(float(bevel), float(r1) * 0.3, float(height) * 0.3) if bevel else 0.0, seg)
+
+
+def add_torus(name, major_r, minor_r, loc, rz=0.0, color=None, rx=0.0, ry=0.0,
+              major_seg=32, minor_seg=10, scale=(1.0, 1.0, 1.0)):
+    bpy.ops.mesh.primitive_torus_add(major_segments=max(12, int(major_seg)), minor_segments=max(6, int(minor_seg)),
+                                     major_radius=max(0.001, float(major_r)), minor_radius=max(0.001, float(minor_r)),
+                                     location=(0, 0, 0))
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+    obj.rotation_euler = (math.radians(float(rx)), math.radians(float(ry)), math.radians(float(rz)))
+    sc = scale if isinstance(scale, (list, tuple)) and len(scale) >= 3 else (1.0, 1.0, 1.0)
+    obj.scale = (float(sc[0]), float(sc[1]), float(sc[2]))
+    if abs(obj.scale.x - 1) > 1e-6 or abs(obj.scale.y - 1) > 1e-6 or abs(obj.scale.z - 1) > 1e-6:
+        _apply_scale(obj)
+    set_color(obj, color or (0.62, 0.62, 0.64))
+    _activate(obj)
+    try:
+        bpy.ops.object.shade_smooth()
+    except Exception:
+        pass
+    return obj
+
+
+def add_tube(name, p1, p2, radius, color=None, verts=16):
+    """兩點之間的圓管（扶手／支架／線纜／拉桿）。"""
+    from mathutils import Vector
+    a = Vector((float(p1[0]), float(p1[1]), float(p1[2])))
+    b = Vector((float(p2[0]), float(p2[1]), float(p2[2])))
+    vec = b - a
+    length = max(0.001, vec.length)
+    mid = (a + b) * 0.5
+    bpy.ops.mesh.primitive_cylinder_add(vertices=max(8, int(verts)), radius=max(0.001, float(radius)), depth=length, location=(0, 0, 0))
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.location = (mid.x, mid.y, mid.z)
+    obj.rotation_euler = vec.to_track_quat("Z", "Y").to_euler("XYZ")
+    set_color(obj, color or (0.62, 0.62, 0.64))
+    _activate(obj)
+    try:
+        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35))
+    except Exception:
+        try:
+            bpy.ops.object.shade_smooth()
+        except Exception:
+            pass
+    return obj
+
+
 def add_empty(name, parent=None, loc=(0, 0, 0), display=0.08):
     """關節 Empty（root→pelvis→spine→… 層級；local location 為相對父關節的靜止偏移）。"""
     from mathutils import Matrix
@@ -219,16 +337,565 @@ def interp_scalar(keys, frame, default):
     return float(keys[-1][1])
 
 
+# ---------------------------------------------------------------- 精細產品／道具模型庫（model 預設 + parts 自訂）
+# 2026-12-29 用戶定：除人物外，產品和道具也需要精細建模。
+# 座標：X＝寬、Y＝深（+Y 為正面）、Z＝高；model 預設 parts 以「底部中心 z=0」定義，
+# build_assembly 會自動量 bbox 並把 root 對齊到 bbox 中心（props 的 p 仍是中心；sets 無 z 時自動落地）。
+MODEL_DEFAULTS = {
+    "charger": (0.042, 0.030, 0.058),
+    "powerbank": (0.068, 0.016, 0.140),
+    "phone": (0.072, 0.009, 0.152),
+    "laptop": (0.330, 0.230, 0.230),
+    "tv": (0.620, 0.040, 0.420),
+    "monitor": (0.620, 0.040, 0.420),
+    "speaker": (0.200, 0.180, 0.320),
+    "bottle": (0.072, 0.072, 0.230),
+    "cup": (0.085, 0.085, 0.100),
+    "can": (0.066, 0.066, 0.122),
+    "table": (1.400, 0.800, 0.750),
+    "desk": (1.600, 0.800, 0.750),
+    "chair": (0.460, 0.500, 0.920),
+    "sofa": (1.800, 0.850, 0.820),
+    "lamp": (0.320, 0.320, 0.460),
+    "crate": (0.500, 0.400, 0.350),
+    "door": (0.900, 0.060, 2.050),
+    "camera": (0.140, 0.085, 0.100),
+}
+MODEL_NAMES = tuple(sorted(MODEL_DEFAULTS.keys()))
+
+
+def _shade(c, f):
+    c = to_color(c)
+    return tuple(max(0.0, min(1.0, float(x) * float(f))) for x in c)
+
+
+def _model_palette(base):
+    c = to_color(base or (0.62, 0.62, 0.64))
+    return {"body": c, "mid": _shade(c, 0.78), "dark": _shade(c, 0.36), "dark2": _shade(c, 0.20),
+            "light": _shade(c, 1.28), "metal": (0.76, 0.78, 0.81), "accent": _shade(c, 1.35)}
+
+
+def _P(shape, **kw):
+    d = {"shape": shape}
+    d.update(kw)
+    return d
+
+
+def _model_dims(model, entry):
+    dims = MODEL_DEFAULTS.get(model)
+    if dims is None:
+        raise RuntimeError("未知 model：%s（可用：%s）" % (model, "、".join(MODEL_NAMES)))
+    w, d, h = dims
+    s = entry.get("s") or entry.get("size")
+    if isinstance(s, (list, tuple)):
+        if len(s) > 0 and s[0] is not None:
+            w = float(s[0])
+        if len(s) > 1 and s[1] is not None:
+            d = float(s[1])
+        if len(s) > 2 and s[2] is not None:
+            h = float(s[2])
+    if entry.get("h") is not None:
+        h = float(entry.get("h"))
+    if model in ("bottle", "cup", "can", "lamp"):
+        if entry.get("r") is not None:
+            w = d = float(entry.get("r")) * 2.0
+        elif isinstance(s, (list, tuple)) and s:
+            w = float(s[0]); d = float(s[1]) if len(s) > 1 and s[1] is not None else w
+    return max(0.005, w), max(0.005, d), max(0.005, h)
+
+
+def _model_parts(model, entry):
+    """回傳以底部中心 z=0 定義的 parts 列表（由 build_assembly 倒角、上色、置中）。"""
+    w, d, h = _model_dims(model, entry)
+    m = min(w, d, h)
+
+    if model == "charger":
+        t = d * 0.10
+        fy = d * 0.5 + t
+        parts = [
+            _P("rbox", p=(0, 0, h * 0.5), s=(w, d, h), bevel=m * 0.16, seg=3, role="body"),
+            _P("rbox", p=(0, d * 0.5 + t * 0.5 - 0.0005, h * 0.52), s=(w * 0.86, t, h * 0.82), bevel=m * 0.10, role="mid"),
+            # USB-C 口（金屬圈 + 深色舌片；朝 +Y 正面）
+            _P("rbox", p=(0, fy + 0.0006, h * 0.30), s=(w * 0.34, 0.0020, h * 0.115), bevel=m * 0.035, role="metal"),
+            _P("rbox", p=(0, fy + 0.0018, h * 0.30), s=(w * 0.25, 0.0018, h * 0.065), bevel=m * 0.020, role="dark2"),
+        ]
+        if entry.get("prongs", True):
+            pl = float(entry.get("prongLen", max(0.010, min(0.018, d * 0.55))))
+            pt = max(0.0014, w * 0.038)
+            pw = max(0.0045, h * 0.105)
+            sp = float(entry.get("pinSpacing", w * 0.17))
+            pz = h * float(entry.get("pinZ", 0.66))
+            for sign in (1.0, -1.0):
+                parts.append(_P("rbox", p=(sign * sp, -d * 0.5 - pl * 0.5 + 0.0004, pz),
+                                s=(pt, pl, pw), bevel=pt * 0.35, role="metal"))
+        return parts
+
+    if model == "powerbank":
+        t = min(0.003, d * 0.15)
+        parts = [
+            _P("rbox", p=(0, 0, h * 0.5), s=(w, d, h), bevel=m * 0.24, seg=3, role="body"),
+            _P("rbox", p=(0, d * 0.5 + 0.0004, h * 0.52), s=(w * 0.88, 0.0012, h * 0.78), bevel=m * 0.12, role="mid"),
+            # 頂端接口：USB-C + USB-A
+            _P("rbox", p=(-w * 0.16, 0, h + 0.0002), s=(w * 0.24, d * 0.42, t * 1.6), bevel=t * 0.4, role="metal"),
+            _P("rbox", p=(-w * 0.16, 0, h + 0.0010), s=(w * 0.18, d * 0.26, t), bevel=t * 0.2, role="dark2"),
+            _P("rbox", p=(w * 0.18, 0, h + 0.0002), s=(w * 0.30, d * 0.55, t * 1.6), bevel=t * 0.4, role="metal"),
+            _P("rbox", p=(w * 0.18, 0, h + 0.0010), s=(w * 0.23, d * 0.42, t), bevel=t * 0.2, role="dark2"),
+            _P("rbox", p=(0, d * 0.5 + 0.0016, h * 0.14), s=(w * 0.10, 0.0012, h * 0.035), bevel=m * 0.05, role="metal"),  # 電源鍵
+        ]
+        # 4 顆 LED 指示燈
+        for i in range(4):
+            parts.append(_P("cyl", p=(-w * 0.24 + i * w * 0.075, d * 0.5 + 0.0014, h * 0.72),
+                            r=min(0.0022, w * 0.018), h=0.0012, rx=90, role="light" if i < 3 else "dark"))
+        return parts
+
+    if model == "phone":
+        bv = max(0.003, min(w, d) * 0.30)
+        parts = [
+            _P("rbox", p=(0, 0, h * 0.5), s=(w, d, h), bevel=bv, seg=3, role="body"),
+            _P("rbox", p=(0, d * 0.5 + 0.0005, h * 0.5), s=(w * 0.91, 0.0012, h * 0.88), bevel=min(w, h) * 0.07, seg=3, role="dark2"),
+            _P("rbox", p=(0, d * 0.5 + 0.0012, h * 0.5), s=(w * 0.86, 0.0010, h * 0.83), bevel=min(w, h) * 0.05, seg=2, role="dark"),
+            # 背面鏡頭島
+            _P("rbox", p=(-w * 0.24, -d * 0.5 - 0.0005, h * 0.80), s=(w * 0.38, 0.003, h * 0.17), bevel=min(w, h) * 0.06, seg=2, role="mid"),
+        ]
+        for (dx, dz, rr) in [(-w * 0.31, h * 0.83, w * 0.095), (-w * 0.31, h * 0.76, w * 0.095), (-w * 0.15, h * 0.80, w * 0.085)]:
+            parts.append(_P("cyl", p=(dx, -d * 0.5 - 0.0025, dz), r=rr, h=0.004, rx=90, bevel=rr * 0.25, role="metal"))
+            parts.append(_P("cyl", p=(dx, -d * 0.5 - 0.0038, dz), r=rr * 0.62, h=0.003, rx=90, bevel=rr * 0.15, role="dark2"))
+        parts.append(_P("cyl", p=(0, d * 0.5 + 0.0015, h * 0.94), r=w * 0.032, h=0.0012, rx=90, role="dark2"))
+        parts.append(_P("rbox", p=(w * 0.5 + 0.0004, 0, h * 0.66), s=(0.0022, d * 0.35, h * 0.095), bevel=0.0008, role="mid"))
+        return parts
+
+    if model == "laptop":
+        t = min(0.018, h * 0.09)
+        ang = math.radians(float(entry.get("openAngle", 12.0)))
+        sh = max(0.08, h - t)
+        hy = -d * 0.5 + 0.012
+        hz = t + 0.004
+        lc = (0.0, hy - math.sin(ang) * sh * 0.5, hz + math.cos(ang) * sh * 0.5)
+        ny, nz = math.cos(ang), math.sin(ang)
+        parts = [
+            _P("rbox", p=(0, 0, t * 0.5), s=(w, d, t), bevel=min(w, d, t) * 0.28, seg=3, role="body"),
+            _P("rbox", p=(0, -d * 0.06, t + 0.0005), s=(w * 0.84, d * 0.40, 0.0012), bevel=0.003, role="mid"),
+            _P("rbox", p=(0, d * 0.31, t + 0.0005), s=(w * 0.30, d * 0.22, 0.0012), bevel=0.002, role="mid"),
+            _P("cyl", p=(0, hy, t + 0.002), r=0.007, h=w * 0.92, ry=90, bevel=0.002, role="metal"),
+            _P("rbox", p=lc, s=(w * 0.96, 0.007, sh), bevel=min(w, sh) * 0.035, seg=3, rx=math.degrees(ang), role="body"),
+            _P("rbox", p=(lc[0], lc[1] + ny * 0.0045, lc[2] + nz * 0.0045), s=(w * 0.86, 0.0014, sh * 0.84),
+               bevel=min(w, sh) * 0.02, rx=math.degrees(ang), role="dark2"),
+            _P("cyl", p=(lc[0], lc[1] + ny * 0.0060, lc[2] + nz * 0.0060 + sh * 0.405), r=0.0022, h=0.0012, rx=90, role="mid"),
+        ]
+        # 鍵盤：5 行 × 12 鍵（精細小鍵帽）
+        rows, cols = 5, 12
+        kw = w * 0.74 / cols
+        kd = d * 0.32 / rows
+        y0 = -d * 0.06 - (rows - 1) * kd * 0.5
+        for r in range(rows):
+            for c in range(cols):
+                if r == 4 and 4 <= c <= 7:
+                    continue
+                parts.append(_P("rbox", p=(-w * 0.37 + (c + 0.5) * kw, y0 + r * kd, t + 0.0020),
+                                s=(kw * 0.80, kd * 0.72, 0.0020), bevel=0.0012, role="dark"))
+        parts.append(_P("rbox", p=(0, y0 + 4 * kd, t + 0.0022), s=(kw * 3.6, kd * 0.72, 0.0022), bevel=0.0012, role="dark"))  # 空白鍵
+        return parts
+
+    if model in ("tv", "monitor"):
+        has_stand = bool(entry.get("stand", True))
+        base_h = h * 0.20 if has_stand else 0.0
+        screen_h = max(0.05, h - base_h)
+        pz = base_h + screen_h * 0.5
+        bz = d * 0.06
+        parts = [
+            _P("rbox", p=(0, 0, pz), s=(w, d, screen_h), bevel=min(w, screen_h) * 0.025, seg=3, role="body"),
+            _P("rbox", p=(0, d * 0.5 + 0.0005, pz), s=(w * 0.94, 0.0015, screen_h * 0.89), bevel=min(w, screen_h) * 0.012, role="dark2"),
+            _P("rbox", p=(0, d * 0.5 + 0.0012, pz - screen_h * 0.47), s=(w * 0.10, 0.0025, screen_h * 0.025), bevel=0.001, role="metal"),
+        ]
+        if has_stand:
+            nw = w * 0.11
+            parts += [
+                _P("rbox", p=(0, -d * 0.1, base_h * 0.55), s=(nw, bz, base_h * 0.95), bevel=nw * 0.18, role="mid"),
+                _P("rbox", p=(0, -d * 0.05, base_h * 0.07), s=(w * 0.48, d * 2.6, base_h * 0.14), bevel=base_h * 0.06, role="body"),
+            ]
+        return parts
+
+    if model == "speaker":
+        fy = d * 0.5
+        parts = [
+            _P("rbox", p=(0, 0, h * 0.5), s=(w, d, h), bevel=m * 0.12, seg=3, role="body"),
+            _P("rbox", p=(0, fy + 0.0015, h * 0.5), s=(w * 0.86, 0.004, h * 0.88), bevel=m * 0.06, seg=2, role="mid"),
+        ]
+        for (zz, rr) in [(h * 0.36, min(w, h) * 0.29), (h * 0.73, min(w, h) * 0.14)]:
+            parts.append(_P("torus", p=(0, fy + 0.004, zz), r=rr, tube=rr * 0.13, rx=90, role="metal"))
+            parts.append(_P("cyl", p=(0, fy + 0.002, zz), r=rr * 0.82, h=0.006, rx=90, bevel=rr * 0.12, role="dark"))
+            parts.append(_P("sphere", p=(0, fy + 0.0045, zz), r=rr * 0.26, role="metal"))
+        parts.append(_P("rbox", p=(0, fy + 0.004, h * 0.12), s=(w * 0.20, 0.004, h * 0.045), bevel=h * 0.02, role="dark2"))
+        # 頂部提手 / 控制旋鈕
+        parts.append(_P("cyl", p=(w * 0.28, 0, h + 0.002), r=w * 0.055, h=0.005, bevel=0.001, role="metal"))
+        parts.append(_P("cyl", p=(-w * 0.28, 0, h + 0.002), r=w * 0.045, h=0.005, bevel=0.001, role="metal"))
+        return parts
+
+    if model == "bottle":
+        r = min(w, d) * 0.5
+        bh = h * 0.68
+        parts = [
+            _P("cyl", p=(0, 0, bh * 0.5), r=r * 0.93, h=bh, bevel=r * 0.16, seg=3, role="body"),
+            _P("cone", p=(0, 0, bh + h * 0.065), r1=r * 0.93, r2=r * 0.40, h=h * 0.13, bevel=r * 0.08, seg=2, role="body"),
+            _P("cyl", p=(0, 0, h * 0.872), r=r * 0.38, h=h * 0.14, bevel=r * 0.10, role="mid"),
+            _P("cyl", p=(0, 0, h * 0.955), r=r * 0.46, h=h * 0.085, bevel=r * 0.12, seg=3, role="accent"),
+            _P("torus", p=(0, 0, h * 0.915), r=r * 0.47, tube=r * 0.035, role="mid"),
+            _P("cyl", p=(0, 0, bh * 0.55), r=r * 0.935 + 0.0008, h=bh * 0.42, bevel=0.0015, role="mid"),
+        ]
+        # 瓶底凹圈 + 標籤上下凸線
+        parts.append(_P("torus", p=(0, 0, 0.0025), r=r * 0.76, tube=r * 0.03, role="mid"))
+        parts.append(_P("torus", p=(0, 0, bh * 0.76), r=r * 0.935, tube=r * 0.018, role="light"))
+        parts.append(_P("torus", p=(0, 0, bh * 0.34), r=r * 0.935, tube=r * 0.018, role="light"))
+        return parts
+
+    if model in ("cup", "mug"):
+        r = min(w, d) * 0.5
+        ch = h * 0.82
+        parts = [
+            _P("cyl", p=(0, 0, ch * 0.5), r=r * 0.94, h=ch, bevel=r * 0.13, seg=3, role="body"),
+            _P("torus", p=(0, 0, ch), r=r * 0.90, tube=r * 0.075, role="light"),
+            _P("cyl", p=(0, 0, ch - 0.003), r=r * 0.80, h=0.002, bevel=0.0008, role="dark2"),
+            _P("cyl", p=(0, 0, ch * 0.10), r=r * 0.86, h=ch * 0.08, bevel=r * 0.05, role="mid"),
+            # 杯柄：Torus 轉到 XZ 平面
+            _P("torus", p=(r * 1.02, 0, ch * 0.52), r=r * 0.44, tube=r * 0.085, rx=90, role="body"),
+        ]
+        return parts
+
+    if model == "can":
+        r = min(w, d) * 0.5
+        parts = [
+            _P("cyl", p=(0, 0, h * 0.5), r=r * 0.94, h=h * 0.88, bevel=r * 0.10, seg=3, role="body"),
+            _P("torus", p=(0, 0, h * 0.95), r=r * 0.90, tube=r * 0.06, role="metal"),
+            _P("torus", p=(0, 0, h * 0.05), r=r * 0.90, tube=r * 0.06, role="metal"),
+            _P("cyl", p=(0, 0, h * 0.946), r=r * 0.80, h=0.002, bevel=0.0005, role="dark"),
+            _P("rbox", p=(r * 0.16, 0, h * 0.953), s=(r * 0.48, r * 0.20, 0.002), bevel=0.001, role="metal"),  # 拉環
+            _P("cyl", p=(0, 0, h * 0.5), r=r * 0.948 + 0.0006, h=h * 0.56, bevel=0.001, role="accent"),
+        ]
+        return parts
+
+    if model in ("table", "desk"):
+        top_t = max(0.025, min(0.06, h * 0.055))
+        leg = max(0.035, min(0.085, w * 0.055))
+        ax = w * 0.5 - leg * 1.35
+        ay = d * 0.5 - leg * 1.35
+        parts = [
+            _P("rbox", p=(0, 0, h - top_t * 0.5), s=(w, d, top_t), bevel=top_t * 0.22, seg=3, role="body"),
+        ]
+        # 圍板
+        ah = h * 0.09
+        az = h - top_t - ah * 0.5
+        parts += [
+            _P("rbox", p=(0, ay, az), s=(w - leg * 2.6, 0.025, ah), bevel=0.008, role="mid"),
+            _P("rbox", p=(0, -ay, az), s=(w - leg * 2.6, 0.025, ah), bevel=0.008, role="mid"),
+            _P("rbox", p=(ax, 0, az), s=(0.025, d - leg * 2.6, ah), bevel=0.008, role="mid"),
+            _P("rbox", p=(-ax, 0, az), s=(0.025, d - leg * 2.6, ah), bevel=0.008, role="mid"),
+        ]
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts.append(_P("rbox", p=(sx * ax, sy * ay, (h - top_t) * 0.5),
+                                s=(leg, leg, h - top_t), bevel=leg * 0.16, seg=3, role="body"))
+        if model == "desk":
+            # 抽屜面板 + 金屬拉手
+            for i, zz in enumerate([h * 0.72, h * 0.52]):
+                parts.append(_P("rbox", p=(w * 0.18, d * 0.5 - 0.055, zz), s=(w * 0.34, 0.022, h * 0.16), bevel=0.008, role="mid"))
+                parts.append(_P("tube", a=(w * 0.18 - w * 0.06, d * 0.5 - 0.038, zz), b=(w * 0.18 + w * 0.06, d * 0.5 - 0.038, zz),
+                                r=0.006, role="metal"))
+            parts.append(_P("rbox", p=(-w * 0.18, d * 0.5 - 0.055, h * 0.62), s=(w * 0.34, 0.022, h * 0.36), bevel=0.008, role="mid"))
+        return parts
+
+    if model == "chair":
+        seat_h = h * 0.48
+        seat_t = max(0.035, h * 0.055)
+        leg = max(0.032, w * 0.075)
+        ax = w * 0.5 - leg * 1.1
+        ay = d * 0.5 - leg * 1.1
+        parts = [
+            _P("rbox", p=(0, 0, seat_h + seat_t * 0.5), s=(w, d, seat_t), bevel=seat_t * 0.30, seg=3, role="body"),
+            _P("rbox", p=(0, -d * 0.5 + 0.055, (seat_h + h) * 0.5 + seat_t * 0.3),
+               s=(w * 0.88, 0.045, h - seat_h - seat_t * 0.6), bevel=0.018, seg=3, role="body"),
+        ]
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts.append(_P("rbox", p=(sx * ax, sy * ay, (seat_h + seat_t) * 0.5),
+                                s=(leg, leg, seat_h + seat_t), bevel=leg * 0.16, seg=3, role="mid"))
+            # 椅背後支柱
+            parts.append(_P("rbox", p=(sx * w * 0.36, -d * 0.5 + 0.075, seat_h + (h - seat_h) * 0.52),
+                            s=(leg * 0.62, 0.035, h - seat_h), bevel=leg * 0.10, role="mid"))
+        if entry.get("arms", False):
+            for sx in (-1, 1):
+                parts.append(_P("rbox", p=(sx * (w * 0.5 + 0.025), 0.02, seat_h + h * 0.25),
+                                s=(0.045, d * 0.78, 0.035), bevel=0.012, role="body"))
+                parts.append(_P("rbox", p=(sx * (w * 0.5 + 0.025), -d * 0.30, seat_h + h * 0.11),
+                                s=(0.032, 0.032, h * 0.22), bevel=0.010, role="mid"))
+        return parts
+
+    if model == "sofa":
+        n = max(1, int(entry.get("seats", 2)))
+        foot_h = h * 0.10
+        arm_w = w * 0.10
+        back_d = d * 0.22
+        base_h = h * 0.20
+        seat_h = h * 0.26
+        cw = (w - 2 * arm_w) / n
+        parts = [
+            _P("rbox", p=(0, 0, foot_h + base_h * 0.5), s=(w, d, base_h), bevel=0.035, seg=3, role="body"),
+            _P("rbox", p=(0, -d * 0.5 + back_d * 0.5, foot_h + base_h + (h - foot_h - base_h) * 0.50),
+               s=(w - arm_w * 0.4, back_d, (h - foot_h - base_h) * 0.95), bevel=0.045, seg=3, role="body"),
+        ]
+        for sx in (-1, 1):
+            parts.append(_P("rbox", p=(sx * (w * 0.5 - arm_w * 0.5), 0, foot_h + base_h + (h - foot_h - base_h) * 0.38),
+                            s=(arm_w, d * 0.96, (h - foot_h - base_h) * 0.76), bevel=0.045, seg=3, role="body"))
+        for i in range(n):
+            x = -w * 0.5 + arm_w + cw * (i + 0.5)
+            parts.append(_P("rbox", p=(x, d * 0.06, foot_h + base_h + seat_h * 0.5),
+                            s=(cw * 0.94, d * 0.62, seat_h), bevel=0.035, seg=3, role="mid"))
+            # 背墊
+            parts.append(_P("rbox", p=(x, -d * 0.5 + back_d + d * 0.045, foot_h + base_h + seat_h + (h - foot_h - base_h - seat_h) * 0.40),
+                            s=(cw * 0.86, d * 0.16, (h - foot_h - base_h - seat_h) * 0.72), bevel=0.035, seg=3, role="mid"))
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts.append(_P("cyl", p=(sx * (w * 0.5 - arm_w * 0.5), sy * (d * 0.5 - 0.06), foot_h * 0.5),
+                                r=foot_h * 0.34, h=foot_h, bevel=foot_h * 0.06, role="dark"))
+        return parts
+
+    if model == "lamp":
+        r = min(w, d) * 0.5
+        parts = [
+            _P("cyl", p=(0, 0, h * 0.035), r=r * 0.62, h=h * 0.07, bevel=h * 0.015, seg=3, role="body"),
+            _P("cyl", p=(0, 0, h * 0.42), r=r * 0.085, h=h * 0.74, bevel=0.002, role="metal"),
+        ]
+        if entry.get("shade", True):
+            sr1 = r * 0.92; sr2 = r * 0.58
+            parts += [
+                _P("cone", p=(0, 0, h - h * 0.09), r1=sr1, r2=sr2, h=h * 0.18, bevel=r * 0.04, seg=2, role="light"),
+                _P("torus", p=(0, 0, h - h * 0.09 - h * 0.09), r=sr1 * 0.98, tube=r * 0.035, role="mid"),
+                _P("sphere", p=(0, 0, h - h * 0.14), r=r * 0.18, role="accent"),
+            ]
+        return parts
+
+    if model == "crate":
+        t = max(0.02, min(w, d, h) * 0.07)
+        parts = [
+            _P("rbox", p=(0, 0, h * 0.5), s=(w - t * 2, d - t * 2, h - t * 2), bevel=0.012, seg=2, role="body"),
+            _P("rbox", p=(0, 0, h - t * 0.5), s=(w, d, t), bevel=0.012, seg=2, role="mid"),
+        ]
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts.append(_P("rbox", p=(sx * (w * 0.5 - t * 0.5), sy * (d * 0.5 - t * 0.5), h * 0.5),
+                                s=(t, t, h), bevel=0.008, role="mid"))
+        for sy in (-1, 1):
+            parts.append(_P("rbox", p=(0, sy * (d * 0.5 + 0.002), h * 0.5), s=(w * 0.90, 0.012, t * 0.95), bevel=0.006, role="mid"))
+            parts.append(_P("rbox", p=(0, sy * (d * 0.5 + 0.002), h * 0.14), s=(w * 0.90, 0.012, t * 0.95), bevel=0.006, role="mid"))
+            parts.append(_P("rbox", p=(0, sy * (d * 0.5 + 0.002), h * 0.86), s=(w * 0.90, 0.012, t * 0.95), bevel=0.006, role="mid"))
+        parts.append(_P("rbox", p=(0, d * 0.5 + 0.010, h * 0.66), s=(w * 0.13, 0.022, h * 0.16), bevel=0.008, role="metal"))
+        return parts
+
+    if model == "door":
+        fw = w * 0.075
+        parts = [
+            _P("rbox", p=(-w * 0.5 + fw * 0.5, 0, h * 0.5), s=(fw, d, h), bevel=0.010, role="mid"),
+            _P("rbox", p=(w * 0.5 - fw * 0.5, 0, h * 0.5), s=(fw, d, h), bevel=0.010, role="mid"),
+            _P("rbox", p=(0, 0, h - fw * 0.5), s=(w, d, fw), bevel=0.010, role="mid"),
+            _P("rbox", p=(0, 0, h * 0.5), s=(w - fw * 2, d * 0.62, h - fw), bevel=0.008, seg=3, role="body"),
+        ]
+        for zz, hh in [(h * 0.71, h * 0.34), (h * 0.29, h * 0.34)]:
+            parts.append(_P("rbox", p=(0, d * 0.31 + 0.0015, zz), s=((w - fw * 2) * 0.78, 0.006, hh), bevel=0.012, seg=2, role="mid"))
+        # 門把（+Y 面，靠右）
+        hx = w * 0.5 - fw * 1.9
+        hz = h * 0.46
+        parts.append(_P("cyl", p=(hx, d * 0.31 + 0.005, hz), r=w * 0.028, h=0.012, rx=90, bevel=0.003, role="metal"))
+        parts.append(_P("tube", a=(hx, d * 0.31 + 0.022, hz), b=(hx - w * 0.085, d * 0.31 + 0.022, hz), r=w * 0.012, role="metal"))
+        return parts
+
+    if model == "camera":
+        parts = [
+            _P("rbox", p=(0, 0, h * 0.48), s=(w, d, h * 0.78), bevel=m * 0.14, seg=3, role="body"),
+            _P("rbox", p=(w * 0.30, 0, h * 0.43), s=(w * 0.22, d * 0.72, h * 0.74), bevel=m * 0.10, seg=3, role="mid"),  # 握把
+            _P("rbox", p=(-w * 0.06, 0, h * 0.92), s=(w * 0.40, d * 0.62, h * 0.20), bevel=m * 0.08, role="body"),      # 觀景器
+            _P("cyl", p=(w * 0.22, 0, h * 1.01), r=w * 0.055, h=0.008, bevel=0.002, role="metal"),                      # 快門
+            _P("cyl", p=(-w * 0.22, 0, h * 0.99), r=w * 0.06, h=0.010, bevel=0.002, role="metal"),                      # 轉盤
+            _P("rbox", p=(-w * 0.26, d * 0.32, h * 0.76), s=(w * 0.22, 0.006, h * 0.09), bevel=0.004, role="light"),  # 閃光燈
+        ]
+        # 鏡頭（朝 +Y）
+        lr = min(w, h) * 0.30
+        ly = d * 0.5
+        parts += [
+            _P("cyl", p=(0, ly + 0.020, h * 0.46), r=lr, h=0.040, rx=90, bevel=lr * 0.10, seg=3, role="metal"),
+            _P("torus", p=(0, ly + 0.040, h * 0.46), r=lr * 0.90, tube=lr * 0.075, rx=90, role="mid"),
+            _P("cyl", p=(0, ly + 0.041, h * 0.46), r=lr * 0.72, h=0.004, rx=90, bevel=lr * 0.05, role="dark2"),
+            _P("cyl", p=(0, ly + 0.044, h * 0.46), r=lr * 0.45, h=0.003, rx=90, bevel=lr * 0.05, role="dark"),
+        ]
+        return parts
+
+    raise RuntimeError("未知 model：%s（可用：%s）" % (model, "、".join(MODEL_NAMES)))
+
+
+def _create_part_obj(root, name, part, default_color, palette):
+    shape = str(part.get("shape") or part.get("t") or "rbox").lower()
+    p = part.get("p") or [0.0, 0.0, 0.0]
+    px, py, pz = float(p[0]), float(p[1]), float(p[2])
+    rot = part.get("rot") or [0.0, 0.0, 0.0]
+    rx = float(part.get("rx", rot[0])); ry = float(part.get("ry", rot[1])); rz = float(part.get("rz", rot[2]))
+    c = part.get("c") or part.get("color")
+    if not c:
+        role = str(part.get("role") or "body")
+        c = palette.get(role, palette.get("body", default_color))
+    if shape in ("box", "rbox", "roundbox", "roundedbox"):
+        s = part.get("s") or part.get("size") or [0.1, 0.1, 0.1]
+        s = [float(s[0]), float(s[1]), float(s[2])]
+        if shape == "box" and not part.get("bevel"):
+            obj = add_box(name, s, (px, py, pz), rz, c, rx, ry)
+        else:
+            bevel = part.get("bevel")
+            if bevel is None:
+                bevel = min(s) * 0.10
+            obj = add_rounded_box(name, s, (px, py, pz), rz, c, rx, ry, bevel=float(bevel), seg=int(part.get("seg", 2)))
+    elif shape in ("cyl", "cylinder"):
+        obj = add_rounded_cyl(name, float(part.get("r", 0.05)), float(part.get("h", 0.1)), (px, py, pz),
+                              rz, c, rx, ry, verts=int(part.get("verts", 32)), bevel=float(part.get("bevel", 0.003)),
+                              seg=int(part.get("seg", 2)))
+    elif shape in ("cone", "frustum"):
+        obj = add_cone(name, float(part.get("r1", 0.1)), float(part.get("r2", 0.02)), float(part.get("h", 0.1)),
+                       (px, py, pz), rz, c, rx, ry, verts=int(part.get("verts", 32)),
+                       bevel=float(part.get("bevel", 0.0)), seg=int(part.get("seg", 2)))
+    elif shape in ("sphere", "sph"):
+        if part.get("radii"):
+            rr = part.get("radii")
+            obj = add_ellipsoid(name, (float(rr[0]), float(rr[1]), float(rr[2])), (px, py, pz), c, (rx, ry, rz))
+        else:
+            obj = add_sphere(name, float(part.get("r", 0.05)), (px, py, pz), c, segments=int(part.get("segments", 20)),
+                             rings=int(part.get("rings", 12)))
+            obj.rotation_euler = (math.radians(rx), math.radians(ry), math.radians(rz))
+    elif shape == "torus":
+        obj = add_torus(name, float(part.get("r", 0.1)), float(part.get("tube", max(0.002, float(part.get("r", 0.1)) * 0.12))),
+                        (px, py, pz), rz, c, rx, ry, major_seg=int(part.get("segments", 32)),
+                        minor_seg=int(part.get("rings", 10)), scale=part.get("scale") or (1, 1, 1))
+    elif shape == "tube":
+        a = part.get("a"); b = part.get("b")
+        if not a or not b:
+            raise RuntimeError("tube part 需要 a:[x,y,z] 與 b:[x,y,z]")
+        obj = add_tube(name, a, b, float(part.get("r", 0.01)), c, verts=int(part.get("verts", 16)))
+    else:
+        raise RuntimeError("未知 part shape：%s（可用 box/rbox/cyl/cone/sphere/torus/tube）" % shape)
+    obj.name = name
+    if root is not None:
+        obj.parent = root
+        obj.matrix_parent_inverse = root.matrix_world.inverted()
+    return obj
+
+
+def build_assembly(root, entry, model_name, default_color):
+    """把 model 預設 parts + entry.parts 自訂 parts 建成 root 下的精細組合，回傳總高度。"""
+    palette = _model_palette(default_color)
+    parts = []
+    if model_name:
+        parts.extend(_model_parts(model_name, entry))
+    extra = entry.get("parts")
+    if isinstance(extra, list):
+        parts.extend([p for p in extra if isinstance(p, dict)])
+    if not parts:
+        raise RuntimeError("model／parts 沒有任何可建 geometry")
+    created = []
+    for i, part in enumerate(parts):
+        nm = "PART_%s_%02d_%s" % (root.name, i, str(part.get("id") or part.get("shape") or "p"))
+        obj = _create_part_obj(root, nm, part, default_color, palette)
+        created.append(obj)
+    from mathutils import Vector
+    bpy.context.view_layer.update()
+    zmin = 1e9; zmax = -1e9
+    for obj in created:
+        try:
+            mw = obj.matrix_world
+            for corner in obj.bound_box:
+                v = mw @ Vector(corner)
+                zmin = min(zmin, v.z); zmax = max(zmax, v.z)
+        except Exception:
+            continue
+    if zmin > zmax:
+        zmin, zmax = 0.0, 0.1
+    cz = (zmin + zmax) * 0.5
+    for obj in created:
+        obj.location.z -= cz
+    bpy.context.view_layer.update()
+    return max(0.001, zmax - zmin), parts
+
+
+def assembly_height(entry, model_name):
+    """量 model（+ parts）的總高度，給 sets 自動落地用；不建立 scene 物件。"""
+    w, d, h = _model_dims(model_name or "", entry) if model_name else (0.1, 0.1, 0.1)
+    parts = _model_parts(model_name, entry) if model_name else []
+    extra = entry.get("parts")
+    if isinstance(extra, list):
+        parts = parts + [p for p in extra if isinstance(p, dict)]
+    if not parts:
+        return h
+    if model_name and not extra:
+        # 預設模型 bbox 由 parts 決定（例如 charger 含插腳、laptop 打開後高度）
+        return h if model_name in ("laptop",) else _estimate_parts_height(parts, h)
+    return _estimate_parts_height(parts, h)
+
+
+def _estimate_parts_height(parts, fallback):
+    lo = 1e9; hi = -1e9
+    for part in parts:
+        p = part.get("p") or [0, 0, 0]
+        z = float(p[2]) if len(p) > 2 else 0.0
+        shape = str(part.get("shape") or "rbox").lower()
+        s = part.get("s") or part.get("size") or [0.1, 0.1, 0.1]
+        if shape in ("box", "rbox", "roundbox", "roundedbox"):
+            ext = float(s[2]) * 0.5
+        elif shape in ("cyl", "cone"):
+            ext = float(part.get("h", 0.1)) * 0.5
+        elif shape in ("sphere", "sph"):
+            rr = part.get("radii")
+            ext = float(rr[2]) if rr else float(part.get("r", 0.05))
+        elif shape == "torus":
+            ext = float(part.get("tube", 0.01)) + (float(part.get("r", 0.1)) if abs(float(part.get("rx", 0.0))) > 45 else 0.0)
+        elif shape == "tube":
+            a = part.get("a") or [0, 0, 0]; b = part.get("b") or [0, 0, 0]
+            r = float(part.get("r", 0.01))
+            lo = min(lo, float(a[2]) - r, float(b[2]) - r); hi = max(hi, float(a[2]) + r, float(b[2]) + r)
+            continue
+        else:
+            ext = 0.1
+        lo = min(lo, z - ext); hi = max(hi, z + ext)
+    if lo > hi:
+        return fallback
+    return max(0.001, hi - lo)
+
+
+def make_model_root(name, entry, model_name, default_color, loc=(0, 0, 0), rz=0.0):
+    root = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(root)
+    root.empty_display_size = 0.12
+    height, _parts = build_assembly(root, entry, model_name, default_color)
+    root.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+    root.rotation_euler = (0.0, 0.0, math.radians(float(rz)))
+    root["wb_model_height"] = height
+    return root, height
+
+
 # ---------------------------------------------------------------- set (静态布景)
 def build_set(set_def):
     items = set_def.get("items") or []
     objs = []
     for idx, item in enumerate(items):
         t = str(item.get("t", "box")).lower()
-        name = "SET_%s_%02d" % (item.get("id", t), idx)
+        name = "SET_%s_%02d" % (item.get("id", item.get("model") or t), idx)
         color = item.get("c") or item.get("color")
         rz = float(item.get("rz", 0.0))
         p = item.get("p") or [0, 0, 0]
+        model_name = item.get("model")
+        if (not model_name) and t == "model":
+            model_name = item.get("preset") or "crate"
+        if model_name or isinstance(item.get("parts"), list):
+            mn = str(model_name) if model_name else ""
+            root, hgt = make_model_root(name, item, mn, color or (0.62, 0.62, 0.64), loc=(p[0], p[1], 0.0), rz=rz)
+            z = float(p[2]) if len(p) > 2 and p[2] is not None else hgt * 0.5
+            root.location = (float(p[0]), float(p[1]), z)
+            root.rotation_euler = (math.radians(float(item.get("rx", 0.0))), math.radians(float(item.get("ry", 0.0))), math.radians(rz))
+            objs.append(root)
+            continue
         if t == "box":
             s = item.get("s") or [1, 1, 1]
             loc = [float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 and p[2] is not None else float(s[2]) / 2.0]
@@ -976,16 +1643,27 @@ def build_prop(entry, idx, frames):
     base_rz = float(entry.get("rz", 0.0))
     root = bpy.data.objects.new("PROP_%s_ROOT" % pid, None)
     bpy.context.scene.collection.objects.link(root)
-    if t == "cyl":
+    model_name = entry.get("model")
+    if (not model_name) and t == "model":
+        model_name = entry.get("preset") or "crate"
+    if model_name or isinstance(entry.get("parts"), list):
+        build_assembly(root, entry, str(model_name) if model_name else "", color)
+    elif t == "cyl":
         r = float(entry.get("r", 0.12)); h = float(entry.get("h", 0.3))
-        body = add_cyl("PROP_%s_BODY" % pid, r, h, (0, 0, 0), base_rz, color)
+        body = add_rounded_cyl("PROP_%s_BODY" % pid, r, h, (0, 0, 0), base_rz, color,
+                               bevel=min(r * 0.12, h * 0.08, 0.012), seg=2)
+        body.parent = root
+        body.matrix_parent_inverse = root.matrix_world.inverted()
     elif t == "sph":
         body = add_sphere("PROP_%s_BODY" % pid, float(entry.get("r", 0.15)), (0, 0, 0), color)
+        body.parent = root
+        body.matrix_parent_inverse = root.matrix_world.inverted()
     else:
         s = entry.get("size") or entry.get("s") or [0.3, 0.2, 0.3]
-        body = add_box("PROP_%s_BODY" % pid, s, (0, 0, 0), base_rz, color)
-    body.parent = root
-    body.matrix_parent_inverse = root.matrix_world.inverted()
+        body = add_rounded_box("PROP_%s_BODY" % pid, s, (0, 0, 0), base_rz, color,
+                               bevel=min(min(float(s[0]), float(s[1]), float(s[2])) * 0.10, 0.02), seg=2)
+        body.parent = root
+        body.matrix_parent_inverse = root.matrix_world.inverted()
 
     anim = entry.get("anim") or []
     if anim:

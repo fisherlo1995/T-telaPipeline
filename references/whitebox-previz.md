@@ -88,9 +88,9 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 3. **每鏡一 clip、順序＝分鏡順序**：`spec.shots[]` 順序＝時間軸順序；`whitebox_master.mp4` 由工具按 `spec.shots[]` 順序拼。
 4. **每鏡都要有 `camera.keys`**（≥1 個 `[frame,[cx,cy,cz],[tx,ty,tz]]`；運鏡用多個 key，段內 smoothstep 插值；`lensKeys` 可選做變焦；`handheld` 為手持抖動幅度，米）。⚠ **用作 T-007 `<Video 1>` 的分鏡白模，`defaults.handheld` 與每鏡 `camera.handheld` 必須為 0**（2026-12-27 用戶定：`handheld` 是逐幀正弦抖動，TELA 會把震動學進成片造成鏡頭一直震；要手持感寫在 prompt，不在白模加抖）；`--validate-only`／preflight 要檢查全片 handheld 合計為 0 才可交白模。
 5. **角色分色與朝向（2026-12-28 升級 3D 雕塑人台 v2）**：`cast[]` 每個角色一個 `char`（＝劇本角色 ID `C01…`，或用 `S1` 等原片人物代號，但全片一致）＋固定顏色 `c`（RGB 0–1；同一角色全片同色、不同角色不同色）；預設人形＝**3D 灰白雕塑人台**：平滑雕塑體塊＋可見關節球（肩／肘／腕／髖／膝／踝）＋手掌手指＋腳掌腳趾＋頭部十字參考線＋鼻楔（+Y 方向＝臉朝方向）；`build` 可選 `female`（女：窄肩寬髖、腰細、胸廓較窄）／`male`（男：肩寬髖窄、四肢較粗）／`neutral`（預設）＋`h` 身高；`rig:"legacy"` 可退回舊版圓柱人。`face` 角度：`0`＝朝 +Y、`90`＝朝 +X、`180`＝朝 −Y、`270`＝朝 −X；`anim[]` 用 `{f, p:[x,y], face, rot:[rx,ry,rz], vis}` 打關鍵點（線性插值；`vis:false` 或 `scale:0.001` 即消失）。姿勢／動作 API 見 §4.1。
-6. **產品／道具**：`props[]`（`id` 用 `PR01`／`P01` 等資產 ID、`t: box|cyl|sph`、`size`／`r`／`h`、`p`、`c`、`anim`）；產品建議用高飽和對比色與角色區分。
+6. **產品／道具（2026-12-29 升級精細建模）**：`props[]`（`id` 用 `PR01`／`P01` 等資產 ID）：① 建議用 `model` 預設精細模型（`charger`／`powerbank`／`phone`／`laptop`／`tv`／`monitor`／`speaker`／`bottle`／`cup`／`can`／`table`／`desk`／`chair`／`sofa`／`lamp`／`crate`／`door`／`camera`，見 §4.2），配合 `s`／`size` 真實尺寸、`p` 中心位置、`c`、`rz`、`anim`（位置／旋轉／顯隱關鍵幀）；② 亦可用 `parts[]` 自訂多部件；③ 舊 `t: box|cyl|sph` 仍支持（現在自動加倒角平滑）；產品建議用高飽和對比色與角色區分。
 7. **特效（爆炸／粉霧）**：`fx[]` `type:"puff"`（9 球簇）或 `"sphere"`；`birth`＝出生幀（爆炸鏡＝**台詞完結後起爆格**）、`grow`＝長成幀數、`scale`、`drift:[dx,dy,dz]`、`death`（可選，消失幀）、`endScale`（默認 1，<1 為收縮）、`spin`（度／幀）。爆炸延續鏡用 `birth:1`（或很小）＋大 `scale` 表現殘霧。
-8. **布景**：`sets.<名>.items[]`：`{t:"box"|"plane"|"cyl"|"sph", s:[w,d,h]／r,h／r, p:[x,y,z], rz, c}`；尺寸單位米，Z 向上；`plane` 自動做地板厚度。
+8. **布景**：`sets.<名>.items[]`：`{t:"box"|"plane"|"cyl"|"sph", s:[w,d,h]／r,h／r, p:[x,y,z], rz, c}` 或精細 `model`／`parts`（同 §4.2；`model` 配合 `p:[x,y]` 時自動落地，`p` 第三個值可指定中心高度）；尺寸單位米，Z 向上；`plane` 自動做地板厚度。
 9. **白模只做灰盒**：不要放任何文字、logo、貼圖、材質、特效粒子；顏色只用來區分角色／產品／特效。
 10. **白模改動後要同步下游**：R-004／G-003 分鏡白模 clip 改了（幀數或走位）→ 若改的是 `frames`／`code`，必須同步 segments.json／videoPrompts／prompts（重跑 check）；只改走位／機位（frames 不變）→ 重渲染該鏡 clip 即可（`--shots <code> --resume`），T-007 下一輪 `shotQueue` 會自動重新對齊 refs 用新 clip（已生成的鏡要用 `--code <鏡> --force` 重抽才吃到新白模）。
 11. **`sets` 是場景資產的幾何母版（2026-12-27 r15）**：`sets.<SCxx>` 要按 Space Map 建真實尺寸（地板、牆＋清晰牆角線、門窗、傢具、燈位、牆插、桌面道具；+Y＝北、+X＝東、Z 向上、不鏡像），因為 R-004／G-003 場景資產的 施工圖 `SCxx_PLAN_TOPDOWN.png`／標注圖 `SCxx_PLAN_annot.png`／clay `SCxx_clay_CAM_A.png`／`SCxx_clay_CAM_B.png` 都由它經 `--clay` 同源導出（見第 7 節）；改咗 `sets` 要重跑 `--clay` → 用新 clay 重渲受影響寫實錨圖 → 重審 PASS，才可再渲 clips。`sets` 綁定規則不變：`shots[].set` 指向同一個 `SCxx`。
@@ -213,7 +213,54 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 }
 ```
 - 手腳 IK 只用於指定 limb；其餘關節照 `pose`/`rigAnim`。`ik` 若同時有 `keys`，每幀按 `interp_keys` smoothstep 插值目標。
-- 提示詞防呆：白模人台唔應該被 TELA 當成角色造型照抄；`np.txt`／`globalNegativePrompt` 用 `copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, sculpted mannequin body, clay joint doll, sculpted mannequin body, clay joint doll, previz overlay text`。
+- 提示詞防呆：白模人台唔應該被 TELA 當成角色造型照抄；`np.txt`／`globalNegativePrompt` 用 `copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, sculpted mannequin body, clay joint doll, previz overlay text`。
+
+### 4.2 精細產品／道具建模（`model` 預設 + `parts` 自訂；2026-12-29 用戶定）
+
+> 背景：白模除了人物要能精準控制，**產品與道具也要有可辨認的幾何細節**（外殼倒角、接口、鏡頭、提手、抽屜、椅背、瓶蓋等），令 TELA `<Video 1>` 可以讀到產品比例、擺位、遮擋、手部接觸面和道具形狀，而不是單一長方盒。
+
+**用法**：`props[]`（可動）或 `sets.<SCxx>.items[]`（靜態布景）內任一項寫 `"model": "<name>"` 即可；尺寸用 `s:[w,d,h]`（米，X 寬／Y 深／Z 高，+Y＝正面）覆寫預設；顏色用 `c`（主色，零件按主色自動分深淺層次：`body`／`mid`／`dark`／`light`／`metal`／`accent`，不需逐件寫色）。`props` 的 `p` 是**模型 bbox 中心**（放桌面時 `z = 桌面高 + 模型高/2`）；`sets` 的 `p` 只有 `[x,y]` 時自動落地，寫第三個值則為中心高度。所有 `model`／`parts` 均可照用 `anim`（`props`）或 `rz/rx/ry`。
+
+**內置精細模型一覽（18 種）**
+
+| 類別 | `model` | 預設尺寸（米） | 建模細節 |
+|---|---|---|---|
+| 產品 | `charger` | 0.042×0.030×0.058 | 圓角外殼、前面板、USB-C 金屬圈＋深色口、兩片平金屬插腳（`prongs:false` 可關、`prongLen`／`pinSpacing`／`pinZ` 可調） |
+| 產品 | `powerbank` | 0.068×0.016×0.140 | 圓角長方外殼、面板、USB-C＋USB-A 接口、4 顆 LED、電源鍵 |
+| 產品 | `phone` | 0.072×0.009×0.152 | 圓角機身、屏幕玻璃、背面鏡頭島＋3 鏡頭（金屬圈＋鏡片）、前鏡頭、側鍵 |
+| 產品 | `laptop` | 0.330×0.230×0.230（打開高度） | 底座、鉸鏈、後傾屏幕、屏幕內框、5×12 鍵帽＋空白鍵、觸控板（`openAngle` 可調） |
+| 產品 | `tv`／`monitor` | 0.620×0.040×0.420 | 窄邊框屏體、屏幕面板、電源指示、頸座＋底座（`stand:false` 可關） |
+| 產品 | `speaker` | 0.200×0.180×0.320 | 音箱外殼、前障板、高低音單元（金屬環＋深色振膜＋中心球）、低音反射孔、頂部旋鈕 |
+| 產品 | `bottle` | 0.072×0.072×0.230 | 瓶身、肩部錐面、頸、螺紋蓋、蓋環、標籤帶、瓶底凹圈 |
+| 產品 | `cup`／`mug` | 0.085×0.085×0.100 | 杯身、加厚杯口環、杯內壁、杯底、杯柄（Torus） |
+| 產品 | `can` | 0.066×0.066×0.122 | 罐身、上／下捲邊、罐頂、拉環、標籤帶 |
+| 道具 | `camera` | 0.140×0.085×0.100 | 機身、握把、觀景器、快門鍵、轉盤、閃光燈、鏡頭多層筒＋對焦環＋鏡片 |
+| 傢具 | `table` | 1.400×0.800×0.750 | 圓角檯面、四邊圍板、四腿 |
+| 傢具 | `desk` | 1.600×0.800×0.750 | 同上＋2 抽屜面板＋金屬拉手＋側櫃面板 |
+| 傢具 | `chair` | 0.460×0.500×0.920 | 椅座、椅背、4 腿、背支柱（`arms:true` 加扶手） |
+| 傢具 | `sofa` | 1.800×0.850×0.820 | 底座、靠背、兩側扶手、座墊／背墊（`seats` 可設 1–4）、4 腳 |
+| 傢具 | `lamp` | 0.320×0.320×0.460 | 底座、燈桿、燈罩（錐台＋底環）、燈泡 |
+| 道具 | `crate` | 0.500×0.400×0.350 | 箱體、頂蓋、4 角柱、上下／前後加固橫條、金屬鎖扣 |
+| 場景 | `door` | 0.900×0.060×2.050 | 門框（左右＋上）、門板、上下凹板、執手＋把手 |
+
+**自訂部件 `parts[]`**（掛在 `model` 之後附加，或單獨用）；每件以「底部中心 z=0」為原點、+Y 正面，整個組合會自動量 bbox 並置中：
+```jsonc
+{
+  "id": "PR01", "model": "charger", "s": [0.042, 0.030, 0.058], "c": [0.25, 0.55, 0.9],
+  "p": [0.0, 0.0, 0.80],           // props：bbox 中心；放 0.75m 桌面 → z≈0.779
+  "parts": [
+    { "shape": "rbox", "p": [0, 0.016, 0.030], "s": [0.012, 0.004, 0.006], "bevel": 0.001, "role": "metal" },
+    { "shape": "torus", "p": [0, 0.018, 0.030], "r": 0.009, "tube": 0.0015, "rx": 90, "role": "dark" },
+    { "shape": "tube", "a": [0, 0, 0], "b": [0.2, 0.1, 0.3], "r": 0.004, "role": "body" }
+  ]
+}
+```
+- `shape`：`rbox`（圓角盒，`s:[w,d,h]`＋`bevel`）、`box`、`cyl`（`r,h`＋`bevel`）、`cone`（`r1,r2,h`）、`sphere`（`r` 或 `radii:[rx,ry,rz]`）、`torus`（`r`＝主半徑、`tube`＝管半徑）、`tube`（`a:[x,y,z]`→`b:[x,y,z]`，圓管）。
+- 每件可寫 `p`、`rot:[rx,ry,rz]`（度，或 `rx/ry/rz`）、`c` 或 `role`（`body/mid/dark/dark2/light/metal/accent`）。
+- 亦可只用 `parts[]` 不寫 `model`（自訂複合產品），或 `t:"model"`＋`preset:"<name>"`。
+- 兼容性：舊 `t:"box"|"cyl"|"sph"` 寫法不變；`props` 舊方盒／圓柱現在自動加倒角平滑（`sets` 的牆／地板保持銳利，避免 clay 施工圖受影響）。
+
+**審計要點（加在白模審計）**：① 產品／道具用 `model` 而非單盒；② 比例貼近真實（例如牆插充電器 4×3×6cm 級，不是 30cm 大盒）；③ 正面（接口／鏡頭／屏幕／抽屜）朝向台詞與鏡頭；④ 角色手／腳與產品接觸位置對得上（手唔穿入產品內部）；⑤ 產品不能被白模人台遮到讀唔到接口位。提示詞負面詞見 §6，禁止 TELA 照抄白模塑膠質感或模型分件線。
 
 ---
 
@@ -239,7 +286,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 - **提示詞硬規則**：R-005／G-004 的每鏡 `h3.cn`／`h3.en`／`telaAssets/prompts/<code>.txt`（及 `videoPrompts.json`）必須有一行白模參考句（同一角色全片一致寫法）：
   - EN：`WHITEBOX PREVIZ REFERENCE: <Video 1> is a low-poly gray-box blocking previz for this shot only — follow its camera angle, lens/framing, subject blocking, screen direction and action timing; do NOT copy its clay colors, primitive shapes or lighting; final look comes from <Picture N> references and the description below.`
   - CN：`白模預演參考：<Video 1> 僅為本鏡灰盒走位預演——鏡位、焦段構圖、主體走位、螢幕方向與動作時序一律跟 <Video 1>；不得照抄其白模顏色、幾何造型或燈光；最終質感以 <Picture N> 資產參考與以下描述為準。`
-  - 同時在 `np.txt`／`globalNegativePrompt` 加：`copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, sculpted mannequin body, clay joint doll, sculpted mannequin body, clay joint doll, previz overlay text`（避免生成出灰模質感或人台關節球造型）。
+  - 同時在 `np.txt`／`globalNegativePrompt` 加：`copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, sculpted mannequin body, clay joint doll, boxy placeholder product shapes, previz overlay text`（避免生成出灰模質感、人台關節球造型或盒狀假產品）。
 - **二采／超分**：沿用 T 原流程（源＝上一階段母版），**不重複附白模**；只有一采（含一采單鏡重抽）帶 `<Video 1>`。
 - **缺白模（2026-12-28 改為硬閘，不再只警告）**：`shotQueue --stage first` 若任何一鏡缺 `whiteboxClip`，或 `storyboardCoverageCheck.mjs` 覆蓋 FAIL（白模 spec／clips／whitebox_master／whiteboxAudit、提示詞缺 `<Video 1>` 參考句、shotQueue 少鏡／多鏡／順序錯）→ **直接 FAIL、不生成**。新舊項目一視同仁：必須先補齊白模（含 `whitebox_master.mp4` 覆蓋目標分鏡全集）＋提示詞白模參考句＋ `shotQueue.json` 全部 24 鏡（見第 8 節）。
 - T-008 審計（`references/audit-guide.md`）：如成片機位／走位明顯偏離白模（`<Video 1>`），按「構圖／走位偏離」記問題並引導 `shotQueue --stage first --code <鏡> --force` 重抽（先確認 prompt 的白模參考句與 clip 正確）。
