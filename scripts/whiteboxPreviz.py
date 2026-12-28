@@ -624,8 +624,8 @@ def build_mannequin(entry, defaults, frames):
     ell("nose", head, (0, 0.083 * H, 0.043 * H), (0.012 * H, 0.020 * H, 0.021 * H), joint_col, seg=12, rings=8)
     if prof["bust"]:
         for sign in (1.0, -1.0):
-            ell("bust_%s" % ("R" if sign > 0 else "L"), chest, (sign * 0.043 * H, 0.052 * H, 0.040 * H),
-                (0.037 * H, 0.045 * H, 0.042 * H), seg=16, rings=10)
+            ell("bust_%s" % ("R" if sign > 0 else "L"), chest, (sign * 0.041 * H, 0.058 * H, 0.038 * H),
+                (0.031 * H, 0.036 * H, 0.034 * H), seg=16, rings=10)
 
     # ---- 四肢（每段平滑體塊 + 關節球）
     for side, sign in (("R", 1.0), ("L", -1.0)):
