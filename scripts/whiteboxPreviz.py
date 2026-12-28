@@ -627,24 +627,30 @@ def build_mannequin(entry, defaults, frames):
             ell("bust_%s" % ("R" if sign > 0 else "L"), chest, (sign * 0.041 * H, 0.058 * H, 0.038 * H),
                 (0.031 * H, 0.036 * H, 0.034 * H), seg=16, rings=10)
 
-    # ---- 四肢（每段平滑體塊 + 關節球）
+    # ---- 四肢（關節到關節的紡錘體 + 關節球；肢體不得越過關節中心，否則彎曲時會穿模）
     for side, sign in (("R", 1.0), ("L", -1.0)):
         sh, el, wr = J["shoulder_" + side], J["elbow_" + side], J["wrist_" + side]
-        ell("shoulderBall_" + side, sh, (0, 0, 0), (0.044 * H, 0.044 * H, 0.044 * H), joint_col, seg=16, rings=10)
-        ell("upperArm_" + side, sh, (0, 0, -upper_len * 0.5), (prof["arm_upper_r"] * H, prof["arm_upper_r"] * 1.06 * H, upper_len * 0.54 * H))
-        ell("elbowBall_" + side, el, (0, 0, 0), (0.034 * H, 0.034 * H, 0.034 * H), joint_col, seg=16, rings=10)
-        ell("foreArm_" + side, el, (0, 0, -fore_len * 0.5), (prof["arm_fore_r"] * H, prof["arm_fore_r"] * 1.08 * H, fore_len * 0.55 * H))
-        ell("wristBall_" + side, wr, (0, 0, 0), (0.026 * H, 0.026 * H, 0.026 * H), joint_col, seg=14, rings=8)
-        # 手掌（掌心朝內：厚度 X、掌寬 Y、掌長 Z）
-        ell("palm_" + side, wr, (0, 0, -0.033 * H), (0.011 * H, 0.027 * H, 0.036 * H), color, seg=16, rings=10)
-        ell("thumb_" + side, wr, (0, 0.027 * H, -0.034 * H), (0.0075 * H, 0.008 * H, 0.021 * H), color, rot=(38, 0, 0), seg=10, rings=6)
+        sh_r = max(0.031, prof["arm_upper_r"] * 1.03) * H
+        el_r = max(0.026, prof["arm_fore_r"] * 1.02) * H
+        wr_r = max(0.021, prof["arm_fore_r"] * 0.80) * H
+        hip_r = max(0.040, prof["thigh_r"] * 1.00) * H
+        knee_r = max(0.036, max(prof["thigh_r"], prof["shin_r"]) * 0.98) * H
+        ankle_r = max(0.028, prof["shin_r"] * 0.85) * H
+        ell("shoulderBall_" + side, sh, (0, 0, 0), (sh_r, sh_r, sh_r), joint_col, seg=16, rings=10)
+        ell("upperArm_" + side, sh, (0, 0, -upper_len * 0.5), (prof["arm_upper_r"] * H, prof["arm_upper_r"] * 1.06 * H, upper_len * 0.50))
+        ell("elbowBall_" + side, el, (0, 0, 0), (el_r, el_r, el_r), joint_col, seg=16, rings=10)
+        ell("foreArm_" + side, el, (0, 0, -fore_len * 0.5), (prof["arm_fore_r"] * H, prof["arm_fore_r"] * 1.08 * H, fore_len * 0.50))
+        ell("wristBall_" + side, wr, (0, 0, 0), (wr_r, wr_r, wr_r), joint_col, seg=14, rings=8)
+        # 手掌（掌心朝內：厚度 X、掌寬 Y、掌長 Z）；手指根部放掌緣外，屈指時唔會插入掌心
+        ell("palm_" + side, wr, (0, 0, -0.030 * H), (0.011 * H, 0.027 * H, 0.032 * H), color, seg=16, rings=10)
+        ell("thumb_" + side, wr, (0, 0.027 * H, -0.032 * H), (0.0075 * H, 0.008 * H, 0.020 * H), color, rot=(38, 0, 0), seg=10, rings=6)
         # 四指：每指一個 knuckle Empty + 指節 ellipsoid，curl 繞 local Y（右掌內彎 +、左掌 -）
         finger_y = (0.020, 0.007, -0.007, -0.020)
         finger_len = (0.043, 0.047, 0.044, 0.035)
         fingers = []
         for fi in range(4):
             fe = add_empty("FIG_%s_finger_%s_%d" % (cid, side, fi), wr,
-                           (0, finger_y[fi] * H, -0.062 * H), display=0.02)
+                           (0, finger_y[fi] * H, -0.058 * H), display=0.02)
             fo = add_ellipsoid("FIG_%s_finger_%s_%d" % (cid, side, fi),
                                (0.0065 * H, 0.0065 * H, finger_len[fi] * 0.5 * H), (0, 0, 0), color, segments=10, rings=6)
             parent_local(fo, fe, (0, 0, -finger_len[fi] * 0.5 * H))
@@ -652,15 +658,15 @@ def build_mannequin(entry, defaults, frames):
         J["fingers_" + side] = fingers
         # 腿
         hi, kn, an = J["hip_" + side], J["knee_" + side], J["ankle_" + side]
-        ell("hipBall_" + side, hi, (0, 0, 0), (prof["hip_sphere"] * H, prof["hip_sphere"] * H, prof["hip_sphere"] * H), color, seg=14, rings=8)
-        ell("thigh_" + side, hi, (0, 0, -thigh_len * 0.5), (prof["thigh_r"] * H, prof["thigh_r"] * 1.05 * H, thigh_len * 0.54 * H))
-        ell("kneeBall_" + side, kn, (0, 0, 0), (0.043 * H, 0.044 * H, 0.045 * H), joint_col, seg=16, rings=10)
-        ell("shin_" + side, kn, (0, 0, -shin_len * 0.5), (prof["shin_r"] * H, prof["shin_r"] * 1.06 * H, shin_len * 0.55 * H))
-        ell("ankleBall_" + side, an, (0, 0, 0), (0.032 * H, 0.032 * H, 0.032 * H), joint_col, seg=14, rings=8)
-        # 腳掌（腳跟＋腳背＋足弓）＋五趾
+        ell("hipBall_" + side, hi, (0, 0, 0), (hip_r, hip_r, hip_r), joint_col, seg=16, rings=10)
+        ell("thigh_" + side, hi, (0, 0, -thigh_len * 0.5), (prof["thigh_r"] * H, prof["thigh_r"] * 1.05 * H, thigh_len * 0.50))
+        ell("kneeBall_" + side, kn, (0, 0, 0), (knee_r, knee_r, knee_r), joint_col, seg=16, rings=10)
+        ell("shin_" + side, kn, (0, 0, -shin_len * 0.5), (prof["shin_r"] * H, prof["shin_r"] * 1.06 * H, shin_len * 0.50))
+        ell("ankleBall_" + side, an, (0, 0, 0), (ankle_r, ankle_r, ankle_r), joint_col, seg=14, rings=8)
+        # 腳掌（腳跟＋腳背＋足弓）＋五趾；腳背唔高出腳踝關節，避免轉踝時插穿小腿
         ell("heel_" + side, an, (0, -0.006 * H, -0.030 * H), (0.033 * H, 0.038 * H, 0.032 * H), color, seg=16, rings=10)
         ell("footMid_" + side, an, (0, 0.050 * H, -0.032 * H), (0.035 * H, 0.066 * H, 0.030 * H), color, seg=16, rings=10)
-        ell("instep_" + side, an, (0, 0.020 * H, -0.010 * H), (0.030 * H, 0.045 * H, 0.033 * H), color, seg=16, rings=10)
+        ell("instep_" + side, an, (0, 0.022 * H, -0.022 * H), (0.030 * H, 0.045 * H, 0.026 * H), color, seg=16, rings=10)
         inner = -sign  # 右腳大拇趾在內側 -X；左腳在 +X
         toe_x = [inner * 0.025, inner * 0.010, -inner * 0.004, -inner * 0.017, -inner * 0.028]
         toe_y = [0.121, 0.123, 0.120, 0.115, 0.108]
