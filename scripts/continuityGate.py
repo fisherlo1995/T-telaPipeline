@@ -273,7 +273,7 @@ def main():
     for idx, clip in enumerate(clips):
         prev_gray = clips[idx - 1]["grays"][-1] if idx > 0 else None
         next_gray = clips[idx + 1]["grays"][0] if idx + 1 < len(clips) else None
-        res = analyze_shot(clip["code"], clip["path"], prev_gray, next_gray, args.maxBleed, set())
+        res = analyze_shot(clip["code"], clip["path"], prev_gray, next_gray, args.maxBleed, load_vfx_frames(folder, clip["code"]))
         if res:
             results.append(res)
 
