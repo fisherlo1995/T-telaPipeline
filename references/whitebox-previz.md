@@ -87,7 +87,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 2. **畫幅與 fps 跟成片**：讀 `R-001/teardown.json`（或 `R-002`／`P-001`）的 `aspect`；9:16 → `width:1080,height:1920`；16:9 → `1920×1080`；fps 一律 24。`previz.json` 的 `width/height/fps` 是硬鎖，不可用 720p 草稿交付（草稿可 `--samples 4`，但解析度不變）。
 3. **每鏡一 clip、順序＝分鏡順序**：`spec.shots[]` 順序＝時間軸順序；`whitebox_master.mp4` 由工具按 `spec.shots[]` 順序拼。
 4. **每鏡都要有 `camera.keys`**（≥1 個 `[frame,[cx,cy,cz],[tx,ty,tz]]`；運鏡用多個 key，段內 smoothstep 插值；`lensKeys` 可選做變焦；`handheld` 為手持抖動幅度，米）。⚠ **用作 T-007 `<Video 1>` 的分鏡白模，`defaults.handheld` 與每鏡 `camera.handheld` 必須為 0**（2026-12-27 用戶定：`handheld` 是逐幀正弦抖動，TELA 會把震動學進成片造成鏡頭一直震；要手持感寫在 prompt，不在白模加抖）；`--validate-only`／preflight 要檢查全片 handheld 合計為 0 才可交白模。
-5. **角色分色與朝向**：`cast[]` 每個角色一個 `char`（＝劇本角色 ID `C01…`，或用 `S1` 等原片人物代號，但全片一致）＋固定顏色 `c`（RGB 0–1；同一角色全片同色、不同角色不同色）；人形＝圓柱身＋球頭＋**鼻球（+Y 方向＝臉朝方向）**；`face` 角度：`0`＝朝 +Y、`90`＝朝 +X、`180`＝朝 −Y、`270`＝朝 −X；`anim[]` 用 `{f, p:[x,y], face, rot:[rx,ry,rz], vis}` 打關鍵點（線性插值；`vis:false` 或 `scale:0.001` 即消失）。
+5. **角色分色與朝向（2026-12-28 升級 3D 雕塑人台 v2）**：`cast[]` 每個角色一個 `char`（＝劇本角色 ID `C01…`，或用 `S1` 等原片人物代號，但全片一致）＋固定顏色 `c`（RGB 0–1；同一角色全片同色、不同角色不同色）；預設人形＝**3D 灰白雕塑人台**：平滑雕塑體塊＋可見關節球（肩／肘／腕／髖／膝／踝）＋手掌手指＋腳掌腳趾＋頭部十字參考線＋鼻楔（+Y 方向＝臉朝方向）；`build` 可選 `female`（女：窄肩寬髖、腰細、胸廓較窄）／`male`（男：肩寬髖窄、四肢較粗）／`neutral`（預設）＋`h` 身高；`rig:"legacy"` 可退回舊版圓柱人。`face` 角度：`0`＝朝 +Y、`90`＝朝 +X、`180`＝朝 −Y、`270`＝朝 −X；`anim[]` 用 `{f, p:[x,y], face, rot:[rx,ry,rz], vis}` 打關鍵點（線性插值；`vis:false` 或 `scale:0.001` 即消失）。姿勢／動作 API 見 §4.1。
 6. **產品／道具**：`props[]`（`id` 用 `PR01`／`P01` 等資產 ID、`t: box|cyl|sph`、`size`／`r`／`h`、`p`、`c`、`anim`）；產品建議用高飽和對比色與角色區分。
 7. **特效（爆炸／粉霧）**：`fx[]` `type:"puff"`（9 球簇）或 `"sphere"`；`birth`＝出生幀（爆炸鏡＝**台詞完結後起爆格**）、`grow`＝長成幀數、`scale`、`drift:[dx,dy,dz]`、`death`（可選，消失幀）、`endScale`（默認 1，<1 為收縮）、`spin`（度／幀）。爆炸延續鏡用 `birth:1`（或很小）＋大 `scale` 表現殘霧。
 8. **布景**：`sets.<名>.items[]`：`{t:"box"|"plane"|"cyl"|"sph", s:[w,d,h]／r,h／r, p:[x,y,z], rz, c}`；尺寸單位米，Z 向上；`plane` 自動做地板厚度。
@@ -121,9 +121,19 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
       "frames": 90,                       // 必填：與成片該鏡 frames 相同
       "world": [0.55, 0.57, 0.60],       // 可選：背景色（夜景可壓暗）
       "cast": [
-        { "char": "C01", "h": 1.72, "c": [0.85, 0.55, 0.30], "p": [-0.6, 0.4], "face": 20,
+        { "char": "C01", "build": "female", "h": 1.68, "c": [0.85, 0.55, 0.30], "p": [-0.6, 0.4], "face": 20,
           "anim": [ { "f": 1, "p": [-0.6, 0.4], "face": 20 }, { "f": 40, "p": [0.1, 0.9], "face": 75 }, { "f": 74, "p": [0.1, 0.9], "face": 75 }, { "f": 74, "vis": false } ],
-          "pose": { "armRaise": 15 }        // 可選：手臂前抬角度（度）
+          "pose": "stand",                 // 可選：姿勢預設名（見 §4.1）或 {preset,overrides} 或舊版 {armRaise:15}
+          "rigAnim": [                     // 可選：關節關鍵幀（frame 之間 smoothstep 插值；唔寫則用 pose 靜態）
+            { "f": 1, "pose": "stand" },
+            { "f": 30, "pose": "point_right", "head": [0, 0, 10] },
+            { "f": 60, "pose": "wave" }
+          ],
+          "actions": [ { "name": "breathe", "f0": 1, "f1": 90, "cycleFrames": 48, "amp": 1 } ]
+        },
+        { "char": "C02", "build": "male", "h": 1.78, "c": [0.35, 0.55, 0.85], "p": [0.5, 0.2], "face": 0,
+          "pose": "hands_hips",
+          "ik": { "hand_R": { "space": "world", "target": [0.5, 0.6, 1.15] } }
         }
       ],
       "props": [
@@ -150,6 +160,59 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 - 想快速迭代：先 `--stills "A1:1,45,90"` 看首／中／尾格 → 改 spec → `--validate-only` → 正式渲染。
 - 每個白模目錄建議同時留一份 `previz.md`（人讀：逐鏡機位／走位／起爆格對照表，供審計與回退）。
 
+### 4.1 3D 雕塑人台（mannequin v2）與動作 API（2026-12-28 用戶定）
+
+> 參考 AI Pose Gallery 嘅帶關節球人體素體：目的係令白模可以**精準控制手勢、腳部、站坐跪蹲躺、行路跑步、拎／推／拉／指／揮手**，TELA 睇 `<Video 1>` 時可讀到清楚四肢動作與重心。形狀係我哋自己程序化生成嘅 3D 灰白雕塑人台，唔會直接使用圖庫 PNG；圖庫圖片版權屬原作者，只作外觀參考。
+
+#### 4.1.1 cast 新可選欄位（全部向後兼容）
+| 欄位 | 值 | 說明 |
+|---|---|---|
+| `rig` | `"mannequin"`（預設）／`"legacy"` | 預設用 3D 雕塑人台；舊項目可設 `legacy` 用回圓柱人 |
+| `build` | `"female"`／`"male"`／`"neutral"`（預設） | 女／男／中性體型。女：窄肩、腰細、寬髖、胸廓較窄、四肢較纖；男：肩寬髖窄、胸廓較闊、四肢較粗；同一角色全片用同一 `build` |
+| `h` | 米（預設 1.70） | 身高；男女同一身高比例，但肩寬／髖寬／骨架比例按 `build` 不同 |
+| `c` | `[r,g,b]` | 角色主色；關節球自動同色系略深（×0.82）、頭部十字線自動更深（×0.38） |
+| `pose` | 字串預設名／物件 | 見下表；物件可寫 `{"preset":"sit","overrides":{"head":[0,0,15]},"hand_R":"grip"}`；舊 `{"armRaise":15}` 仍支援 |
+| `hand_R`／`hand_L`／`handShape` | `relaxed`（預設）／`open`／`fist`／`grip`／`point`／`pinch`／`palmUp` | 手指手型；`handShape:{"R":"point","L":"relaxed"}` 可分左右手 |
+| `rigAnim` | `[{f, pose?, 關節:[rx,ry,rz]...}]` | 逐關節關鍵幀；`f` 之間 smoothstep 插值；第一幀以 `pose` 為底，之後每個關鍵幀未寫 `pose` 時沿用上一關鍵幀姿勢再套關節覆蓋（寫 `pose` 則切換預設）；`hand_R`／`hand_L` 取前一個關鍵幀 |
+| `actions` | `[{name, f0, f1, cycleFrames?, amp?, arm?}]` | 程序化疊加動作：`walk`／`run`／`wave`／`nod`／`shake_head`／`breathe`／`idle` |
+| `ik` | `{hand_R｜hand_L｜foot_R｜foot_L: {target/keys, space?, pole?, handDir?, palm?, flat?}}` | 兩骨 IK 手／腳定位。`space:"h"`（預設，角色 root-local，以 `h` 為單位）或 `"world"`（世界米座標）；`keys:[[f,[x,y,z]]]` 可做逐幀移動；`pole` 控制肘／膝方向（root-local 向量）；手可加 `handDir`（手指指向）＋`palm`（掌心法線）；腳預設 `flat:true` 保持腳掌水平貼地 |
+
+#### 4.1.2 關節角度（度；0＝手／腿垂直向下；local Euler `[rx,ry,rz]`）
+- 軀幹：`pelvis`（髖，整個上身＋雙腿一起轉，用於躺／跌）、`spine`（腰，負 rx 前彎）、`chest`（胸，+rz 轉右）、`neck`、`head`（+rz 望角色左邊）。
+- 手臂：`shoulder_R/L`（+rx 向前抬／向前伸，右臂 `ry` 負值向外抬、左臂正值向外抬）、`elbow_R/L`（+rx 彎肘）、`wrist_R/L`。
+- 腿：`hip_R/L`（+rx 抬腿／向前踢，右腿 `ry` 負值外展）、`knee_R/L`（**負 rx 屈膝**，小腿向後）、`ankle_R/L`（+rx 腳尖向上翹）。
+- `pelvisPos:[dx,dy,dz]`（以 `h` 為單位）：坐、蹲、跪、躺時降髖；例：`sit` 用 `dz=-0.255`、`crouch` 用 `dz=-0.25`、`lie_supine` 用 `dz=-0.425`。
+- 別名：`upper_arm_R`＝`shoulder_R`、`forearm_R`＝`elbow_R`、`thigh_R`＝`hip_R`、`shin_R`＝`knee_R`。
+
+#### 4.1.3 姿勢預設（`pose` 字串）
+| 類別 | 預設名 | 用途 |
+|---|---|---|
+| 站 | `stand`／`relaxed`／`idle`、`hands_hips`／`akimbo`、`guard` | 自然站、叉腰、防守 |
+| 坐跪蹲躺 | `sit`／`sit_chair`、`crouch`／`squat`、`kneel`／`kneel_right`、`lie`／`lie_supine`、`lie_prone`、`bow` | 坐椅／蹲下／單膝跪／仰躺／俯躺／彎腰 |
+| 手勢 | `point_right`／`point`、`point_left`、`reach`、`grab`、`push`、`pull`、`throw`、`wave`、`raise_hand`、`fall` | 前指、伸手、拎、推、拉、拋、揮手、舉手、跌低 |
+
+#### 4.1.4 動作例子
+```jsonc
+// 由站到坐下再到揮手（16 幀）
+"rigAnim": [
+  { "f": 1,  "pose": "stand" },
+  { "f": 8,  "pose": "crouch" },
+  { "f": 16, "pose": "sit", "head": [0, 0, 15], "hand_R": "grip" }
+]
+
+// 行路：角色 root 由左行到右（anim p 控制走位），四肢由 actions 控制步態
+"anim": [ { "f": 1, "p": [-1.2, 0.5], "face": 90 }, { "f": 48, "p": [0.8, 0.5], "face": 90 } ],
+"actions": [ { "name": "walk", "f0": 1, "f1": 48, "cycleFrames": 24, "amp": 1.0 } ]
+
+// 右手拎住 PR01（世界座標 [x,y,z] 米），同時右腳踏前一步
+"ik": {
+  "hand_R": { "space": "world", "target": [0.42, 0.35, 1.18], "pole": [1, -0.6, 0.1] },
+  "foot_R": { "space": "world", "target": [0.16, 0.25, 0.11], "pole": [0.15, 1, 0], "flat": true }
+}
+```
+- 手腳 IK 只用於指定 limb；其餘關節照 `pose`/`rigAnim`。`ik` 若同時有 `keys`，每幀按 `interp_keys` smoothstep 插值目標。
+- 提示詞防呆：白模人台唔應該被 TELA 當成角色造型照抄；`np.txt`／`globalNegativePrompt` 用 `copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, sculpted mannequin body, clay joint doll, sculpted mannequin body, clay joint doll, previz overlay text`。
+
 ---
 
 ## 5. 白模審計（`whiteboxAudit`，寫入 `whitebox_manifest.json` 旁的 `whiteboxAudit.json`）
@@ -158,8 +221,8 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 1. **幀數／全集覆蓋對齊（2026-12-28 強化）**：先逐項核目標分鏡（`T-003/storyboard*.json` 或 `R-004/storyboard*.json`）**全部 shotId** 是否都在 `previz.json` `shots[].shotId`、`whitebox_manifest.json` `shots[]`、逐鏡 `clips/<code>.mp4`；少一鏡、多一鏡、重複、順序不符 → 白模審計 FAIL。每鏡 `clips/<code>.mp4` 實測幀數（ffprobe `nb_read_frames`）＝spec `frames`；分鏡白模＝成片該鏡 `frames`（`5+17k`）；原片白模＝teardown 換算幀數。**`whitebox_master.mp4` 幀數＝Σ 全部分鏡 frames（且逐鏡順序＝目標分鏡順序）**；manifest `allClipsPresent=true`、`failedCodes=[]`、`totalFrames`／`masterFrames` 相符。核對工具：`node scripts\storyboardCoverageCheck.mjs --folder "<branch>" --scope whitebox`（必須 exit 0）。
 2. **畫幅／fps**：＝成片 aspect（9:16 1080×1920／16:9 1920×1080）、24fps、H.264、無音軌。
 3. **鏡位對得上分鏡**：每鏡抽首／中／尾 3 格（`--stills` 或 master 抽幀），對 `R-004/storyboard.json`（或 G-002）`compositionLock`：景別（特寫／中景／全景）、機位角度（平視／俯／仰）、主體在畫面位置（左／中／右、前景／後景）、軸線方向一致；**反打鏡不得拍到鏡頭後方家具**（見 T 反向機位規則）。
-4. **走位／動作時序**：角色進出畫、倒地、遞物、轉身時刻與 script 的 `startSec/endSec`／`actionSec` 一致；爆炸鏡起爆格 `birth` ≥ 台詞結束幀（`speech_end`換算）。
-5. **角色可讀**：同一角色全片同色；鼻球朝向在首格清晰可辨；不出現角色被鏡頭誤遮擋而無法辨認朝向。
+4. **走位／動作時序**：角色進出畫、倒地、遞物、轉身時刻與 script 的 `startSec/endSec`／`actionSec` 一致；手／腳姿勢、步態、屈膝、站立／坐／跪／蹲／躺、手指方向要同 script 動作一致（唔係只有 root 走位）；爆炸鏡起爆格 `birth` ≥ 台詞結束幀（`speech_end`換算）。
+5. **角色可讀**：同一角色全片同色；人台面向（頭部十字線／鼻楔）在首格清晰可辨；手腳／關節球唔可以被場景或道具遮到讀唔清；男女體型與 `build` 一致；不出現角色被鏡頭誤遮擋而無法辨認朝向。
 6. **特效讀得清**：爆炸鏡粉霧在起爆格出現、grow 4–8 幀內覆蓋主體；延續鏡首幀即有殘霧、被炸角色不在畫。
 7. **沒有禁項**：無 360°／equirect、無鏡像、無文字、無貼圖。
 8. 審計 PASS 才把白模交給下游（R-005／G-004／T-007）；FAIL → 改 `previz.json` 對應鏡 → `--shots <code> --resume` 重渲染 → 重審。
@@ -174,7 +237,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 - **提示詞硬規則**：R-005／G-004 的每鏡 `h3.cn`／`h3.en`／`telaAssets/prompts/<code>.txt`（及 `videoPrompts.json`）必須有一行白模參考句（同一角色全片一致寫法）：
   - EN：`WHITEBOX PREVIZ REFERENCE: <Video 1> is a low-poly gray-box blocking previz for this shot only — follow its camera angle, lens/framing, subject blocking, screen direction and action timing; do NOT copy its clay colors, primitive shapes or lighting; final look comes from <Picture N> references and the description below.`
   - CN：`白模預演參考：<Video 1> 僅為本鏡灰盒走位預演——鏡位、焦段構圖、主體走位、螢幕方向與動作時序一律跟 <Video 1>；不得照抄其白模顏色、幾何造型或燈光；最終質感以 <Picture N> 資產參考與以下描述為準。`
-  - 同時在 `np.txt`／`globalNegativePrompt` 加：`copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, previz overlay text`（避免生成出灰模質感）。
+  - 同時在 `np.txt`／`globalNegativePrompt` 加：`copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, sculpted mannequin body, clay joint doll, sculpted mannequin body, clay joint doll, previz overlay text`（避免生成出灰模質感或人台關節球造型）。
 - **二采／超分**：沿用 T 原流程（源＝上一階段母版），**不重複附白模**；只有一采（含一采單鏡重抽）帶 `<Video 1>`。
 - **缺白模（2026-12-28 改為硬閘，不再只警告）**：`shotQueue --stage first` 若任何一鏡缺 `whiteboxClip`，或 `storyboardCoverageCheck.mjs` 覆蓋 FAIL（白模 spec／clips／whitebox_master／whiteboxAudit、提示詞缺 `<Video 1>` 參考句、shotQueue 少鏡／多鏡／順序錯）→ **直接 FAIL、不生成**。新舊項目一視同仁：必須先補齊白模（含 `whitebox_master.mp4` 覆蓋目標分鏡全集）＋提示詞白模參考句＋ `shotQueue.json` 全部 24 鏡（見第 8 節）。
 - T-008 審計（`references/audit-guide.md`）：如成片機位／走位明顯偏離白模（`<Video 1>`），按「構圖／走位偏離」記問題並引導 `shotQueue --stage first --code <鏡> --force` 重抽（先確認 prompt 的白模參考句與 clip 正確）。

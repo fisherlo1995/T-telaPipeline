@@ -16,6 +16,7 @@ import sys
 import os
 import json
 import math
+import copy
 import time
 
 # ---------------------------------------------------------------- args
@@ -90,6 +91,10 @@ def clear_scene():
     for mat in list(bpy.data.materials):
         bpy.data.materials.remove(mat, do_unlink=True)
     _MAT_CACHE.clear()  # 同進程多場景（--clay 逐 scene）時，材質快取不能指向已移除的材質
+    try:
+        bpy.app.handlers.frame_change_pre.clear()  # 每人偶的逐幀姿勢 handler 不帶到下一鏡
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- primitives
@@ -124,6 +129,43 @@ def add_sphere(name, radius, loc, color=None, segments=16, rings=10, ico=False):
     obj.location = (float(loc[0]), float(loc[1]), float(loc[2]))
     bpy.ops.object.shade_smooth()
     set_color(obj, color or (0.62, 0.62, 0.64))
+    return obj
+
+
+def add_ellipsoid(name, radii, loc=(0, 0, 0), color=None, rot=(0, 0, 0), segments=20, rings=12):
+    """平滑橢球體（3D 雕塑人台的肌肉/軀幹/頭部體塊；radius=1 球再縮放）。"""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=int(segments), ring_count=int(rings), radius=1.0, location=(0, 0, 0))
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = (max(0.001, float(radii[0])), max(0.001, float(radii[1])), max(0.001, float(radii[2])))
+    obj.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+    obj.rotation_euler = (math.radians(float(rot[0])), math.radians(float(rot[1])), math.radians(float(rot[2])))
+    bpy.ops.object.shade_smooth()
+    set_color(obj, color or (0.72, 0.72, 0.74))
+    return obj
+
+
+def add_empty(name, parent=None, loc=(0, 0, 0), display=0.08):
+    """關節 Empty（root→pelvis→spine→… 層級；local location 為相對父關節的靜止偏移）。"""
+    from mathutils import Matrix
+    obj = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.empty_display_size = float(display)
+    if parent is not None:
+        obj.parent = parent
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+    obj.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+    obj.rotation_mode = "XYZ"
+    return obj
+
+
+def parent_local(obj, parent, loc=(0, 0, 0), rot=(0, 0, 0)):
+    """把已建好的 mesh parent 到關節 Empty，使用關節 local 座標（矩陣父逆＝單位矩陣）。"""
+    from mathutils import Matrix
+    obj.parent = parent
+    obj.matrix_parent_inverse = Matrix.Identity(4)
+    obj.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+    obj.rotation_euler = (math.radians(float(rot[0])), math.radians(float(rot[1])), math.radians(float(rot[2])))
     return obj
 
 
@@ -207,8 +249,625 @@ def build_set(set_def):
     return objs
 
 
-# ---------------------------------------------------------------- cast（人形：圆柱身+球头+鼻球朝向）
-def build_figure(entry, defaults, frames):
+# ---------------------------------------------------------------- mannequin v2（3D 雕塑人台：男／女體型＋可動關節＋手指腳趾＋姿勢庫）
+# 2026-12-28 用戶定：白模人物用 3D 灰白雕塑人台（參考 AI Pose Gallery 的帶關節球素體），需男／女體型。
+# 座標：角色面向 +Y、+X 為角色右側、+Z 向上；所有關節 local rotation 以「度」計，0＝手臂/腿垂直向下。
+# 關節：pelvis, spine, chest, neck, head, shoulder_R/L, elbow_R/L, wrist_R/L, hip_R/L, knee_R/L, ankle_R/L
+# 手：hand_R / hand_L = relaxed|open|fist|point|grip|pinch|palmUp（手指彎曲度）
+JOINT_NAMES = ("pelvis", "spine", "chest", "neck", "head",
+               "shoulder_R", "shoulder_L", "elbow_R", "elbow_L", "wrist_R", "wrist_L",
+               "hip_R", "hip_L", "knee_R", "knee_L", "ankle_R", "ankle_L")
+JOINT_ALIASES = {
+    "hips": "pelvis", "upper_arm_R": "shoulder_R", "upper_arm_L": "shoulder_L",
+    "forearm_R": "elbow_R", "forearm_L": "elbow_L", "thigh_R": "hip_R", "thigh_L": "hip_L",
+    "shin_R": "knee_R", "shin_L": "knee_L", "foot_R": "ankle_R", "foot_L": "ankle_L",
+}
+HAND_SHAPES = {
+    "relaxed": (18, 22, 25, 28), "open": (0, 0, 0, 0), "fist": (86, 88, 88, 88),
+    "grip": (55, 58, 60, 62), "point": (0, 86, 88, 88), "pinch": (42, 55, 65, 70),
+    "palmup": (10, 12, 14, 16),
+}
+
+
+def _base_pose():
+    return {
+        "pelvis": [0.0, 0.0, 0.0], "spine": [-2.0, 0.0, 0.0], "chest": [0.0, 0.0, 0.0],
+        "neck": [0.0, 0.0, 0.0], "head": [0.0, 0.0, 0.0],
+        "shoulder_R": [6.0, -7.0, 0.0], "shoulder_L": [6.0, 7.0, 0.0],
+        "elbow_R": [10.0, 0.0, 0.0], "elbow_L": [10.0, 0.0, 0.0],
+        "wrist_R": [0.0, 0.0, 0.0], "wrist_L": [0.0, 0.0, 0.0],
+        "hip_R": [0.0, -2.0, 0.0], "hip_L": [0.0, 2.0, 0.0],
+        "knee_R": [0.0, 0.0, 0.0], "knee_L": [0.0, 0.0, 0.0],
+        "ankle_R": [0.0, 0.0, 0.0], "ankle_L": [0.0, 0.0, 0.0],
+        "pelvisPos": [0.0, 0.0, 0.0], "hand_R": "relaxed", "hand_L": "relaxed",
+        "ik": {},
+    }
+
+
+def _mkpose(**kw):
+    p = _base_pose()
+    for k, v in kw.items():
+        p[k] = v
+    return p
+
+
+def _build_pose_library():
+    lib = {}
+    lib["stand"] = _base_pose()
+    lib["relaxed"] = copy.deepcopy(lib["stand"])
+    lib["idle"] = copy.deepcopy(lib["stand"])
+    # 叉腰：手掌 IK 放髖側（root-local h 單位），肘向外後
+    lib["hands_hips"] = _mkpose(
+        ik={"hand_R": {"target": [0.128, 0.005, 0.615], "pole": [1.0, -0.7, 0.15],
+                       "handDir": [0, 0, -1], "palm": [-1, 0, 0]},
+            "hand_L": {"target": [-0.128, 0.005, 0.615], "pole": [-1.0, -0.7, 0.15],
+                       "handDir": [0, 0, -1], "palm": [1, 0, 0]}},
+        shoulder_R=[5, -25, 0], shoulder_L=[5, 25, 0], elbow_R=[55, 0, 0], elbow_L=[55, 0, 0],
+        hand_R="relaxed", hand_L="relaxed")
+    lib["akimbo"] = copy.deepcopy(lib["hands_hips"])
+    # 坐：骨盆下降、髖屈 82°、膝屈 -82°、腳掌貼地、手放大腿
+    lib["sit"] = _mkpose(
+        pelvisPos=[0.0, -0.02, -0.255], spine=[-3, 0, 0],
+        hip_R=[82, -5, 0], hip_L=[82, 5, 0], knee_R=[-82, 0, 0], knee_L=[-82, 0, 0],
+        ankle_R=[0, 0, 0], ankle_L=[0, 0, 0],
+        shoulder_R=[18, -10, 0], shoulder_L=[18, 10, 0], elbow_R=[58, 0, 0], elbow_L=[58, 0, 0],
+        ik={"hand_R": {"target": [0.085, 0.100, 0.315], "pole": [0.8, -0.6, 0.1],
+                       "handDir": [0, 0.75, -0.66], "palm": [0, -0.3, -0.95]},
+            "hand_L": {"target": [-0.085, 0.100, 0.315], "pole": [-0.8, -0.6, 0.1],
+                       "handDir": [0, 0.75, -0.66], "palm": [0, -0.3, -0.95]}})
+    lib["sit_chair"] = copy.deepcopy(lib["sit"])
+    # 蹲：骨盆下降 0.25h、髖 65°、膝 -115°、踝 +50°
+    lib["crouch"] = _mkpose(
+        pelvisPos=[0.0, 0.02, -0.25], spine=[-14, 0, 0], chest=[-4, 0, 0],
+        hip_R=[65, -10, 0], hip_L=[65, 10, 0], knee_R=[-115, 0, 0], knee_L=[-115, 0, 0],
+        ankle_R=[50, 0, 0], ankle_L=[50, 0, 0],
+        shoulder_R=[35, -10, 0], shoulder_L=[35, 10, 0], elbow_R=[38, 0, 0], elbow_L=[38, 0, 0])
+    lib["squat"] = copy.deepcopy(lib["crouch"])
+    # 單膝跪（左膝跪地、右腳踏前）
+    lib["kneel"] = _mkpose(
+        pelvisPos=[0.0, -0.01, -0.20], spine=[-3, 0, 0],
+        hip_L=[10, 4, 0], knee_L=[-95, 0, 0], ankle_L=[25, 0, 0],
+        hip_R=[80, -5, 0], knee_R=[-85, 0, 0], ankle_R=[5, 0, 0],
+        shoulder_R=[6, -9, 0], shoulder_L=[6, 9, 0], elbow_R=[12, 0, 0], elbow_L=[12, 0, 0])
+    lib["kneel_right"] = copy.deepcopy(lib["kneel"])
+    # 仰躺／俯躺：pelvis 旋轉 ±90°，整個人以髖為中心放平到地板（頭 -Y／腳 +Y）
+    lib["lie"] = _mkpose(
+        pelvis=[90, 0, 0], pelvisPos=[0.0, 0.0, -0.425], spine=[0, 0, 0],
+        shoulder_R=[5, -8, 0], shoulder_L=[5, 8, 0], elbow_R=[8, 0, 0], elbow_L=[8, 0, 0],
+        hip_R=[0, -2, 0], hip_L=[0, 2, 0], knee_R=[0, 0, 0], knee_L=[0, 0, 0])
+    lib["lie_supine"] = copy.deepcopy(lib["lie"])
+    lib["lie_prone"] = _mkpose(
+        pelvis=[-90, 0, 0], pelvisPos=[0.0, 0.0, -0.425], spine=[0, 0, 0],
+        shoulder_R=[5, -8, 0], shoulder_L=[5, 8, 0], elbow_R=[8, 0, 0], elbow_L=[8, 0, 0],
+        hip_R=[0, -2, 0], hip_L=[0, 2, 0], knee_R=[0, 0, 0], knee_L=[0, 0, 0])
+    # 彎腰
+    lib["bow"] = _mkpose(
+        pelvisPos=[0.0, -0.02, 0.0], spine=[-38, 0, 0], chest=[-12, 0, 0], neck=[10, 0, 0],
+        shoulder_R=[8, -8, 0], shoulder_L=[8, 8, 0], elbow_R=[15, 0, 0], elbow_L=[15, 0, 0])
+    # 前指（右手）、左指
+    lib["point_right"] = _mkpose(
+        shoulder_R=[84, -6, 0], elbow_R=[6, 0, 0], wrist_R=[0, 0, 0], hand_R="point",
+        shoulder_L=[5, 8, 0], elbow_L=[12, 0, 0], chest=[0, -4, 0], spine=[-3, 0, 0])
+    lib["point_left"] = _mkpose(
+        shoulder_L=[84, 6, 0], elbow_L=[6, 0, 0], hand_L="point",
+        shoulder_R=[5, -8, 0], elbow_R=[12, 0, 0], chest=[0, 4, 0])
+    lib["point"] = copy.deepcopy(lib["point_right"])
+    # 伸手／拿／推／拉／拋
+    lib["reach"] = _mkpose(
+        shoulder_R=[82, -8, 0], elbow_R=[12, 0, 0], hand_R="open",
+        shoulder_L=[8, 8, 0], elbow_L=[20, 0, 0], spine=[-8, 0, 0])
+    lib["grab"] = _mkpose(
+        shoulder_R=[76, -8, 0], elbow_R=[28, 0, 0], hand_R="grip",
+        shoulder_L=[8, 8, 0], elbow_L=[20, 0, 0], spine=[-10, 0, 0])
+    lib["push"] = _mkpose(
+        spine=[-10, 0, 0], chest=[-4, 0, 0],
+        shoulder_R=[78, -10, 0], shoulder_L=[78, 10, 0], elbow_R=[18, 0, 0], elbow_L=[18, 0, 0],
+        hand_R="open", hand_L="open")
+    lib["pull"] = _mkpose(
+        spine=[8, 0, 0], shoulder_R=[45, -16, 0], shoulder_L=[45, 16, 0],
+        elbow_R=[95, 0, 0], elbow_L=[95, 0, 0], hand_R="grip", hand_L="grip")
+    lib["throw"] = _mkpose(
+        spine=[10, 0, 0], chest=[0, -8, 0],
+        shoulder_R=[150, -18, 0], elbow_R=[25, 0, 0], hand_R="grip",
+        shoulder_L=[55, 12, 0], elbow_L=[25, 0, 0])
+    # 揮手／舉手
+    lib["wave"] = _mkpose(
+        shoulder_R=[0, -140, 0], elbow_R=[0, -25, 0], wrist_R=[0, 0, 0],
+        shoulder_L=[6, 8, 0], elbow_L=[15, 0, 0], hand_R="open")
+    lib["raise_hand"] = _mkpose(
+        shoulder_R=[0, -165, 0], elbow_R=[0, 0, 0], hand_R="open",
+        shoulder_L=[6, 8, 0], elbow_L=[15, 0, 0])
+    # 防守／跌
+    lib["guard"] = _mkpose(
+        spine=[-8, 0, 0], shoulder_R=[48, -14, 0], shoulder_L=[48, 14, 0],
+        elbow_R=[100, 0, 0], elbow_L=[100, 0, 0], hand_R="fist", hand_L="fist",
+        hip_R=[15, -8, 0], hip_L=[15, 8, 0], knee_R=[-28, 0, 0], knee_L=[-28, 0, 0],
+        pelvisPos=[0, 0.02, -0.06])
+    lib["fall"] = _mkpose(
+        pelvis=[-30, 0, 0], pelvisPos=[0, 0.08, -0.17], spine=[-10, 0, 0],
+        shoulder_R=[110, -45, 0], shoulder_L=[110, 45, 0], elbow_R=[35, 0, 0], elbow_L=[35, 0, 0],
+        hip_R=[45, -12, 0], hip_L=[25, 12, 0], knee_R=[-65, 0, 0], knee_L=[-45, 0, 0],
+        hand_R="open", hand_L="open")
+    return lib
+
+
+POSE_LIB = _build_pose_library()
+
+
+def _norm_joint_name(key):
+    return JOINT_ALIASES.get(key, key)
+
+
+def _merge_pose(dst, src):
+    if not isinstance(src, dict):
+        return dst
+    for k, v in src.items():
+        kk = _norm_joint_name(k)
+        if kk in JOINT_NAMES:
+            dst[kk] = [float(v[0]), float(v[1]), float(v[2])]
+        elif kk == "pelvisPos":
+            dst["pelvisPos"] = [float(v[0]), float(v[1]), float(v[2])]
+        elif kk in ("hand_R", "hand_L"):
+            dst[kk] = str(v).lower()
+        elif kk == "ik" and isinstance(v, dict):
+            dst["ik"] = copy.deepcopy(v)
+        elif kk == "overrides" and isinstance(v, dict):
+            _merge_pose(dst, v)
+    return dst
+
+
+def _resolve_pose(raw):
+    """把 entry.pose（預設名字串／{preset,overrides,armRaise}/直接關節覆蓋）解析成完整姿勢。"""
+    p = copy.deepcopy(POSE_LIB["stand"])
+    if isinstance(raw, str) and raw.strip():
+        name = raw.strip().lower()
+        if name in POSE_LIB:
+            p = copy.deepcopy(POSE_LIB[name])
+        else:
+            raise RuntimeError("未知 pose 預設：%s（可用：%s）" % (raw, "、".join(sorted(POSE_LIB.keys()))))
+    elif isinstance(raw, dict):
+        if "preset" in raw and raw.get("preset"):
+            name = str(raw["preset"]).strip().lower()
+            if name not in POSE_LIB:
+                raise RuntimeError("未知 pose.preset：%s" % raw["preset"])
+            p = copy.deepcopy(POSE_LIB[name])
+            _merge_pose(p, raw.get("overrides") or {})
+            _merge_pose(p, {k: v for k, v in raw.items() if k not in ("preset", "overrides")})
+        elif "armRaise" in raw:
+            # 舊 spec 相容：雙臂前抬角度（度）
+            ar = float(raw.get("armRaise", 0.0))
+            p["shoulder_R"][0] = ar
+            p["shoulder_L"][0] = ar
+            _merge_pose(p, {k: v for k, v in raw.items() if k != "armRaise"})
+        else:
+            _merge_pose(p, {k: v for k, v in raw.items() if k != "armRaise"})
+    return p
+
+
+def _apply_actions(joints, pelvis_pos, hands, actions, frame, frames):
+    """程序化疊加動作：walk / run / wave / nod / shake_head / breathe / idle。"""
+    for act in (actions or []):
+        if not isinstance(act, dict):
+            continue
+        name = str(act.get("name") or act.get("type") or "").lower()
+        f0 = float(act.get("f0", 1)); f1 = float(act.get("f1", frames))
+        if frame < f0 or frame > f1 or not name:
+            continue
+        amp = float(act.get("amp", 1.0))
+        cyc = max(2.0, float(act.get("cycleFrames", 24)))
+        ph = 2.0 * math.pi * ((frame - f0) / cyc)
+        s, c2 = math.sin(ph), math.cos(2.0 * ph)
+        if name in ("walk", "run"):
+            scale = 1.0 if name == "walk" else 1.55
+            a = amp * scale
+            joints["hip_R"][0] += 28.0 * a * s
+            joints["hip_L"][0] -= 28.0 * a * s
+            joints["knee_R"][0] -= 10.0 * a + 28.0 * a * max(0.0, math.sin(ph + 0.7))
+            joints["knee_L"][0] -= 10.0 * a + 28.0 * a * max(0.0, math.sin(ph + math.pi + 0.7))
+            joints["ankle_R"][0] += 8.0 * a * math.sin(ph + 1.2)
+            joints["ankle_L"][0] -= 8.0 * a * math.sin(ph + 1.2)
+            joints["shoulder_R"][0] -= 24.0 * a * s
+            joints["shoulder_L"][0] += 24.0 * a * s
+            joints["elbow_R"][0] += 12.0 * a + 10.0 * a * max(0.0, -s)
+            joints["elbow_L"][0] += 12.0 * a + 10.0 * a * max(0.0, s)
+            pelvis_pos[2] += (0.010 if name == "walk" else 0.022) * a * c2
+            if name == "run":
+                joints["spine"][0] -= 10.0 * a
+        elif name == "wave":
+            side = str(act.get("arm", "R")).upper()
+            jn = "shoulder_" + ("R" if side == "R" else "L")
+            sign = -1.0 if side == "R" else 1.0
+            joints[jn][1] += sign * 16.0 * amp * math.sin(ph)
+            en = "elbow_" + ("R" if side == "R" else "L")
+            joints[en][1] += sign * 12.0 * amp * math.sin(ph + 0.6)
+        elif name == "nod":
+            joints["head"][0] += 9.0 * amp * math.sin(ph)
+        elif name == "shake_head":
+            joints["head"][2] += 13.0 * amp * math.sin(ph)
+        elif name == "breathe":
+            joints["chest"][0] += 1.5 * amp * math.sin(ph)
+            pelvis_pos[2] += 0.002 * amp * math.sin(ph)
+        elif name == "idle":
+            joints["spine"][2] += 2.0 * amp * math.sin(ph)
+            joints["shoulder_R"][0] += 1.5 * amp * math.sin(ph + 0.4)
+            joints["shoulder_L"][0] -= 1.5 * amp * math.sin(ph + 0.4)
+
+
+def _solve_two_bone(P, T, pole, L1, L2):
+    from mathutils import Vector
+    P = Vector(P); T = Vector(T); pole = Vector(pole)
+    delta = T - P
+    d = delta.length
+    if d < 1e-6:
+        delta = Vector((0.0, 0.0, -1.0)); d = 1.0
+    maxd = max(1e-5, (L1 + L2) * 0.998)
+    mind = max(1e-5, abs(L1 - L2) * 1.002)
+    if d > maxd:
+        T = P + delta.normalized() * maxd
+        delta = T - P; d = maxd
+    elif d < mind:
+        T = P + delta.normalized() * mind
+        delta = T - P; d = mind
+    u = delta / d
+    a = (L1 * L1 - L2 * L2 + d * d) / (2.0 * d)
+    h2 = math.sqrt(max(0.0, L1 * L1 - a * a))
+    C = P + u * a
+    v = pole - u * pole.dot(u)
+    if v.length < 1e-5:
+        v = Vector((0.0, 0.0, 1.0)) - u * u.z
+        if v.length < 1e-5:
+            v = Vector((1.0, 0.0, 0.0)) - u * u.x
+    v.normalize()
+    E = C + v * h2
+    return E, T
+
+
+def _orient_two_bone(upper, lower, P, E, T):
+    from mathutils import Matrix, Vector
+    P = Vector(P); E = Vector(E); T = Vector(T)
+    dir1 = (E - P).normalized()
+    dir2 = (T - E).normalized()
+    X = dir1.cross(dir2)
+    if X.length < 1e-5:
+        X = dir1.cross(Vector((0.0, 0.0, 1.0)))
+        if X.length < 1e-5:
+            X = dir1.cross(Vector((1.0, 0.0, 0.0)))
+    X.normalize()
+    Z = -dir1
+    Y = Z.cross(X).normalized()
+    X = Y.cross(Z).normalized()  # 右手系
+    R = Matrix(((X.x, Y.x, Z.x), (X.y, Y.y, Z.y), (X.z, Y.z, Z.z)))
+    rq = R.to_quaternion()
+    parent = upper.parent
+    if parent is not None:
+        pq = parent.matrix_world.to_3x3().normalized().to_quaternion()
+    else:
+        pq = rq
+    q_local = pq.inverted() @ rq
+    upper.rotation_mode = "XYZ"
+    upper.rotation_euler = q_local.to_euler("XYZ")
+    dir2_local = rq.inverted() @ dir2
+    theta = math.atan2(dir2_local.y, -dir2_local.z)
+    lower.rotation_mode = "XYZ"
+    lower.rotation_euler = (theta, 0.0, 0.0)
+
+
+def _profile(build):
+    """男／女／中性體型比例（相對身高 h）。"""
+    b = str(build or "neutral").lower()
+    if b in ("female", "f", "woman", "女", "女性"):
+        return {"build": "female", "shoulder_x": 0.134, "hip_x": 0.066, "pelvis_rx": 0.110, "pelvis_ry": 0.096,
+                "waist_rx": 0.070, "waist_ry": 0.074, "chest_rx": 0.092, "chest_ry": 0.093,
+                "clav_rx": 0.128, "hip_sphere": 0.050, "limb": 0.92, "bust": True,
+                "arm_upper_r": 0.033, "arm_fore_r": 0.028, "thigh_r": 0.050, "shin_r": 0.036}
+    if b in ("male", "m", "man", "男", "男性"):
+        return {"build": "male", "shoulder_x": 0.166, "hip_x": 0.060, "pelvis_rx": 0.097, "pelvis_ry": 0.094,
+                "waist_rx": 0.084, "waist_ry": 0.080, "chest_rx": 0.113, "chest_ry": 0.099,
+                "clav_rx": 0.155, "hip_sphere": 0.050, "limb": 1.06, "bust": False,
+                "arm_upper_r": 0.038, "arm_fore_r": 0.032, "thigh_r": 0.054, "shin_r": 0.040}
+    return {"build": "neutral", "shoulder_x": 0.150, "hip_x": 0.063, "pelvis_rx": 0.103, "pelvis_ry": 0.095,
+            "waist_rx": 0.077, "waist_ry": 0.077, "chest_rx": 0.102, "chest_ry": 0.096,
+            "clav_rx": 0.142, "hip_sphere": 0.050, "limb": 1.0, "bust": False,
+            "arm_upper_r": 0.036, "arm_fore_r": 0.030, "thigh_r": 0.052, "shin_r": 0.038}
+
+
+def _hand_shape_curls(shape):
+    s = str(shape or "relaxed").lower()
+    return HAND_SHAPES.get(s, HAND_SHAPES["relaxed"])
+
+
+def build_mannequin(entry, defaults, frames):
+    cid = str(entry.get("char") or entry.get("id") or "C")
+    H = float(entry.get("h", 1.70))
+    color = to_color(entry.get("c") or entry.get("color") or (0.78, 0.78, 0.80))
+    prof = _profile(entry.get("build") or entry.get("gender") or "neutral")
+    joint_col = tuple(max(0.0, min(1.0, c * 0.82)) for c in color)
+    line_col = tuple(max(0.0, min(1.0, c * 0.38)) for c in color)
+
+    # ---- 骨架 Empty 層級（所有 local offset 以 h 為單位）
+    root = add_empty("FIG_%s_ROOT" % cid, None, (0, 0, 0), display=0.2)
+    pelvis = add_empty("FIG_%s_pelvis" % cid, root, (0, 0, 0.535 * H))
+    spine = add_empty("FIG_%s_spine" % cid, pelvis, (0, 0, 0.075 * H))
+    chest = add_empty("FIG_%s_chest" % cid, spine, (0, 0, 0.090 * H))
+    neck = add_empty("FIG_%s_neck" % cid, chest, (0, 0, 0.115 * H))
+    head = add_empty("FIG_%s_head" % cid, neck, (0, 0, 0.050 * H))
+    J = {"pelvis": pelvis, "spine": spine, "chest": chest, "neck": neck, "head": head}
+
+    upper_len = 0.165 * H; fore_len = 0.155 * H
+    thigh_len = 0.235 * H; shin_len = 0.235 * H
+    sx = prof["shoulder_x"] * H; hx = prof["hip_x"] * H
+    for side, sign in (("R", 1.0), ("L", -1.0)):
+        sh = add_empty("FIG_%s_shoulder_%s" % (cid, side), chest, (sign * sx, 0, 0.080 * H))
+        el = add_empty("FIG_%s_elbow_%s" % (cid, side), sh, (0, 0, -upper_len))
+        wr = add_empty("FIG_%s_wrist_%s" % (cid, side), el, (0, 0, -fore_len))
+        J["shoulder_" + side] = sh; J["elbow_" + side] = el; J["wrist_" + side] = wr
+        hi = add_empty("FIG_%s_hip_%s" % (cid, side), pelvis, (sign * hx, 0, 0))
+        kn = add_empty("FIG_%s_knee_%s" % (cid, side), hi, (0, 0, -thigh_len))
+        an = add_empty("FIG_%s_ankle_%s" % (cid, side), kn, (0, 0, -shin_len))
+        J["hip_" + side] = hi; J["knee_" + side] = kn; J["ankle_" + side] = an
+
+    def ell(name, parent, loc, radii, col=None, rot=(0, 0, 0), seg=20, rings=12):
+        o = add_ellipsoid("FIG_%s_%s" % (cid, name), radii, (0, 0, 0), col or color, rot=rot, segments=seg, rings=rings)
+        return parent_local(o, parent, loc, rot)
+
+    # ---- 軀幹（雕塑感分段：盆骨／腰腹／胸廓／肩帶／頸／頭）
+    ell("pelvisMesh", pelvis, (0, 0, -0.004 * H), (prof["pelvis_rx"] * H, prof["pelvis_ry"] * H, 0.088 * H))
+    ell("abdomen", spine, (0, 0, 0.024 * H), (prof["waist_rx"] * H, prof["waist_ry"] * H, 0.082 * H))
+    ell("chest", chest, (0, 0, 0.048 * H), (prof["chest_rx"] * H, prof["chest_ry"] * H, 0.090 * H))
+    ell("clavicle", chest, (0, 0, 0.077 * H), (prof["clav_rx"] * H, 0.062 * H, 0.034 * H))
+    ell("neckMesh", neck, (0, 0, 0.028 * H), (0.030 * H, 0.032 * H, 0.048 * H))
+    head_center = (0, 0, 0.050 * H)
+    ell("headMesh", head, head_center, (0.073 * H, 0.083 * H, 0.095 * H), seg=24, rings=16)
+    # 頭部十字參考線（稍微突出頭皮，唔離地浮線）+ 鼻楔朝向
+    ell("faceV", head, head_center, (0.0075 * H, 0.086 * H, 0.098 * H), line_col, seg=12, rings=8)
+    ell("faceH", head, (0, 0, 0.056 * H), (0.076 * H, 0.086 * H, 0.0075 * H), line_col, seg=12, rings=8)
+    ell("nose", head, (0, 0.083 * H, 0.043 * H), (0.012 * H, 0.020 * H, 0.021 * H), joint_col, seg=12, rings=8)
+    if prof["bust"]:
+        for sign in (1.0, -1.0):
+            ell("bust_%s" % ("R" if sign > 0 else "L"), chest, (sign * 0.043 * H, 0.052 * H, 0.040 * H),
+                (0.037 * H, 0.045 * H, 0.042 * H), seg=16, rings=10)
+
+    # ---- 四肢（每段平滑體塊 + 關節球）
+    for side, sign in (("R", 1.0), ("L", -1.0)):
+        sh, el, wr = J["shoulder_" + side], J["elbow_" + side], J["wrist_" + side]
+        ell("shoulderBall_" + side, sh, (0, 0, 0), (0.044 * H, 0.044 * H, 0.044 * H), joint_col, seg=16, rings=10)
+        ell("upperArm_" + side, sh, (0, 0, -upper_len * 0.5), (prof["arm_upper_r"] * H, prof["arm_upper_r"] * 1.06 * H, upper_len * 0.54 * H))
+        ell("elbowBall_" + side, el, (0, 0, 0), (0.034 * H, 0.034 * H, 0.034 * H), joint_col, seg=16, rings=10)
+        ell("foreArm_" + side, el, (0, 0, -fore_len * 0.5), (prof["arm_fore_r"] * H, prof["arm_fore_r"] * 1.08 * H, fore_len * 0.55 * H))
+        ell("wristBall_" + side, wr, (0, 0, 0), (0.026 * H, 0.026 * H, 0.026 * H), joint_col, seg=14, rings=8)
+        # 手掌（掌心朝內：厚度 X、掌寬 Y、掌長 Z）
+        ell("palm_" + side, wr, (0, 0, -0.033 * H), (0.011 * H, 0.027 * H, 0.036 * H), color, seg=16, rings=10)
+        ell("thumb_" + side, wr, (0, 0.027 * H, -0.034 * H), (0.0075 * H, 0.008 * H, 0.021 * H), color, rot=(38, 0, 0), seg=10, rings=6)
+        # 四指：每指一個 knuckle Empty + 指節 ellipsoid，curl 繞 local Y（右掌內彎 +、左掌 -）
+        finger_y = (0.020, 0.007, -0.007, -0.020)
+        finger_len = (0.043, 0.047, 0.044, 0.035)
+        fingers = []
+        for fi in range(4):
+            fe = add_empty("FIG_%s_finger_%s_%d" % (cid, side, fi), wr,
+                           (0, finger_y[fi] * H, -0.062 * H), display=0.02)
+            fo = add_ellipsoid("FIG_%s_finger_%s_%d" % (cid, side, fi),
+                               (0.0065 * H, 0.0065 * H, finger_len[fi] * 0.5 * H), (0, 0, 0), color, segments=10, rings=6)
+            parent_local(fo, fe, (0, 0, -finger_len[fi] * 0.5 * H))
+            fingers.append(fe)
+        J["fingers_" + side] = fingers
+        # 腿
+        hi, kn, an = J["hip_" + side], J["knee_" + side], J["ankle_" + side]
+        ell("hipBall_" + side, hi, (0, 0, 0), (prof["hip_sphere"] * H, prof["hip_sphere"] * H, prof["hip_sphere"] * H), color, seg=14, rings=8)
+        ell("thigh_" + side, hi, (0, 0, -thigh_len * 0.5), (prof["thigh_r"] * H, prof["thigh_r"] * 1.05 * H, thigh_len * 0.54 * H))
+        ell("kneeBall_" + side, kn, (0, 0, 0), (0.043 * H, 0.044 * H, 0.045 * H), joint_col, seg=16, rings=10)
+        ell("shin_" + side, kn, (0, 0, -shin_len * 0.5), (prof["shin_r"] * H, prof["shin_r"] * 1.06 * H, shin_len * 0.55 * H))
+        ell("ankleBall_" + side, an, (0, 0, 0), (0.032 * H, 0.032 * H, 0.032 * H), joint_col, seg=14, rings=8)
+        # 腳掌（腳跟＋腳背＋足弓）＋五趾
+        ell("heel_" + side, an, (0, -0.006 * H, -0.030 * H), (0.033 * H, 0.038 * H, 0.032 * H), color, seg=16, rings=10)
+        ell("footMid_" + side, an, (0, 0.050 * H, -0.032 * H), (0.035 * H, 0.066 * H, 0.030 * H), color, seg=16, rings=10)
+        ell("instep_" + side, an, (0, 0.020 * H, -0.010 * H), (0.030 * H, 0.045 * H, 0.033 * H), color, seg=16, rings=10)
+        inner = -sign  # 右腳大拇趾在內側 -X；左腳在 +X
+        toe_x = [inner * 0.025, inner * 0.010, -inner * 0.004, -inner * 0.017, -inner * 0.028]
+        toe_y = [0.121, 0.123, 0.120, 0.115, 0.108]
+        toe_r = [(0.013, 0.021), (0.010, 0.020), (0.0095, 0.019), (0.009, 0.018), (0.0085, 0.016)]
+        for ti in range(5):
+            ell("toe_%s_%d" % (side, ti), an, (toe_x[ti] * H, toe_y[ti] * H, -0.040 * H),
+                (toe_r[ti][0] * H, toe_r[ti][1] * H, 0.013 * H), color, seg=10, rings=6)
+
+    # ---- 姿勢／動畫資料
+    base_pose = _resolve_pose(entry.get("pose"))
+    if entry.get("hand_R"):
+        base_pose["hand_R"] = entry.get("hand_R")
+    if entry.get("hand_L"):
+        base_pose["hand_L"] = entry.get("hand_L")
+    hand_shape = entry.get("handShape")
+    if hand_shape:
+        if isinstance(hand_shape, dict):
+            base_pose["hand_R"] = hand_shape.get("R", base_pose.get("hand_R", "relaxed"))
+            base_pose["hand_L"] = hand_shape.get("L", base_pose.get("hand_L", "relaxed"))
+        else:
+            base_pose["hand_R"] = hand_shape
+            base_pose["hand_L"] = hand_shape
+    base_ik = copy.deepcopy(base_pose.get("ik") or {})
+    entry_ik = entry.get("ik") or {}
+    if isinstance(entry_ik, dict):
+        for limb, spec in entry_ik.items():
+            if limb in ("hand_R", "hand_L", "foot_R", "foot_L") and isinstance(spec, dict):
+                base_ik[limb] = copy.deepcopy(spec)
+
+    rig_keys = []
+    raw_anim = entry.get("rigAnim") or []
+    if isinstance(raw_anim, list) and raw_anim:
+        ordered = sorted([k for k in raw_anim if isinstance(k, dict)], key=lambda x: float(x.get("f", 1)))
+        prev_kp = copy.deepcopy(base_pose)
+        for k in ordered:
+            f = float(k.get("f", 1))
+            if k.get("pose"):
+                kp = _resolve_pose(k.get("pose"))
+                _merge_pose(kp, {kk: vv for kk, vv in k.items() if kk not in ("f", "pose")})
+            else:
+                kp = copy.deepcopy(prev_kp)
+                _merge_pose(kp, {kk: vv for kk, vv in k.items() if kk != "f"})
+            prev_kp = kp
+            rig_keys.append([f, kp])
+
+    # root 位置／朝向關鍵幀（同舊版：anim p / face / scale / rot / vis）
+    base_p = entry.get("p") or [0.0, 0.0]
+    base_face = float(entry.get("face", 0.0))
+    base_scale = float(entry.get("scale", 1.0))
+    base_rot = entry.get("rot") or [0.0, 0.0, 0.0]
+    anim = entry.get("anim") or []
+    if anim:
+        pos_keys = [[float(k.get("f", 1)), [float((k.get("p") or base_p)[0]), float((k.get("p") or base_p)[1])]] for k in anim]
+        face_keys = None
+        if any("face" in k for k in anim):
+            face_keys = []; lastf = base_face
+            for k in anim:
+                lastf = float(k.get("face", lastf)); face_keys.append([float(k.get("f", 1)), lastf])
+        scale_keys = None
+        if any(("scale" in k or "vis" in k or "s" in k) for k in anim):
+            scale_keys = []; lasts = base_scale
+            for k in anim:
+                if k.get("vis") is False: lasts = 0.001
+                elif "scale" in k or "s" in k: lasts = float(k.get("scale", k.get("s", lasts)))
+                scale_keys.append([float(k.get("f", 1)), lasts])
+        rot_keys = None
+        if any("rot" in k for k in anim):
+            rot_keys = []; lastr = list(base_rot)
+            for k in anim:
+                lastr = k.get("rot", lastr); rot_keys.append([float(k.get("f", 1)), [float(lastr[0]), float(lastr[1]), float(lastr[2])]])
+    else:
+        pos_keys = [[1, [float(base_p[0]), float(base_p[1])]]]
+        face_keys = None; scale_keys = None; rot_keys = None
+
+    actions = entry.get("actions") or []
+    rtz = float(entry.get("z", 0.0))
+
+    def root_state(f):
+        xy = interp_keys(pos_keys, f, 2)
+        face = interp_scalar(face_keys, f, base_face) if face_keys else base_face
+        sc = interp_scalar(scale_keys, f, base_scale) if scale_keys else base_scale
+        rot = interp_keys(rot_keys, f, 3) if rot_keys else [float(base_rot[0]), float(base_rot[1]), float(base_rot[2])]
+        return xy, face, sc, rot
+
+    def resolve_frame_pose(f):
+        if rig_keys:
+            if f <= rig_keys[0][0]:
+                kp = copy.deepcopy(rig_keys[0][1])
+            elif f >= rig_keys[-1][0]:
+                kp = copy.deepcopy(rig_keys[-1][1])
+            else:
+                kp = None
+                for i in range(len(rig_keys) - 1):
+                    fa, pa = rig_keys[i]; fb, pb = rig_keys[i + 1]
+                    if fa <= f <= fb:
+                        u = smooth((f - fa) / max(1e-6, fb - fa))
+                        kp = copy.deepcopy(pa)
+                        for jn in JOINT_NAMES:
+                            a = pa.get(jn, [0, 0, 0]); b = pb.get(jn, a)
+                            kp[jn] = [lerp(a[k], b[k], u) for k in range(3)]
+                        a = pa.get("pelvisPos", [0, 0, 0]); b = pb.get("pelvisPos", a)
+                        kp["pelvisPos"] = [lerp(a[k], b[k], u) for k in range(3)]
+                        # 手型／IK 取前一個 key（唔做數值插值）
+                        kp["hand_R"] = pa.get("hand_R", kp.get("hand_R", "relaxed"))
+                        kp["hand_L"] = pa.get("hand_L", kp.get("hand_L", "relaxed"))
+                        break
+        else:
+            kp = copy.deepcopy(base_pose)
+        joints = {jn: [float(x) for x in kp.get(jn, [0, 0, 0])] for jn in JOINT_NAMES}
+        pelvis_pos = [float(x) for x in kp.get("pelvisPos", [0, 0, 0])]
+        hands = {"R": kp.get("hand_R", "relaxed"), "L": kp.get("hand_L", "relaxed")}
+        _apply_actions(joints, pelvis_pos, hands, actions, f, frames)
+        return joints, pelvis_pos, hands
+
+    def apply_frame(f):
+        xy, face, sc, rot = root_state(f)
+        root.location = (xy[0], xy[1], rtz)
+        root.rotation_euler = (math.radians(rot[0]), math.radians(rot[1]), math.radians(rot[2]) - math.radians(face))
+        root.scale = (sc, sc, sc)
+        joints, pelvis_pos, hands = resolve_frame_pose(f)
+        pelvis.location = (pelvis_pos[0] * H, pelvis_pos[1] * H, 0.535 * H + pelvis_pos[2] * H)
+        for jn in JOINT_NAMES:
+            ang = joints.get(jn, [0, 0, 0])
+            J[jn].rotation_mode = "XYZ"
+            J[jn].rotation_euler = (math.radians(ang[0]), math.radians(ang[1]), math.radians(ang[2]))
+        # 手指手型
+        for side, sign in (("R", 1.0), ("L", -1.0)):
+            curls = _hand_shape_curls(hands.get(side, "relaxed"))
+            for fi, fe in enumerate(J["fingers_" + side]):
+                fe.rotation_mode = "XYZ"
+                fe.rotation_euler = (0.0, math.radians(sign * curls[fi]), 0.0)
+        # IK（手／腳）— 需要更新 view layer 讀關節世界座標
+        if base_ik:
+            from mathutils import Vector
+            bpy.context.view_layer.update()
+            for limb, spec in base_ik.items():
+                if not isinstance(spec, dict):
+                    continue
+                limb_key = limb
+                if limb_key not in ("hand_R", "hand_L", "foot_R", "foot_L"):
+                    continue
+                keys = spec.get("keys")
+                target = spec.get("target") or [0, 0, 0.5]
+                if keys:
+                    tk = [[float(k[0]), [float(k[1][0]), float(k[1][1]), float(k[1][2])]] for k in keys]
+                    target = interp_keys(tk, f, 3)
+                space = str(spec.get("space", "h")).lower()
+                if space == "world":
+                    T = Vector((float(target[0]), float(target[1]), float(target[2])))
+                else:
+                    T = root.matrix_world @ Vector((float(target[0]) * H, float(target[1]) * H, float(target[2]) * H))
+                root_rot = root.matrix_world.to_3x3().normalized()
+                side = limb_key[-1]
+                is_arm = limb_key.startswith("hand")
+                if is_arm:
+                    up, low = J["shoulder_" + side], J["elbow_" + side]
+                    L1, L2 = upper_len * sc, fore_len * sc
+                    def_pole = [1.0, -0.65, 0.15] if side == "R" else [-1.0, -0.65, 0.15]
+                else:
+                    up, low = J["hip_" + side], J["knee_" + side]
+                    L1, L2 = thigh_len * sc, shin_len * sc
+                    def_pole = [0.0, 1.0, 0.0]
+                pole_l = spec.get("pole") or def_pole
+                pole_w = root_rot @ Vector((float(pole_l[0]), float(pole_l[1]), float(pole_l[2])))
+                P = up.matrix_world.translation.copy()
+                E, TT = _solve_two_bone(P, T, pole_w, L1, L2)
+                _orient_two_bone(up, low, P, E, TT)
+                bpy.context.view_layer.update()
+                if not is_arm and spec.get("flat", True):
+                    # 腳掌保持水平、朝向角色面向：ankle 反向抵銷小腿世界旋轉
+                    an = J["ankle_" + side]
+                    pq = an.parent.matrix_world.to_3x3().normalized().to_quaternion()
+                    rq = root.matrix_world.to_3x3().normalized().to_quaternion()
+                    an.rotation_mode = "XYZ"
+                    an.rotation_euler = (pq.inverted() @ rq).to_euler("XYZ")
+                if is_arm and (spec.get("handDir") or spec.get("palm")):
+                    # 指定手掌方向：handDir＝手指指向（root-local 向量），palm＝掌心法線（local X）
+                    from mathutils import Matrix, Vector
+                    wr = J["wrist_" + side]
+                    hd = spec.get("handDir") or [0, 0, -1]
+                    dir_w = (root_rot @ Vector((float(hd[0]), float(hd[1]), float(hd[2])))).normalized()
+                    Z = -dir_w
+                    pl = spec.get("palm") or [0, 0, -1]
+                    pw = root_rot @ Vector((float(pl[0]), float(pl[1]), float(pl[2])))
+                    X = pw - Z * pw.dot(Z)
+                    if X.length < 1e-5:
+                        X = Z.cross(Vector((0.0, 1.0, 0.0)))
+                        if X.length < 1e-5:
+                            X = Z.cross(Vector((1.0, 0.0, 0.0)))
+                    X.normalize()
+                    Y = Z.cross(X).normalized()
+                    X = Y.cross(Z).normalized()
+                    R = Matrix(((X.x, Y.x, Z.x), (X.y, Y.y, Z.y), (X.z, Y.z, Z.z)))
+                    pq = wr.parent.matrix_world.to_3x3().normalized().to_quaternion()
+                    wr.rotation_mode = "XYZ"
+                    wr.rotation_euler = (pq.inverted() @ R.to_quaternion()).to_euler("XYZ")
+
+    def _handler(scene, depsgraph=None):
+        apply_frame(float(scene.frame_current))
+
+    bpy.app.handlers.frame_change_pre.append(_handler)
+    apply_frame(1)
+    return root
+
+
+# ---------------------------------------------------------------- cast（legacy：圓柱身+球頭+鼻球朝向；rig:"legacy" 時用回舊版）
+def build_figure_legacy(entry, defaults, frames):
     cid = str(entry.get("char") or entry.get("id") or "C")
     h = float(entry.get("h", 1.70))
     color = entry.get("c") or entry.get("color") or (0.80, 0.52, 0.30)
@@ -292,6 +951,14 @@ def build_figure(entry, defaults, frames):
         root.keyframe_insert("scale", frame=f)
     set_linear(root)
     return root
+
+
+def build_figure(entry, defaults, frames):
+    """預設 3D 雕塑人台（rig:"mannequin"）；rig:"legacy"/"v1" 可退回舊版圓柱人。"""
+    rig = str(entry.get("rig") or "mannequin").lower()
+    if rig in ("legacy", "v1", "cylinder", "old"):
+        return build_figure_legacy(entry, defaults, frames)
+    return build_mannequin(entry, defaults, frames)
 
 
 # ---------------------------------------------------------------- props（可动画的道具/产品）

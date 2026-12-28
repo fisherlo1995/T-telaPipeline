@@ -226,6 +226,32 @@ function validateSpec(spec) {
     }
     for (const [ci, c] of (s && s.cast ? s.cast : []).entries()) {
       if (!c || (!c.char && !c.id)) errors.push(`${tag}: cast[${ci}] 缺少 char（C01…）`);
+      if (c && c.build != null && !['male', 'female', 'neutral', 'm', 'f', 'man', 'woman', '男', '女', '男性', '女性'].includes(String(c.build).toLowerCase())) {
+        errors.push(`${tag}: cast[${ci}].build 必須是 male／female／neutral（或男／女）`);
+      }
+      if (c && c.rig != null && !['mannequin', 'v2', 'legacy', 'v1', 'cylinder', 'old'].includes(String(c.rig).toLowerCase())) {
+        errors.push(`${tag}: cast[${ci}].rig 必須是 mannequin（預設）或 legacy`);
+      }
+      if (c && c.pose != null && typeof c.pose !== 'string' && typeof c.pose !== 'object') {
+        errors.push(`${tag}: cast[${ci}].pose 必須是預設名字串或物件（{preset,overrides,armRaise...}）`);
+      }
+      if (c && c.rigAnim != null && !Array.isArray(c.rigAnim)) {
+        errors.push(`${tag}: cast[${ci}].rigAnim 必須是關鍵幀陣列`);
+      }
+      for (const [ri, rk] of (c && Array.isArray(c.rigAnim) ? c.rigAnim : []).entries()) {
+        if (!rk || typeof rk !== 'object') { errors.push(`${tag}: cast[${ci}].rigAnim[${ri}] 必須是物件`); continue; }
+        if (!Number.isFinite(Number(rk.f))) errors.push(`${tag}: cast[${ci}].rigAnim[${ri}] 缺少數字 f`);
+        for (const [jn, jv] of Object.entries(rk)) {
+          if (jn === 'f' || jn === 'pose' || jn === 'hand_R' || jn === 'hand_L') continue;
+          if (Array.isArray(jv) && jv.length < 3) errors.push(`${tag}: cast[${ci}].rigAnim[${ri}].${jn} 必須是 [rx,ry,rz]（度）`);
+        }
+      }
+      if (c && c.actions != null && !Array.isArray(c.actions)) {
+        errors.push(`${tag}: cast[${ci}].actions 必須是動作陣列（{name,f0,f1,cycleFrames,amp}）`);
+      }
+      if (c && c.ik != null && (typeof c.ik !== 'object' || Array.isArray(c.ik))) {
+        errors.push(`${tag}: cast[${ci}].ik 必須是物件（{hand_R,hand_L,foot_R,foot_L}）`);
+      }
       for (const [ai, a] of (c && c.anim ? c.anim : []).entries()) {
         if (a && a.p && (!Array.isArray(a.p) || a.p.length < 2)) errors.push(`${tag}: cast[${ci}].anim[${ai}] 的 p 必須是 [x,y]`);
       }
