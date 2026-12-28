@@ -65,7 +65,7 @@ function extractShotPrompt(segmentText, shotOrder) {
 }
 
 function runLegacy(args, branchDir, outDir, promptsOutDir) {
-  const atList = String(args.at || '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n >= 0);
+  const atList = String(args.at ?? '').split(',').map((s) => s.trim()).filter(Boolean).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
   if (!atList.length) throw new Error('缺少 --at（問題時間戳秒數，例：--at "11,36"）或 --codes A5,A9');
   const storyboardFile = findFile(join(branchDir, 'T-003'), 'storyboard');
   const promptsFile = findFile(join(branchDir, 'T-005'), 'videoPrompts');
@@ -130,7 +130,7 @@ function runPerShot(args, branchDir, outDir, promptsOutDir) {
   const concatScript = join(skillT007, 'shotConcat.mjs');
 
   const codes = String(args.codes || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const atList = String(args.at || '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n >= 0);
+  const atList = String(args.at ?? '').split(',').map((s) => s.trim()).filter(Boolean).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
   const picked = [];
   for (const code of codes) {
     const item = items.find((it) => it.code.toLowerCase() === code.toLowerCase());
@@ -190,6 +190,8 @@ function runPerShot(args, branchDir, outDir, promptsOutDir) {
       stageLabel: STAGE_LABEL[stage],
       frames: item.frames,
       alignedSec: item.alignedSec,
+      startSec: Number((item.timelineStartFrame / 24).toFixed(3)),
+      endSec: Number((item.timelineEndFrame / 24).toFixed(3)),
       timelineStartSec: Number((item.timelineStartFrame / 24).toFixed(3)),
       timelineEndSec: Number((item.timelineEndFrame / 24).toFixed(3)),
       promptFile: promptCopy,
