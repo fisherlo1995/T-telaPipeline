@@ -187,7 +187,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
    ```powershell
    node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
    ```
-   → `<branch>\T-007\master_first.mp4`（frame-exact；預設自動去首錨／尾錨跳幀）。
+   → `<branch>\T-007\master_first.mp4`（frame-exact；預設自動去首錨／尾錨跳幀；r46 起首錨最多清 8 幀硬切 bleed，漸變 morph 或身份疊影唔可以靠凍結硬補，要 `chain:false` 重抽該鏡）。
 3. **sync**：
    ```powershell
    node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<videoSlug>/T-007" --message "T-007：Z 首輪一采台詞審閱版"
@@ -578,4 +578,4 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 10. **正向只寫要什麼（粉紅象）**：禁色禁物名只入 negative／np（orange-red tongue、prongs、red-orange dot、light strip、fire、flame、smoke、warning triangle、data cards、arrows、infinity symbol、blue glow ring、notification pill、shrunk、miniature people、cloned faces、frozen frame…）。發熱／升溫／阻燃只寫「均勻橙紅白熾輝光＋熱浪折射／熱流粒子＋表面變軟下垂滴落」，正向禁 fire/flame/smoke/arc，熱效果只限芯片局部。
 11. **微觀比例／屏幕 UI**：微觀只寫 POV 推近／放大內部結構，主角維持正常比例（前景手肩或畫外音）；禁 shrunk／miniature people／tiny version of hero；同鏡同角色只一次。所有屏幕 UI 一套固定圖示、逐字同款句子（例白電池框＋綠閃電、無藍光環／∞／數據卡／警示三角）；除指定字幕／名牌外零字零 logo。
 12. **字幕／名牌／音頻**：名牌在頭頂上方留白、唔遮頭飾／臉／產品；字幕／名牌寫明由 0.2s 起保持到鏡尾，逐字＝`onScreenText`；每鏡 `overall_soundscape` 寫近／中／遠三層，**無台詞鏡也要環境底噪**，不寫 N/A／靜音；音效寫觸發點（推入「咔」、合蓋「啪」、爆炸 F<onset> BOOM 不蓋台詞）；全片 −14 LUFS、≤−1.0 dBTP、無削波、無 >0.3s 非刻意靜音、無突跳。
-13. **T-008／R-005 驗收**：T-008 逐鏡按 `knownIssuesPrevention.md` §1.H（G15-01..10、AL-01..22、FP-01..06）＋§2.3／§2.9–2.14 核；T-005 Step 0.5 自检須加 r45 項；R-005 按 `knownIssuesPrevention.md` §4.7 r45 前段補強逐鏡核。**Step 1Z 跳 T-008 Gate 不等於唔检：交付前必跑 20 項抽帧＋聽看自检並留檔。**
+13. **T-008／R-005 驗收**：T-008 逐鏡按 `knownIssuesPrevention.md` §1.H（G15-01..10、AL-01..22、FP-01..06）＋§2.3／§2.9–2.14 核；T-005 Step 0.5 自检須加 r45 項；R-005 按 `knownIssuesPrevention.md` §4.7 r45 前段補強逐鏡核。**Step 1Z 跳 T-008 Gate 不等於唔检：交付前必跑 20 項抽帧＋聽看自检並留檔。** r46（2026-12-28）加嚴：正常一采逐鏡必須 `chain:false`（由 G-004／segments 寫入 `chain:false`；`shotPlanLib` 才唔會接上一鏡）；一鏡接上一鏡嘅舊 storyboard job 已實測造成 A2/A4/A6 名牌跨鏡殘留、A15 應諸葛亮變關羽、A12/B16–B18 牆插方向跟住上一鏡錯、以及 4–15 幀跨鏡 morph（非硬切，`shotConcat` 首錨清唔走；>8 幀或身份疊影必須 `chain:false` 重抽，唔可以靠凍結硬補）。`shotConcat` `HEAD_ANCHOR_MAX_FRAMES` 已由 3 提到 8，只清硬切式首錨；清完仍要在母版邊界抽查 frame 0 同上一鏡尾幀係新鏡（grayscale diff 正常 50–70，<10 即仍有 bleed）。牆插鏡 refs 只准 `PR01_WALL.PNG`、手持／拔出用 `PR01_HAND.PNG`，禁 `PR01.PNG`（G4-G18／G4-G19 機檢）。Step 1Z 自檢報告須寫明上述兩項 PASS／FIXED 同鏡號。

@@ -42,8 +42,10 @@ function run(cmd, args, opts = {}) {
 // 成因：單鏡重抽若用錨點（--firstFrame 上一鏡尾幀／--lastFrame 下一鏡首幀），TELA 會把錨點畫面寫進
 // 本鏡開頭或末尾 1–3 幀；拼接後該鏡開頭閃出上一鏡角色、或末尾閃出下一鏡場景再硬切，肉眼即「跳幀／角色場景漂移」。
 // 拼接時自動偵測首錨（開頭）與尾錨（末尾），以「凍結相鄰真實格」補回相同幀數（不改總幀數、時間軸、音軌）。
+// 2026-12-28 r46：舊 storyboard job chain=true 實測除 1–3 幀外，最長可達 8 幀（如 B8 首 8 幀仍係上一鏡周瑜，第 9 幀先切諸葛亮）；
+// 正常一采改用逐鏡 chain=false 後唔會再有首錨，但舊片段／單鏡重抽仍要清到 8 幀。超過 8 幀通常係整段跨鏡 morph，應返去 chain=false 重抽而唔係硬清。
 const TAIL_ANCHOR_MAX_FRAMES = 3;
-const HEAD_ANCHOR_MAX_FRAMES = 3;
+const HEAD_ANCHOR_MAX_FRAMES = 8;
 function decodeGrayFrames(file, w = 64, h = 36) {
   const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `scale=${w}:${h}:flags=area,format=gray`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0 || !r.stdout || !r.stdout.length) return null;
@@ -166,11 +168,12 @@ if (!selected.length) fail(`找不到分段 ${args.segment} 的鏡（可用：${
 // 少一鏡（例 r15 漏掉 SH08–SH12 充電器內部 5 鏡）即 FAIL，不得拼出一支「自洽但缺段」的母版。--allowPending／--replace 預覽除外。
 const strictCoverage = segmentArg === 'ALL' && !args.allowPending && !replaceMap.size;
 if (strictCoverage) {
-  const cov = evaluateStoryboardCoverage(branch, { stage, scope: 'production', write: true });
+  const cov = evaluateStoryboardCoverage(branch, { stage, scope: 'production', write: true, skipWhitebox: stage !== 'first' });
   if (cov.overall !== 'PASS') {
     fail(`目標分鏡全集覆蓋硬閘 FAIL（拼接前，見 T-008/storyboardCoverage_${stage}.json）：\n  - ${cov.fails.join('\n  - ')}`);
   }
-  console.log(`[shotConcat] 目標分鏡全集覆蓋硬閘：PASS（${cov.storyboard.total}/${cov.storyboard.total} 鏡；白模 ${cov.whitebox.total} 鏡／${cov.whitebox.expectedFrames} 幀；shotQueue ${cov.queue.total} 鏡；提示詞 ${cov.prompts.checked} 份）`);
+  const wbInfo = stage === 'first' ? `；白模 ${cov.whitebox.total} 鏡／${cov.whitebox.expectedFrames} 幀` : '；白模（二采／超分不檢）';
+  console.log(`[shotConcat] 目標分鏡全集覆蓋硬閘：PASS（${cov.storyboard.total}/${cov.storyboard.total} 鏡${wbInfo}；shotQueue ${cov.queue.total} 鏡；提示詞 ${cov.prompts.checked} 份）`);
 }
 
 const clips = [];
@@ -404,7 +407,7 @@ try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ 
 // 拼後全鏈覆蓋硬閘：報告 clips 鏡序／幀數、實際母版實測幀數必須與目標分鏡全集（含白模全集）逐鏡一致
 if (strictCoverage) {
   const cov = evaluateStoryboardCoverage(branch, {
-    stage, scope: 'all', write: true, masterFile: outVideo, masterReport: reportFile,
+    stage, scope: 'all', write: true, masterFile: outVideo, masterReport: reportFile, skipWhitebox: stage !== 'first',
   });
   if (cov.overall !== 'PASS') {
     fail(`目標分鏡全集覆蓋硬閘 FAIL（拼接後，見 T-008/storyboardCoverage_${stage}.json）：\n  - ${cov.fails.join('\n  - ')}`);

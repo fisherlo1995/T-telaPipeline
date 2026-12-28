@@ -114,6 +114,10 @@
 | G15-08 | P1 | B18 字幕只在鏡頭中段出現、尾幀消失（G-15s v5 抽帧） | 字幕只寫「彈出」沒寫保持到尾幀 | **G-002 storyboard `onScreenText`＋G-004**：指定字幕／名牌寫明出現窗口（例「由第 0.2 秒起保持到鏡頭結束」）；字串逐字＝`onScreenText`（繁簡、標點、書名號全對）；np `misspelled subtitles, disappearing subtitle`。 |
 | G15-09 | P1 | 稱呼飄（周瑜唔叫孔明）；群聲唔清；主角人聲被 BGM 蓋（G-15s 用戶意見） | 角色稱呼／群聲／混音未鎖 | **G-002**：每個角色對他人固定稱呼（周瑜→諸葛亮「孔明」）、首登名牌用全名；羣聲鏡寫「5–6 名成年男聲同步齊聲畫外」；主角人聲乾爽居中、無 BGM 墊住。 |
 | G15-10 | P1 | 收尾 CTA 後想再加品牌 slogan 鏡（63s 用戶退回） | 收尾多寫一句／一鏡 | **G-002**：最後一鏡就是 CTA 句（例「點擊下方購物車，馬上入手！」／「認準酷飛鯊充電器！」）；其後不補 slogan／空鏡／字幕；全片只有一個主 CTA。 |
+| G15-11 | P0 | r46 Step 1Z 抽幀：A2 全鏡殘留「周瑜」名牌、A4 殘留「諸葛亮」名牌、A6 周瑜鏡錯掛「關羽」名牌；A15 應諸葛亮聽者變全鏡關羽（G-15s v5 首輪一采自檢） | `chain:true` 將上一鏡尾幀餵入下一鏡；首幀 bleed 唔止硬切，仲有整條鏡頭殘留 | **G-004＋segments＋shotQueue**：全部鏡 `chain:false`；重抽問題鏡亦只可 `chain:false`；`g-check-prompts` G4-G19 硬檢。名牌只准本鏡 `onScreenText` 空白時全鏡無字；禁止靠後期清名牌。 |
+| G15-12 | P0 | r46：A9–A11 應關帝廟神台／電子香平板／關羽拔機，實際變牆插特寫／牆上懸浮平板、無廟宇；A12 白線插牆側；B16–B18 產品朝外端面未接線＋底部多一條線（G-15s v5 自檢） | G-004 refs 用了 `PR01.PNG` 直立資產圖（含中文字、插腳、輸出孔 label），同時 `chain:true` 沿用上一鏡牆插 | **G-004**：牆插 in_use／after_use 鏡 refs 只放 `PR01_WALL.PNG`；手持未插／拔出用 `PR01_HAND.PNG`；**禁 `PR01.PNG`**（G4-G18）。A9–A11 提示詞逐鏡寫實廟宇神台、香爐、關公像、電子香平板，牆插在右上牆；禁止空牆／懸浮平板。 |
+| G15-13 | P0 | r46：A3 首 12+ 幀仍周瑜、A5 首 8 幀諸葛亮＋名牌、A8 首 15 幀諸葛亮入鏡、A13 首 15 幀牆插、A14 首 11 幀平板、B5 承接舊 B4 已著油燈、B9／B11／B12／B13／B15 首 6–12 幀上一鏡漸變 morph（G-15s v5 自檢） | 逐鏡首幀 bleed 以 2–12 幀漸變形式出現，`shotConcat` `HEAD_ANCHOR_MAX_FRAMES=3` 偵測唔到；凍結補回會令動作／口型錯 | **R／G／T**：正常一采必 `chain:false`；`shotConcat` 首錨上限提至 8 幀只清硬切 bleed（B6/B7/B8/B10/B14 等）；漸變 morph、身份疊影或 >8 幀首錨唔可以靠凍結硬補，受影響鏡以 `chain:false` 批量重抽。Step 1Z 必核母版邊界 frame 0 與上一鏡尾幀係新鏡（grayscale diff 正常 50–70；<10 即 bleed）。 |
+| G15-14 | P0 | r46：B4 七盞油燈 f12/f22 已著（應全熄），B5 開頭承接已亮、冇「烘一聲齊亮」（G-15s v5 自檢） | B4 正向未鎖無火，負面未列火焰／火光／煙；B5 靠舊 B4 尾幀 | **G-002／G-004**：B4 `FRAME-1 NO-FIRE LOCK`（全鏡七盞油燈完全熄滅、零火種零煙零火光）＋專屬 np（油燈已著／火焰／火苗／火光／煙）；B5 必 `chain:false`、由全熄開始，鏡內指定時刻七燈齊亮，唔可以延續舊 B4 已亮狀態。 |
 | AL-01 | P0 | 芯片發熱被畫成火焰柱＋濃煙（Alien v2 001；60s 022） | 正向寫「發熱／燃燒／阻燃」被直譯成明火 | **G-002 beat＋G-004 物理狀態鎖**：非火焰劇情一律「均勻橙紅白熾輝光＋細微熱浪折射／熱流粒子＋表面變軟下垂滴落」；正向禁 `flame/fire/smoke/burning/electric arc/blue arc`；np 全列 `flame, open fire, fire column, thick smoke, smoke plume, burning, sparks, electric arc, blue lightning`。阻燃測試寫「接觸熱源後表面微熔收縮、不起火」，火苗峰值不可大。 |
 | AL-02 | P1 | 床頭出現橙色發光團（似餘燼火源）（Alien v2 003） | 場景裡殘留橙色 glow 描述 | **G-002/G-004**：發熱效果只在指定芯片／材料局部；床頭／床邊不寫任何橙光、餘燼、光暈；np `orange glowing blob on nightstand, embers, glowing orb, ambient orange glow`。 |
 | AL-03 | P0 | 微縮鏡主角縮成小人、迷你版變形、同鏡正常＋縮小版並存（Alien v2 017–019；60s 021 同鏡兩身） | 提示詞寫「小人鑽進芯片」；每鏡套越肩模板 | **G-002/G-004 微觀比例鎖**：微觀只用 **POV 鏡頭推近／放大內部結構**，主角保持正常比例（只露前景手／肩／畫外音）；禁止 `shrunk/shrunken/miniature people/tiny version of hero`；同一角色每鏡只出現一次（除鏡面反射且明寫）；np `miniature people, tiny clone, two versions of the same person, duplicate character in frame, scale confusion`。 |
@@ -355,7 +359,7 @@
 18. 角色卡：主角全景＋臉錨；髮型／服飾／領口／鬍鬚／疤痕／體型不可改；非人角色寫材質；路人只文字描述、不生成角色卡、不餵主角參考。
 
 **G-004 提示詞與交付前自檢**
-19. 逐鏡照 §2 選鎖：人類鏡 2.1＋2.14 尾幀微動；產品鏡 2.3（in_use 用新句）；名牌／切點／口號 2.9；發熱／阻燃 2.10；微觀 2.11；屏幕 2.12；字母數字 2.13；每鏡 `overall_soundscape` 三層（無台詞也有環境底噪）；正向只寫要什麼、禁物只入 np。跑 `g-check-prompts.mjs`（G4-G18 必須 PASS）。
+19. 逐鏡照 §2 選鎖：人類鏡 2.1＋2.14 尾幀微動；產品鏡 2.3（in_use 用新句）；名牌／切點／口號 2.9；發熱／阻燃 2.10；微觀 2.11；屏幕 2.12；字母數字 2.13；每鏡 `overall_soundscape` 三層（無台詞也有環境底噪）；正向只寫要什麼、禁物只入 np。跑 `g-check-prompts.mjs`（**G4-G18 與 G4-G19 必須 PASS**）。**r46 新增**：G-004／segments 全部鏡 `chain:false`；牆插 in_use／after_use 只引 `PR01_WALL.PNG`，手持／拔出用 `PR01_HAND.PNG`，任何鏡不准引 `PR01.PNG` 直立資產圖（含文字與插腳）。
 20. **Step 1Z 交付前 20 項自检（抽帧＋聽看）**——Step 1Z 跳 T-008 Gate 不等於唔检；以下任一 FAIL 先回改 G-002/G-003/G-004 重抽，確認 PASS 才發「劇本審計版」：
    - ①開場逐人首登單人＋每鏡 ≤1 名牌？無三主角同框齊報名？
    - ②名牌不遮臉／頭飾／產品；非首登鏡無多餘名牌？
@@ -378,6 +382,7 @@
    - ⑲字幕／名牌出現時段正確（不早退、不中段消失）、逐字無錯字／繁簡一致？
    - ⑳結尾 CTA 是最後一句／最後一鏡？無多餘 slogan 鏡、無明顯拖時間廢鏡？
    - 自检记录写入 `G-004/preflightReport.md` 或 `T-007`：逐項 PASS／FIXED＋鏡號＋抽帧秒數；未留檔視為未自检。
+   - **r46 追加必检（2026-12-28）**：㉑ 每鏡 frame 0 與上一鏡尾幀係真新鏡（非 2–12 幀漸變／名牌殘留／上一鏡角色或場景）；`shotConcat` 首錨只清到 8 幀硬切，清不到漸變 morph 或身份疊影，必須 `chain:false` 重抽該鏡；㉒ 牆插鏡 refs 用 `PR01_WALL.PNG`、手持用 `PR01_HAND.PNG`、零 `PR01.PNG`；如鏡應在關帝廟／神台／香爐／電子香平板，實際要有廟宇同神台（唔可是空牆或懸浮平板）；㉓ 油燈／燈具鏡起始狀態同上一鏡尾幀接得上（B4 全熄、B5 先全熄再鏡內齊亮），唔可以承接舊已亮狀態。
 
 ---
 

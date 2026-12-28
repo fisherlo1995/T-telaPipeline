@@ -200,14 +200,21 @@ export function evaluateStoryboardCoverage(branchInput, opts = {}) {
   }
   const targetIds = targets.ids;
   const targetSet = new Set(targetIds);
+  // 白模 previz 是一采生成輸入，只在一采 Gate（stage=first）強制覆蓋；
+  // 二采／超分沿用已批准上游，不重驗白模（否則會把 Gate 1 後新增的白模規則追溯卡死舊項目）。
+  const skipWhitebox = opts.skipWhitebox === true;
+  const queueBySid = new Map();
 
   // ── 1. 白模：spec（previz.json）→ manifest → clips → whitebox_master → whiteboxAudit ─────────────
-  const wbDir = resolveWhiteboxDir(branch, opts.whiteboxDir);
+  const wbDir = skipWhitebox ? null : resolveWhiteboxDir(branch, opts.whiteboxDir);
   report.whitebox.dir = wbDir;
+  report.whitebox.skipped = skipWhitebox;
   let spec = null;
   const specBySid = new Map();
   let wbExpectedFrames = 0;
-  if (!wbDir) {
+  if (skipWhitebox) {
+    report.warnings.push(`stage=${stage}：略過白模覆蓋檢查（白模只在一采生成入口要求；二采／超分不附白模）`);
+  } else if (!wbDir) {
     addOnce(fails, `缺少白模目錄（需 T-004/whitebox 或 R-004/whitebox 或 G-003/whitebox，內含 previz.json）：目標分鏡 ${targetIds.length} 鏡無白模可核`);
   } else {
     const specFile = join(wbDir, 'previz.json');
@@ -350,7 +357,7 @@ export function evaluateStoryboardCoverage(branchInput, opts = {}) {
         for (const it of items) {
           const id = normId(it.shotId || it.code);
           if (qBySid.has(id)) addOnce(fails, `shotQueue 分鏡 ${id} 重複`);
-          else qBySid.set(id, it);
+          else { qBySid.set(id, it); queueBySid.set(id, it); }
         }
         for (const id of targetIds) {
           const it = qBySid.get(id);
@@ -358,7 +365,7 @@ export function evaluateStoryboardCoverage(branchInput, opts = {}) {
           if (!it) continue;
           if (s && Number(it.frames) !== Number(s.frames)) addOnce(fails, `shotQueue ${id}（${it.code}）frames=${it.frames} ≠ 白模 spec ${s.frames}`);
           if (it.frames != null && !isAlignedFrames(Number(it.frames))) addOnce(fails, `shotQueue ${id}（${it.code}）frames=${it.frames} 不是 5+17k 對齊`);
-          // prompt 檔存在、非空、有白模 <Video 1> 參考句
+          // prompt 檔存在、非空；一采另須有白模 <Video 1> 參考句
           const pf = it.promptFile ? (isAbsolute(it.promptFile) ? it.promptFile : join(branch, it.promptFile)) : null;
           if (!pf || !existsFile(pf)) {
             report.prompts.missing.push(`${id}(${it.code})`);
@@ -367,23 +374,25 @@ export function evaluateStoryboardCoverage(branchInput, opts = {}) {
             let txt = '';
             try { txt = readFileSync(pf, 'utf8'); } catch { txt = ''; }
             if (!txt.trim()) addOnce(fails, `逐鏡提示詞為空：${id}（${it.code}）${pf}`);
-            else if (!txt.includes('<Video 1>') || !(/WHITEBOX PREVIZ REFERENCE/i.test(txt) || /白模預演參考/.test(txt))) {
+            else if (!skipWhitebox && (!txt.includes('<Video 1>') || !(/WHITEBOX PREVIZ REFERENCE/i.test(txt) || /白模預演參考/.test(txt)))) {
               report.prompts.missingWhiteboxRef.push(`${id}(${it.code})`);
               addOnce(fails, `逐鏡提示詞缺少白模 <Video 1> 參考句：${id}（${it.code}）${pf}`);
             }
             report.prompts.checked += 1;
           }
-          // 白模 clip 已接入本鏡 refs＋item.whiteboxClip，且幀數對得上
-          const clip = it.whiteboxClip || (Array.isArray(it.refs) ? it.refs.find((r) => isWhiteboxClipRef(r)) : null);
-          if (!clip || !existsFile(clip)) {
-            addOnce(fails, `shotQueue ${id}（${it.code}）缺本鏡白模 clip（whiteboxClip／refs<Video 1>）`);
-          } else {
-            if (!Array.isArray(it.refs) || !it.refs.some((r) => isWhiteboxClipRef(r) && pathLower(r) === pathLower(clip))) {
-              addOnce(fails, `shotQueue ${id}（${it.code}）refs 未帶本鏡白模 clip（<Video 1>）：${clip}`);
+          if (!skipWhitebox) {
+            // 白模 clip 已接入本鏡 refs＋item.whiteboxClip，且幀數對得上
+            const clip = it.whiteboxClip || (Array.isArray(it.refs) ? it.refs.find((r) => isWhiteboxClipRef(r)) : null);
+            if (!clip || !existsFile(clip)) {
+              addOnce(fails, `shotQueue ${id}（${it.code}）缺本鏡白模 clip（whiteboxClip／refs<Video 1>）`);
+            } else {
+              if (!Array.isArray(it.refs) || !it.refs.some((r) => isWhiteboxClipRef(r) && pathLower(r) === pathLower(clip))) {
+                addOnce(fails, `shotQueue ${id}（${it.code}）refs 未帶本鏡白模 clip（<Video 1>）：${clip}`);
+              }
+              const cf = probeFrameCount(clip);
+              const want = s ? Number(s.frames) : Number(it.frames);
+              if (!Number.isFinite(cf) || cf !== want) addOnce(fails, `shotQueue ${id}（${it.code}）白模 clip 實測 ${Number.isFinite(cf) ? cf : '?'} 幀 ≠ ${want} 幀`);
             }
-            const cf = probeFrameCount(clip);
-            const want = s ? Number(s.frames) : Number(it.frames);
-            if (!Number.isFinite(cf) || cf !== want) addOnce(fails, `shotQueue ${id}（${it.code}）白模 clip 實測 ${Number.isFinite(cf) ? cf : '?'} 幀 ≠ ${want} 幀`);
           }
         }
       } catch (e) {
@@ -420,8 +429,11 @@ export function evaluateStoryboardCoverage(branchInput, opts = {}) {
         }
         for (let i = 0; i < clips.length; i += 1) {
           const c = clips[i];
-          const s = specBySid.get(normId(c.shotId || c.code));
+          const cid = normId(c.shotId || c.code);
+          const s = specBySid.get(cid);
+          const qIt = queueBySid.get(cid);
           if (s && Number(c.frames) !== Number(s.frames)) addOnce(fails, `T-007 ${stage} 母版 ${c.code}（${c.shotId || '?'}）${c.frames} 幀 ≠ 白模 spec ${s.frames} 幀`);
+          else if (!s && qIt && Number(c.frames) !== Number(qIt.frames)) addOnce(fails, `T-007 ${stage} 母版 ${c.code}（${c.shotId || '?'}）${c.frames} 幀 ≠ shotQueue ${qIt.frames} 幀`);
         }
         const sumFrames = clips.reduce((n, c) => n + (Number(c.frames) || 0), 0);
         if (Number(r.expectedFrames) !== sumFrames) addOnce(fails, `T-007 母版報告 expectedFrames=${r.expectedFrames} ≠ 報告 clips 合計 ${sumFrames}`);
