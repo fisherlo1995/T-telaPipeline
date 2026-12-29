@@ -6,11 +6,17 @@
 // 再以 --shotsFile（只含該批分鏡）跑一次 canvas 二采 job；完成後按各鏡 frames 切回獨立片段並回寫 shotQueue.json。
 // 因為畫布切分是「由來源影片第 0 幀起算累計 frames」，先切來源可保證每批鏡頭與畫面對位正確。
 //
+// ── 連續執行（2026-12-30 用戶定）：一次過把各段批次同時送出，令佇列 A→B→C→D 背靠背，不被其他對話插隊 ──
+//   做法：每批一個獨立進程同時啟動（各自 cut＋plan＋送出 job，然後各自等自己那個 job），
+//   回寫 shotQueue.json 時用檔案鎖＋重讀合併，避免多進程互相覆蓋。
+//   已送出的批次可日後用 --jobId <jobId> 接手：只等該 job 完成再切鏡回寫。
+//
 // 用法：
 //   node secondBatch.mjs --folder "<分支目錄>" --segment A --codes A1,A2,A3,A4,A5 [--tag Aseg1] [--scene balanced] [--dryRun]
+//   node secondBatch.mjs --folder "<分支目錄>" --segment A --codes A6,A7,A8 --tag Bseg2 --jobId <jobId>   # 接手已送出的 job
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, openSync, closeSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
   T007_SCRIPTS, FPS, loadQueueState, saveQueueState, probeFrameCount, parseGenOutput,
@@ -19,6 +25,7 @@ import {
 
 // Windows 命令列上限 32,767 字元（CreateProcessW error 206）。留 2,700 字元給其餘參數與路徑。
 const PROMPT_BUDGET = 30000;
+const TELA_BASE = process.env.TELA_WEBUI_BASE || 'http://127.0.0.1:3002';
 
 function parseArgs(argv) {
   const out = {};
@@ -40,13 +47,14 @@ const log = (m) => console.log(`[secondBatch] ${m}`);
 const fail = (m) => { console.error(`[secondBatch] ${m}`); process.exit(1); };
 
 const args = parseArgs(process.argv.slice(2));
-if (!args.folder || !args.segment || !args.codes) fail('用法：--folder <分支目錄> --segment <段ID> --codes <A1,A2,...> [--tag <名>]');
+if (!args.folder || !args.segment || !args.codes) fail('用法：--folder <分支目錄> --segment <段ID> --codes <A1,A2,...> [--tag <名>] [--jobId <jobId>]');
 const branch = resolve(process.cwd(), String(args.folder));
 if (!existsSync(branch)) fail(`找不到 --folder：${branch}`);
 const videoDir = join(branch, 'T-007');
 const segId = String(args.segment);
 const codes = String(args.codes).split(',').map((s) => s.trim()).filter(Boolean);
 const tag = String(args.tag || codes.join('_'));
+const jobIdGiven = args.jobId ? String(args.jobId) : null;
 
 const state = loadQueueState(branch, { create: false });
 const segmentAll = state.items
@@ -73,6 +81,115 @@ const startFrame = startFrameGlobal - segOrigin;
 const endFrame = endFrameGlobal - segOrigin;
 const groupFrames = group.reduce((sum, it) => sum + Number(it.frames), 0);
 if (endFrame - startFrame !== groupFrames) fail(`批次幀數不一致：全片 ${startFrameGlobal}..${endFrameGlobal} → 段內 ${startFrame}..${endFrame} vs 合計 ${groupFrames}`);
+
+// ── 狀態鎖：多個批次進程並行時，回寫 shotQueue.json 必須串行化＋重讀合併 ──
+const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* ignore */ } };
+function withStateLock(fn) {
+  const lockFile = join(videoDir, 'shotQueue.lock');
+  const deadline = Date.now() + 180000;
+  let fd = null;
+  while (Date.now() < deadline) {
+    try { fd = openSync(lockFile, 'wx'); break; }
+    catch { sleepSync(300); }
+  }
+  if (fd === null) fail(`取得 shotQueue 寫入鎖逾時：${lockFile}`);
+  try { return fn(); }
+  finally {
+    try { closeSync(fd); } catch { /* ignore */ }
+    try { rmSync(lockFile, { force: true }); } catch { /* ignore */ }
+  }
+}
+function markRunning(codesList, jobId) {
+  withStateLock(() => {
+    const fresh = loadQueueState(branch, { create: false });
+    for (const c of codesList) {
+      const it = fresh.items.find((x) => x.code === c);
+      if (!it) continue;
+      it.stages.second.status = 'running';
+      it.stages.second.jobId = jobId || it.stages.second.jobId || null;
+    }
+    saveQueueState(branch, fresh);
+  });
+}
+
+// 把一個批次 job 的成片按各鏡 frames 切開、複製成正式二采檔、回寫 shotQueue
+function splitAndCommit(saved, jobId) {
+  const savedFrames = probeFrameCount(saved);
+  if (Number.isFinite(savedFrames) && savedFrames !== groupFrames) fail(`批次輸出 ${savedFrames} 幀 ≠ 預期 ${groupFrames} 幀；拒絕交付`);
+
+  const tmpDir = join(videoDir, 'segments', '_split', `${segId}_second_${tag}_${Date.now()}`);
+  mkdirSync(tmpDir, { recursive: true });
+  const outFiles = group.map((it) => join(tmpDir, `${it.code}.mp4`));
+  splitVideoByFrames(saved, group, outFiles);
+
+  const results = [];
+  for (let i = 0; i < group.length; i += 1) {
+    const it = group[i];
+    const outFile = expectedStageFile(videoDir, it.code, 'second');
+    mkdirSync(dirname(outFile), { recursive: true });
+    copyFileSync(outFiles[i], outFile);
+    const frames = probeFrameCount(outFile);
+    if (Number.isFinite(frames) && frames !== Number(it.frames)) fail(`${it.code} 二采分鏡檔 ${frames} 幀 ≠ 預期 ${it.frames} 幀`);
+    results.push({ code: it.code, outFile, frames: Number.isFinite(frames) ? frames : Number(it.frames) });
+  }
+
+  withStateLock(() => {
+    const fresh = loadQueueState(branch, { create: false });
+    for (const r of results) {
+      const it = fresh.items.find((x) => x.code === r.code);
+      if (!it) continue;
+      it.stages.second = {
+        status: 'done',
+        jobId: jobId || null,
+        segmentJobId: jobId || null,
+        origin: 'segmentJob',
+        file: r.outFile,
+        frames: r.frames,
+        sourceJobId: null,
+        audit: { status: 'pending', dir: auditDirFor(branch, r.code, 'second'), finishedAt: null },
+        history: Array.isArray(it.stages.second?.history) ? it.stages.second.history : [],
+        finishedAt: nowIso(),
+        anchorFirst: null,
+        anchorLast: null,
+      };
+    }
+    const segState = fresh.segmentStages?.[segId]?.second;
+    if (segState) {
+      segState.status = 'mixed';
+      segState.shotCodes = [...new Set([...(segState.shotCodes || []), ...results.map((g) => g.code)])];
+    }
+    saveQueueState(branch, fresh);
+  });
+  for (const r of results) log(`${r.code} 二采完成 → ${r.outFile}`);
+  log(`批次 ${tag} 完成：job ${jobId || '?'}｜${results.map((g) => g.code).join('、')}（已回寫 shotQueue.json）`);
+}
+
+async function waitJob(jobId) {
+  const deadline = Date.now() + 12 * 3600 * 1000;
+  let last = '';
+  while (Date.now() < deadline) {
+    let payload = null;
+    try { payload = await (await fetch(`${TELA_BASE}/api/jobs`)).json(); } catch { /* 服務重啟中，等 */ }
+    const j = payload?.jobs?.find((x) => x.id === jobId);
+    if (j && ['completed', 'failed', 'cancelled'].includes(j.status)) return j;
+    const p = j ? `${j.status} ${j.progress || 0}%` : '尚未出現在佇列';
+    if (p !== last) { log(`等待 job ${jobId.slice(0, 8)}：${p}`); last = p; }
+    await new Promise((r) => setTimeout(r, 10000));
+  }
+  fail(`等待 job ${jobId} 逾時（12 小時）`);
+}
+
+// ── 接手模式：job 已送出，只等它完成再切鏡回寫 ──
+if (jobIdGiven) {
+  log(`--jobId 接手：${jobIdGiven}｜${group.map((g) => g.code).join('、')}｜${groupFrames} 幀`);
+  markRunning(group.map((g) => g.code), jobIdGiven);
+  const job = await waitJob(jobIdGiven);
+  if (job.status !== 'completed') fail(`job ${jobIdGiven} 結束狀態 ${job.status}：${job.error || ''}`);
+  const saved = job.outputPath;
+  if (!saved || !existsSync(saved)) fail(`job 輸出檔不存在：${saved}`);
+  splitAndCommit(saved, jobIdGiven);
+  process.exit(0);
+}
 
 const master = segmentMasterFile(videoDir, segId, 'first');
 if (!existsSync(master)) fail(`找不到段 ${segId} 一采母版：${master}`);
@@ -153,8 +270,7 @@ const genArgs = [
   '--scene', String(args.scene || 'balanced'), '--noAutoAudit',
 ];
 log('送出二采批次 job…');
-for (const it of group) { it.stages.second.status = 'running'; it.stages.second.jobId = null; }
-saveQueueState(branch, state);
+markRunning(group.map((g) => g.code), null);
 const run = spawnSync(process.execPath, genArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 if (run.stdout) process.stdout.write(run.stdout);
 if (run.stderr) process.stderr.write(run.stderr);
@@ -167,42 +283,5 @@ if (!saved && parsed.jobId) {
 }
 if (!saved && parsed.outputPath && existsSync(parsed.outputPath)) saved = parsed.outputPath;
 if (!saved) fail('telaGenerate 完成但找不到輸出檔案');
-const savedFrames = probeFrameCount(saved);
-if (Number.isFinite(savedFrames) && savedFrames !== groupFrames) fail(`批次輸出 ${savedFrames} 幀 ≠ 預期 ${groupFrames} 幀；拒絕交付`);
 
-const tmpDir = join(videoDir, 'segments', '_split', `${segId}_second_${tag}_${Date.now()}`);
-mkdirSync(tmpDir, { recursive: true });
-const outFiles = group.map((it) => join(tmpDir, `${it.code}.mp4`));
-splitVideoByFrames(saved, group, outFiles);
-
-for (let i = 0; i < group.length; i += 1) {
-  const it = group[i];
-  const outFile = expectedStageFile(videoDir, it.code, 'second');
-  mkdirSync(dirname(outFile), { recursive: true });
-  copyFileSync(outFiles[i], outFile);
-  const frames = probeFrameCount(outFile);
-  if (Number.isFinite(frames) && frames !== Number(it.frames)) fail(`${it.code} 二采分鏡檔 ${frames} 幀 ≠ 預期 ${it.frames} 幀`);
-  it.stages.second = {
-    status: 'done',
-    jobId: parsed.jobId || null,
-    segmentJobId: parsed.jobId || null,
-    origin: 'segmentJob',
-    file: outFile,
-    frames: Number.isFinite(frames) ? frames : Number(it.frames),
-    sourceJobId: null,
-    audit: { status: 'pending', dir: auditDirFor(branch, it.code, 'second'), finishedAt: null },
-    history: Array.isArray(it.stages.second.history) ? it.stages.second.history : [],
-    finishedAt: nowIso(),
-    anchorFirst: null,
-    anchorLast: null,
-  };
-  log(`${it.code} 二采完成 → ${outFile}`);
-}
-
-const segState = state.segmentStages?.[segId]?.second;
-if (segState) {
-  segState.status = 'mixed';
-  segState.shotCodes = [...new Set([...(segState.shotCodes || []), ...group.map((g) => g.code)])];
-}
-saveQueueState(branch, state);
-log(`批次 ${tag} 完成：job ${parsed.jobId || '?'}｜${group.map((g) => g.code).join('、')}（已回寫 shotQueue.json）`);
+splitAndCommit(saved, parsed.jobId || null);
