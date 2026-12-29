@@ -57,7 +57,7 @@ node skills\T-telaPipeline\scripts\gate.mjs revoke --folder "<branch>" --gate up
 node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage first|second|upscale|final|review --url "<FileBatchUpload URL>" [--note "…"]
 ```
 
-- `deliver`：把「該母版已用 `<RichMediaCard>` 發給用戶、等用戶回覆」寫入 `<branch>\T-007\deliveryState.json`（記 `file`／`bytes`／`frames`／`sha256`／`url`／`deliveredAt`／`awaiting:"user-reply"`）。`first`／`second`／`upscale` 對應 `master_<stage>.mp4`；`review` 對應 G／R 系列 Step 1Z 台詞審閱版（同 `master_first.mp4`）；`final` 對應 `<branch>\T-009\final_master.mp4`。母版內容一變（sha256 不同）→ 舊交付自動作廢，`status` 顯示「舊交付已失效，要重新發送」。
+- `deliver`：把「該交付副本已用 `<RichMediaCard>` 發給用戶、等用戶回覆」寫入 `<branch>\T-007\deliveryState.json`（記母版 `file`／`bytes`／`frames`／`sha256`／`url`／`deliveredAt`／`awaiting:"user-reply"`，另記帶鏡號副本 `displayFile`／`displaySha256`／`displayMeta`）。`first`／`second`／`upscale` 對應母版 `master_<stage>.mp4`（**交付副本**＝`T-007\delivery\master_<stage>_labeled.mp4`）；`review` 對應 G 系列 Step 1Z 台詞審閱版（母版 `master_first.mp4`，交付副本 `master_first_labeled.mp4`）；`final` 對應 `<branch>\T-009\final_master.mp4`（交付副本 `T-009\final_master_labeled.mp4`）。`deliver` 會自動經 `shotLabelPreview.mjs` 生成／核對帶鏡號副本（sidecar `sourceSha256`＝母版 sha、`outputSha256`＝副本 sha）。母版內容一變或副本缺失／對不上母版 → 舊交付自動作廢，`status` 顯示「舊交付已失效，要重新發送」。
 
 - `record` 必須帶 `--note`（非空）；`--gate upscale` 會驗：全部超分鏡 `done` 且 T-008 PASS、`approvals.second` 有效、`master_upscale.mp4` 存在，才寫入。
 - `verify` 失敗（exit code 1）＝確認已失效，需重新合成母版、重新發用戶確認。
@@ -82,20 +82,18 @@ node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage 
 - 超分階段發現問題要回一采：`--stage first --code X --force`（只清該鏡二采／超分，其他鏡保留）→ 重審 → 重拼 `master_first` → Gate 1 → `--stage second --code X --force` → 重審 → 重拼 `master_second` → Gate 2 → `--stage upscale --code X --force` → 重審 → 重拼 `master_upscale` → Gate 3。
 - 母版重新合成內容不同（即使分鏡沒變）→ SHA-256 不同 → 該 Gate 失效。
 
-## 3.1 G／R 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；v1.5.0／R-remakeWorkflow v3.6.0／G 系列同）
+## 3.1 G 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；2026-12-30 用戶定：只有 G 系列）
 
-G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都已把**台詞審閱**由 `*-003` 移到 T 技能首輪一采之後。由 G（`<branch>\G-002\script.json`）或 Z（`<branch>\R-003\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**；G 四步流程：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets；G 系列路徑換成 `G-002/script`、`G-002/storyboard`、`G-003/assets`、`G-004/telaAssets`，`z-check-*`／`r-dialogue-list.mjs` 換成 `G-剧情带货15秒技能\scripts\g-check-*`／`g-dialogue-list.mjs`（沒有 G-001 原片）：
+**只有 G 技能（`G-剧情带货15秒技能`）** 把台詞審閱移到 T 技能首輪一采之後：由 G（`<branch>\G-002\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**。**R 技能（`R-remakeWorkflow`）不設劇本／台詞審閱版**：R 系列首輪一采完成後直接 Step 2 T-008 逐鏡審計，全 PASS → `shotConcat --stage first --segment all` → Gate 1（發帶鏡號副本）。`gate.mjs status` 只會對 G branch（有 `G-002/script.json` 且未 approved）提示 Step 1Z。
 
 1. `shotQueue.mjs --folder "<branch>" --stage first --auto`（整段一采，持續輪詢到完成）。
-2. **唔做 T-008 審計**：`shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate` → `master_first.mp4`（`--skipAuditGate` **唯一允許**嘅地方就係呢步）。
-3. **同一回覆**發送：`FileBatchUpload` 上傳 `master_first.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `node skills\R-remakeWorkflow\scripts\r-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）。
-4. 用戶回覆修改 → 改 `R-003/script.*`、`R-004/storyboard.*`、`R-005/videoPrompts.json`＋`telaAssets/prompts/<code>.txt`／`h3Prompts.*` → `r-check-script`／`r-check-storyboard`／`r-check-prompts` PASS → sync → `shotQueue.mjs --stage first --code <codes> --force` → `shotConcat.mjs --stage first --segment all --skipAuditGate` → 再發最新 MP4＋台詞表。循環到用戶明確回覆「通過」。
-   - **G 系列（G 支援改劇本／分鏡）**：看片審台詞後用戶可要求改台詞，也可要求修改劇本／分鏡（加減鏡、改鏡長、改切點、改劇情）。按指示同步改 `G-002/script.json`／`storyboard.json`＋`G-004/videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`（鏡數不限；每鏡重新按 17k+5 算 frames、按 R 式分鏡邊界平均分段每段 <60s 算 code 與 `segments[]`；同一 segment refs 共用）→ `g-check-script`／`g-check-storyboard`／`g-check-prompts` PASS（涉及資產／人聲 sampleLine 加跑 `g-check-assets`）→ `v0-sync` sync → 只重抽受影響鏡（鏡數／時長／分段變就按新 G-004 重建 `shotQueue` 分段計畫）→ `shotConcat --stage first --segment all --skipAuditGate` → 再發最新 MP4＋`g-dialogue-list.mjs` 台詞表。循環到用戶明確回覆「通過」。
-5. 用戶「通過」後：寫 `R-003/script.json.approval = { "status": "approved", "approvedAt": "<ISO>", "note": "…" }` → `r-check-script.mjs` PASS → sync → **回標準 T 流程**：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 `shotConcat --stage first --segment all`（**唔加 `--skipAuditGate`**）→ **Gate 1**（照 §1／§4 發 MP4＋`gateReport.md`，等用戶當次「通過」→ `--approve first` → `gate.mjs record`）→ 二采 → Gate 2 → 超分 → Gate 3 → T-009。
+2. **唔做 T-008 審計**：`shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate` → `master_first.mp4`＋自動生成帶鏡號副本 `T-007\delivery\master_first_labeled.mp4`（`--skipAuditGate` **唯一允許**嘅地方就係呢步）。
+3. **同一回覆**發送：`FileBatchUpload` 上傳**帶鏡號副本** `T-007\delivery\master_first_labeled.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `node skills\剧本生成技能\G-剧情带货15秒技能\scripts\g-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）。標題寫「劇本審計版（第 N 版）」。
+4. 用戶回覆修改 → 改 `G-002/script.*`／`storyboard.*`／`G-004/videoPrompts.json`／`h3Prompts.*`／`telaAssets/prompts/<code>.txt` → `g-check-script`／`g-check-storyboard`／`g-check-prompts` PASS → sync → `shotQueue.mjs --stage first --code <codes> --force` → `shotConcat.mjs --stage first --segment all --skipAuditGate` → 再發最新帶鏡號副本＋台詞表。循環到用戶明確回覆「通過」。
+5. 用戶「通過」後：寫 `G-002/script.json.approval = { "status": "approved", "approvedAt": "<ISO>", "note": "…" }` → `g-check-script.mjs` PASS → sync → **回標準 T 流程**：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 `shotConcat --stage first --segment all`（**唔加 `--skipAuditGate`**）→ **Gate 1**（發帶鏡號副本 `master_first_labeled.mp4`＋`gateReport.md`，等用戶當次「通過」→ `--approve first` → `gate.mjs record`）→ 二采 → Gate 2 → 超分 → Gate 3 → T-009。
 
 - 台詞審閱版**唔可以**寫 `approvals.first`／`gateApprovals.gates.first`、**唔可以**進二采；佢只係 Gate 1 之前嘅審片步驟。
-- `gate.mjs status` 會自動認得呢個狀態（G 或 Z）並提示「G／R 系列首輪一采台詞審閱版 — 唔做 T-008 審計」。
-
+- `gate.mjs status` 會自動認得呢個狀態（只限 G）並提示「G 系列首輪一采台詞審閱版 — 唔做 T-008 審計」。
 ## 4. Gate 發送模板
 
 **最終回覆**（一次只發當前 Gate；Gate 訊息發完就停，等用戶回覆）：
@@ -104,7 +102,7 @@ G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都
 **Gate 1（一采）— 等你確認**
 
 - 狀態：一采 7/7 鏡 PASS（S0=0、S1=0、S2=2 已處理）
-- 母版：`E:\projects\...\T-007\master_first.mp4`｜392 幀｜16.3 秒｜4.2 MB
+- 帶鏡號副本：`E:\projects\...\T-007\delivery\master_first_labeled.mp4`｜392 幀｜16.3 秒｜4.2 MB（畫面左上角已標鏡號）
 - 報告：T-008\gate\first\gateReport.md（逐鏡 verdict 與問題清單）、各鏡 auditReport.html
 
 （MP4：）
@@ -115,7 +113,7 @@ G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都
 
 規則：
 
-- **MP4 只透過 `<RichMediaCard>`**（`refs` 為母版絕對路徑；JSON 內 `\` 寫 `\\`；一個 tag 最多 6 個 refs，Gate 只放 1 個）。
+- **MP4 只透過 `<RichMediaCard>`**（`refs` 為**帶鏡號副本**絕對路徑；JSON 內 `\` 寫 `\\`；一個 tag 最多 6 個 refs，Gate 只放 1 個）。
 - **報告用 `present_files` 工具**：至少 `gateReport.md`；可加 `T-008\shots\<code>\auditReport.html`（1–3 份代表）。
 - 不要在同一回覆用 Markdown 連結或 `present_files` 重複交付 MP4。
 - 若 `present_files` 不可用，才退而用 `[Gate 報告](computer:///<絕對路徑>)` 連結。
@@ -129,23 +127,23 @@ G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都
 
 | 順序 | 母版 | 何時發 | `deliver --stage` | 發完之後 |
 | --- | --- | --- | --- | --- |
-| 1 | `T-007\master_first.mp4`（一采母版；G／R 系列首輪台詞審閱版 Step 1Z 都係呢支） | 一采全鏡 PASS → `shotConcat --stage first --segment all` → sync → 寫報告 | `first`（Step 1Z 用 `review`） | 立即結束回覆，等用戶「通過」／修改／（Step 1Z）台詞意見 |
-| 2 | `T-007\master_second.mp4`（二采母版） | 二采全鏡 PASS → `shotConcat --stage second --segment all` → sync → 寫報告 | `second` | 立即結束回覆，等用戶「通過」 |
-| 3 | `T-007\master_upscale.mp4`（超分母版） | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → sync → 寫報告 | `upscale` | 立即結束回覆，等用戶「通過」 |
-| 4 | `T-009\final_master.mp4`（完整成片） | T-009 後期完成（配樂／混音／母帶）→ sync → 寫 `bgmCoverReport.md` | `final` | 立即結束回覆，等用戶回覆（修改／通過） |
+| 1 | `T-007\master_first.mp4`（一采母版；G 系列 Step 1Z 台詞審閱版都係呢支）→ 交付 `T-007\delivery\master_first_labeled.mp4`（帶鏡號副本） | 一采全鏡 PASS → `shotConcat --stage first --segment all` → 自動生成帶鏡號副本 → sync → 寫報告 | `first`（Step 1Z 用 `review`） | 立即結束回覆，等用戶「通過」／修改／（Step 1Z）台詞意見 |
+| 2 | `T-007\master_second.mp4`（二采母版）→ 交付 `T-007\delivery\master_second_labeled.mp4`（帶鏡號副本） | 二采全鏡 PASS → `shotConcat --stage second --segment all` → 自動生成帶鏡號副本 → sync → 寫報告 | `second` | 立即結束回覆，等用戶「通過」 |
+| 3 | `T-007\master_upscale.mp4`（超分母版）→ 交付 `T-007\delivery\master_upscale_labeled.mp4`（帶鏡號副本） | 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → 自動生成帶鏡號副本 → sync → 寫報告 | `upscale` | 立即結束回覆，等用戶「通過」 |
+| 4 | `T-009\final_master.mp4`（完整成片）→ 交付 `T-009\final_master_labeled.mp4`（帶鏡號副本） | T-009 後期完成（配樂／混音／母帶）→ sync → 寫 `bgmCoverReport.md` | `final` | 立即結束回覆，等用戶回覆（修改／通過） |
 
 ### 4.1.2 每次發送固定四件事（同一回覆、按次序；MP4 同報告必須一齊發，唔可以只發 MP4）
 
-1. `FileBatchUpload` 上傳母版檔案 → 取得可喺移動端播放嘅 URL。
+1. `FileBatchUpload` 上傳**帶鏡號審閱副本**（`T-007\delivery\master_<stage>_labeled.mp4`；final 用 `T-009\final_master_labeled.mp4`；**唔係**母版本體）→ 取得可喺移動端播放嘅 URL。
 2. 最終回覆放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（只放媒體；唔可以 Markdown 連結／`present_files` 重複交付同一支 MP4）。
 3. **報告文件用 `present_files` 發**：Gate 階段必發 `T-008\gate\<stage>\gateReport.md` ＋代表 `T-008\shots\<code>\auditReport.html`（1–3 份）；Step 1Z 發逐鏡台詞表；完整成片發 `T-009\bgmCoverReport.md`＋`coverSheet.jpg`／主封面＋文案／Hashtag。
 4. **對話正文寫「交付摘要」**（手機直接睇到，唔使開檔都知發生咩事）：Gate 名／階段、N/N 鏡 PASS、逐鏡 verdict、發現與已修復問題（S0/S1/S2、重抽次數與原因）、遺留問題／限制如實寫（未跑 ASR／未做 OCR 等）、母版規格（檔名／幀數／秒數／MB／sha256 前 8 位）、下一步。
-5. 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<URL>" --reports "<gateReport.md>|<auditReport.html>…"` → 寫入 `T-007\deliveryState.json`（母版＋**報告檔清單**＋sha256＋時間）。省略 `--reports` 時自動用預設 `T-008\gate\<stage>\gateReport.md`／`T-009\bgmCoverReport.md`；報告檔缺失只會 ⚠ 警告並記入 `reportsMissing`（唔硬性卡死檔名），但回覆正文照樣要寫齊交付摘要——重點係用戶收到完整回覆，唔係形式主義。
+5. 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<URL>" --reports "<gateReport.md>|<auditReport.html>…"` → 自動生成／核對帶鏡號副本並寫入 `T-007\deliveryState.json`（母版＋**帶鏡號副本 displayFile／displaySha256**＋**報告檔清單**＋sha256＋時間）。省略 `--reports` 時自動用預設 `T-008\gate\<stage>\gateReport.md`／`T-009\bgmCoverReport.md`；報告檔缺失只會 ⚠ 警告並記入 `reportsMissing`（唔硬性卡死檔名），但回覆正文照樣要寫齊交付摘要——重點係用戶收到完整回覆，唔係形式主義。
 
 ### 4.1.2.1 兩小時內（同一對話）＝主路徑；定時任務＝延長機制
 
-- **預設**：生成喺兩小時內完成 → 每一階段通過，就喺**同一對話嘅回覆**發 MP4＋報告（上面四件事）→ 發完即停 → 用戶喺同一對話回覆「通過」／修改 → 下一輪 `gate.mjs status` 續跑。**同一對話內完成嘅正式任務一樣要發報告，唔係只發 MP4。**
-- **延長**：只有預期／已經超過豆包約 2 小時對話上限（排隊／生成仲未完成）時，才用**本地定時任務**（`runtime_type=2`）接手繼續盯 TELA 隊列；**完成後回覆要同「時限內完成」嘅正常回覆一模一樣**——母版（`RichMediaCard`）＋報告（`present_files`）＋正文交付摘要＋`gate.mjs deliver`，講清楚已發邊支母版、發生咩事、等用戶回覆咩。唔可以只報「已完成」、只貼路徑或只發 MP4 冇交代。定時任務係 fallback 延長機制，唔會取代同一對話內嘅正常交付。
+- **預設**：生成喺兩小時內完成 → 每一階段通過，就喺**同一對話嘅回覆**發帶鏡號副本 MP4＋報告（上面四件事）→ 發完即停 → 用戶喺同一對話回覆「通過」／修改 → 下一輪 `gate.mjs status` 續跑。**同一對話內完成嘅正式任務一樣要發報告，唔係只發 MP4。**
+- **延長**：只有預期／已經超過豆包約 2 小時對話上限（排隊／生成仲未完成）時，才用**本地定時任務**（`runtime_type=2`）接手繼續盯 TELA 隊列；**完成後回覆要同「時限內完成」嘅正常回覆一模一樣**——帶鏡號副本（`RichMediaCard`）＋報告（`present_files`）＋正文交付摘要＋`gate.mjs deliver`，講清楚已發邊支帶鏡號副本、發生咩事、等用戶回覆咩。唔可以只報「已完成」、只貼路徑或只發 MP4 冇交代。定時任務係 fallback 延長機制，唔會取代同一對話內嘅正常交付。
 
 ### 4.1.3 發完即停（硬性）
 
@@ -218,13 +216,13 @@ G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都
 
 ## 6. 常見錯誤
 
-- 用 `--skipAuditGate` 繞過審計 Gate → **禁止**（**唯一例外**：R 系列首輪一采台詞審閱版 Step 1Z，未經 T-008 審計只作台詞／畫面審閱，不得據此 `--approve first` 或跳過 Gate 1；Gate 1／2／3 一律要 `shotConcat` 唔加 `--skipAuditGate`）。
+- 用 `--skipAuditGate` 繞過審計 Gate → **禁止**（**唯一例外**：G 系列首輪一采台詞審閱版 Step 1Z；**R 系列不適用**，R 一采後必須直接 T-008 審計。未經 T-008 審計只作台詞／畫面審閱，不得據此 `--approve first` 或跳過 Gate 1；Gate 1／2／3 一律要 `shotConcat` 唔加 `--skipAuditGate`）。
 - 未 `shotConcat … --segment all` 就直接 `--approve` → 會因母版不存在或舊於最新分鏡被拒。
 - 重抽問題鏡後忘記重新 `shotConcat`、重新發 Gate → 舊確認自動作廢，`verify` 會 FAIL。
 - Gate 3 只做 `gate.mjs record` 但沒有重新 `verify` → 必須 verify OK 才進 T-009。
 - 用先前對話的概括授權（例如「之後直通」）代替當次 Gate → **禁止**，每個 Gate 都要當次明確回覆。
 - Gate 回覆只貼連結冇 `<RichMediaCard>` → 用戶在移動端看不到片。
-- 發完母版冇跑 `gate.mjs deliver --stage …` → 下次 `gate.mjs status` 唔知已交付，會重複發送或誤以為未發；亦唔可以口頭當已記錄。
+- 發完帶鏡號副本冇跑 `gate.mjs deliver --stage …` → 下次 `gate.mjs status` 唔知已交付，會重複發送或誤以為未發；亦唔可以口頭當已記錄。**唔可以發乾淨母版代替帶鏡號副本。**
 - 發完母版仲喺同一輪繼續輪詢／做二采／超分／T-009 → 違反「交付即停」；用戶未回覆前不得繼續。
 - 舊會話超時後憑記憶繼續、唔跑 `gate.mjs status` → 可能重做已完成階段或漏發母版；一律以磁盤狀態為準。
 
