@@ -187,7 +187,7 @@ if (jobIdGiven) {
   if (job.status !== 'completed') fail(`job ${jobIdGiven} 結束狀態 ${job.status}：${job.error || ''}`);
   const saved = job.outputPath;
   if (!saved || !existsSync(saved)) fail(`job 輸出檔不存在：${saved}`);
-  splitAndCommit(saved, jobIdGiven);
+  splitAndCommit(saved, job.id || jobIdGiven);
   process.exit(0);
 }
 
