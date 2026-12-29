@@ -788,6 +788,37 @@ for (const it of selected) {
     const sn = findings.shotNotes;
     if (!Array.isArray(sn) || !sn.length || !sn.some((x) => x && String(x.summary || '').trim())) fails.push('shotNotes 為空');
 
+    // logic-continuity gate（步驟 3.14）：鏡頭連貫性＋動作／敘事邏輯＋台詞重複＋H3 括號
+    if (logicReport) {
+      const lc = findings.logicContinuityAudit;
+      if (!lc || typeof lc !== 'object') fails.push('logicContinuityAudit 缺失（步驟 3.14 必填：dialogue／camera／action／evidenceFrames）');
+      else {
+        if (String(lc.status || '').toUpperCase() !== 'PASS') fails.push(`logicContinuityAudit.status=${lc.status || '空'}（必須 PASS）`);
+        const d = lc.dialogue || {};
+        for (const k of ['speakerMatch', 'repetitionFree', 'femaleVoiceSweet']) if (d[k] !== true) fails.push(`logicContinuityAudit.dialogue.${k}=${d[k]}（必須 true）`);
+        if (!String(d.notes || '').trim()) fails.push('logicContinuityAudit.dialogue.notes 為空（要寫計劃／ASR／說話人／女聲證據）');
+        const c = lc.camera || {};
+        for (const k of ['axisMatch', 'noJumpOrBleed', 'logicOk']) if (c[k] !== true) fails.push(`logicContinuityAudit.camera.${k}=${c[k]}（必須 true）`);
+        if (!String(c.cutFromPrev || '').trim() || !String(c.cutToNext || '').trim()) fails.push('logicContinuityAudit.camera.cutFromPrev／cutToNext 為空');
+        if (!String(c.notes || '').trim()) fails.push('logicContinuityAudit.camera.notes 為空');
+        const a = lc.action || {};
+        for (const k of ['stateChainOk', 'physicalPlausibility', 'propContinuity', 'causeEffectOk']) if (a[k] !== true) fails.push(`logicContinuityAudit.action.${k}=${a[k]}（必須 true）`);
+        if (!String(a.stateIn || '').trim() || !String(a.stateOut || '').trim()) fails.push('logicContinuityAudit.action.stateIn／stateOut 為空');
+        if (!String(a.notes || '').trim()) fails.push('logicContinuityAudit.action.notes 為空');
+        const ef = Array.isArray(lc.evidenceFrames) ? lc.evidenceFrames : [];
+        if (ef.length < 2) fails.push(`logicContinuityAudit.evidenceFrames 只有 ${ef.length} 張（至少 2 張原幀）`);
+        else if (ef.some((f) => !existsRel(auditDir, f))) fails.push('logicContinuityAudit.evidenceFrames 有檔案不存在');
+        if (Array.isArray(lc.issues) && lc.issues.length) fails.push(`logicContinuityAudit.issues 非空（${lc.issues.length} 項）`);
+      }
+      const ls = logicShots.get(String(code));
+      if (!ls) fails.push(`logicContinuity_${stage}.json 缺本鏡 ${code}`);
+      else {
+        if (String(ls.verdict || '').toUpperCase() !== 'PASS') fails.push(`logicContinuity_${stage}.json ${code} verdict=${ls.verdict || '空'}（必須 PASS）`);
+        if (ls.videoSha256 && videoSha && String(ls.videoSha256) !== String(videoSha)) fails.push(`logicContinuity_${stage}.json ${code} videoSha256 與當前成片不符（舊審計）`);
+        if (!String(ls.summary || '').trim()) fails.push(`logicContinuity_${stage}.json ${code} summary 為空`);
+      }
+    }
+
     if (String(findings.summary || '').length < 20) warnings.push('summary 過短');
   }
 
@@ -811,7 +842,9 @@ const storyboardCoverage = evaluateStoryboardCoverage(branch, { stage, scope: 'p
 const coverageOk = storyboardCoverage.overall === 'PASS';
 if (!coverageOk) console.error(`[auditIntegrity] 目標分鏡全集覆蓋硬閘 FAIL：${storyboardCoverage.fails.join('；')}`);
 
-const overall = coverageOk && results.length > 0 && results.every((r) => r.verdict === 'PASS') ? 'PASS' : 'FAIL';
+const logicOk = !logicReport || (String(logicReport.overall || '').toUpperCase() === 'PASS' && !(Array.isArray(logicReport.fails) && logicReport.fails.length));
+if (logicReport && !logicOk) console.error(`[auditIntegrity] logic-continuity gate FAIL：overall=${logicReport.overall || '空'} fails=${(logicReport.fails || []).join('；') || '（見逐鏡報告）'}`);
+const overall = coverageOk && logicOk && results.length > 0 && results.every((r) => r.verdict === 'PASS') ? 'PASS' : 'FAIL';
 const out = args.out ? resolve(String(args.out)) : join(T008, `auditIntegrity_${stage}.json`);
 const report = {
   skill: 'T-telaPipeline（T-008）',
