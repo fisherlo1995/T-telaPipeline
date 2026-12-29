@@ -236,8 +236,8 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
    - **單鏡重抽（電影式，僅審計後問題鏡）**：T-008 審計到某鏡有問題→只改該鏡 `prompts/<code>.txt` 或 `T-008/localRegen/prompts/<code>.txt`→執行 `--stage first --code <鏡> --force`（**只有問題鏡**各自 1 個單鏡 job；不是初次生成流程）：自動抽**同段上一鏡已通過一采成片最後一幀（frame N-1）→ `--firstFrame`**（**單錨；不再自動抽下一鏡首幀 `--lastFrame`，2026-12-24 起避免尾錨幀拼接跳幀**）。成功後自動**撤銷一采及二采用戶確認**、**只清空該鏡自己的下游二采／超分**（舊版本歸檔該鏡 `history`；**其他鏡的二采全部保留——「一采一改」規則，不清空全片二采**），並把該鏡舊 `auditFindings.json` 封存為 `auditFindings.superseded.v<n>.json`。段 job 狀態標 `mixed`（分鏡已被單鏡重抽替換）。
    - **一采用戶確認 Gate（硬 Gate；交付即停）**：一采全片所有分鏡 `first` done 且 T-008 審計 PASS 後：
      ```bash
-     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage first --segment all   # → T-007/master_first.mp4
-     # 把 master_first.mp4 發給用戶確認（FileBatchUpload→RichMediaCard）＋ present_files 發 T-008\gate\first\gateReport.md＋代表 auditReport.html＋正文寫「交付摘要」→ gate.mjs deliver --stage first --url "<URL>" --reports "<gateReport.md|auditReport.html>" → 立即結束回覆（交付即停）
+     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage first --segment all   # → T-007/master_first.mp4（＋自動生成 T-007\delivery\master_first_labeled.mp4）
+     # 把帶鏡號副本 T-007\delivery\master_first_labeled.mp4 發給用戶確認（FileBatchUpload→RichMediaCard）＋ present_files 發 T-008\gate\first\gateReport.md＋代表 auditReport.html＋正文寫「交付摘要」→ gate.mjs deliver --stage first --url "<URL>" --reports "<gateReport.md|auditReport.html>" → 立即結束回覆（交付即停）
      # 下一輪（先 gate.mjs status）用戶明確說確定／通過後：
      node T-telaPipeline/scripts/shotQueue.mjs --folder "<分支目錄>" --approve first --note "用戶確認一采整段"
      ```
@@ -249,8 +249,8 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
      每段先以 `shotConcat --stage first --segment <seg>` 重建該段一采母版 `A_first.mp4`，再呼叫 `telaGenerate 二采 --folder <分支> --source <A_first.mp4> --shotsFile <seg_second_storyboard.json> --refs <段共用≤9張> --noAutoAudit`——**整段一個 canvas storyboard 二采 job**（TELA 內部以 shots[] 逐鏡 canvas 精修後合成，不重跑一采），完成後切回 `A1_second.mp4…` 並逐鏡 T-008 審計。二采問題鏡才 `--stage second --code A5,A9 --force`：以該鏡已通過一采分鏡檔 `A5.mp4` 為來源做單鏡二采（`--promptFile`＋`--duration`＋`--refs`），不重做一采；成功後撤銷二采確認、**只清該鏡自己的超分（其他鏡已通過的超分保留）**。
    - **二采用戶審批 Gate（硬 Gate；交付即停）**：二采全片所有分鏡 PASS 後：
      ```bash
-     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage second --segment all  # → T-007/master_second.mp4
-     # 把 master_second.mp4 發給用戶審批（FileBatchUpload→RichMediaCard）＋ present_files 發 T-008\gate\second\gateReport.md＋代表 auditReport.html＋正文寫「交付摘要」→ gate.mjs deliver --stage second --url "<URL>" --reports "<gateReport.md|auditReport.html>" → 立即結束回覆（交付即停）
+     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage second --segment all  # → T-007/master_second.mp4（＋自動生成 T-007\delivery\master_second_labeled.mp4）
+     # 把帶鏡號副本 T-007\delivery\master_second_labeled.mp4 發給用戶審批（FileBatchUpload→RichMediaCard）＋ present_files 發 T-008\gate\second\gateReport.md＋代表 auditReport.html＋正文寫「交付摘要」→ gate.mjs deliver --stage second --url "<URL>" --reports "<gateReport.md|auditReport.html>" → 立即結束回覆（交付即停）
      # 下一輪（先 gate.mjs status）用戶明確說「通過」後：
      node T-telaPipeline/scripts/shotQueue.mjs --folder "<分支目錄>" --approve second --note "用戶確認二采整段"
      ```
@@ -262,8 +262,8 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
      每段以 `shotConcat --stage second --segment <seg>` 重建 `A_second.mp4`，呼叫 `telaGenerate 超分 --folder <分支> --source <A_second.mp4> --noAutoAudit`——**整段一個超分 job**；完成後按 frames 切回 `A1_upscale.mp4…` 供 T-008 逐鏡審計。超分問題鏡才 `--stage upscale --code A5 --force`（來源＝該鏡已通過二采分鏡檔 `A5_second.mp4`，單鏡超分），其餘鏡不動。
    - **全片母版拼接（0 幀重疊、frame-exact）**：`shotConcat.mjs` 把目前佇列中各鏡該階段成片按 A1→A2→…→B1… 順序直接首尾相加（與 TELA `--shots` 相同：無重疊幀、不丟幀、不 crossfade；總幀數驗證＝Σ 各鏡 `frames`）：
      ```bash
-     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage first --segment all       # → T-007/master_first.mp4（發帶鏡號副本 master_first_labeled.mp4）
-     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage second --segment all      # → T-007/master_second.mp4（發帶鏡號副本 master_second_labeled.mp4）
+     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage first --segment all       # → T-007/master_first.mp4（＋自動生成 T-007\delivery\master_first_labeled.mp4）（發帶鏡號副本 master_first_labeled.mp4）
+     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage second --segment all      # → T-007/master_second.mp4（＋自動生成 T-007\delivery\master_second_labeled.mp4）（發帶鏡號副本 master_second_labeled.mp4）
      node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage upscale --segment all     # → T-007/master_upscale.mp4（Gate 3 發帶鏡號副本 master_upscale_labeled.mp4）
      ```
      段母版：`--segment A` → `A_first.mp4`／`A_second.mp4`／`A_upscale.mp4`（供整段二采／超分 job 作來源）。拼接同時抽邊界檢查圖到 `T-008/shots/boundaries/<stage>/`，報告存 `T-007/masters/<name>.json`。**只重做問題鏡該階段後，重新 `shotConcat --stage <該階段>` 即只替換該鏡**（其他鏡成片保持不變）。
