@@ -398,7 +398,7 @@ def main():
             try:
                 sj = load_json(p)
                 if sj.get("shots"):
-                    story = {str(s.get("code")): s for s in sj["shots"]}
+                    story = {str(s.get("code") or s.get("id")): s for s in sj["shots"]}
                     break
             except Exception:
                 pass
