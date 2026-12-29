@@ -65,6 +65,19 @@ const cmd = args._cmd || 'status';
 function nowMs() { return process.env.CONTINUE_WATCH_FAKE_NOW ? Date.parse(process.env.CONTINUE_WATCH_FAKE_NOW) : Date.now(); }
 function nowIso() { return new Date(nowMs()).toISOString(); }
 function readJson(file) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } }
+
+// 原子寫：先寫 .tmp 再 rename。避免斷電／藍屏時留下「檔案長度正確但內容全 0」的設定檔
+// （2026-12-30 事故：4 個分支的 continueWatch.json 全變成 NUL，監控等於失效）
+function writeJsonAtomic(file, value) {
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8');
+    renameSync(tmp, file);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch {}
+    throw e;
+  }
+}
 function ensureDir(dir) { if (!existsSync(dir)) mkdirSync(dir, { recursive: true }); }
 function sha256File(file) { return createHash('sha256').update(readFileSync(file)).digest('hex'); }
 
@@ -113,7 +126,7 @@ function loadRegistry() {
   r.branches = Array.isArray(r.branches) ? r.branches : [];
   return r;
 }
-function saveRegistry(r) { ensureDir(STATE_DIR); writeFileSync(REGISTRY_FILE, JSON.stringify(r, null, 2), 'utf8'); }
+function saveRegistry(r) { ensureDir(STATE_DIR); writeJsonAtomic(REGISTRY_FILE, r); }
 function registerBranch(branch) {
   const r = loadRegistry();
   const key = branch.toLowerCase();
@@ -331,7 +344,7 @@ function cmdRegister() {
     createdAt: prev.createdAt || nowIso(),
     updatedAt: nowIso(),
   };
-  writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8');
+  writeJsonAtomic(cfgFile(branch), cfg);
   // 每個對話專屬監控腳本（.cmd）
   const node = process.execPath;
   const engine = fileURLToPath(import.meta.url);
@@ -357,7 +370,7 @@ function cmdTouch() {
   cfg.startedAt = args['started-at'] ? new Date(String(args['started-at'])).toISOString() : nowIso();
   cfg.enabled = true;
   cfg.updatedAt = nowIso();
-  writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8');
+  writeJsonAtomic(cfgFile(branch), cfg);
   console.log(`[continueWatch] ✓ 已重設 2 小時計時：${cfg.title}｜${cfg.startedAt}｜對話 ${cfg.conversationId}`);
 }
 
@@ -437,7 +450,7 @@ function cmdRun() {
         if (!dry) { cfg.sent = [...(cfg.sent || []), entry]; }
       }
       cfg.lastCheck = { at: d.at, reason: d.reason, action: d.action === 'send' ? (dry ? 'dry-run' : (entry?.status || 'send')) : 'none', candidate: d.candidate || null, masterComplete: !!ev.masterComplete };
-      if (!dry) { try { writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8'); } catch {} }
+      if (!dry) { try { writeJsonAtomic(cfgFile(branch), cfg); } catch {} }
       const line = `[${d.at}] ${cfg.title || branch}｜${d.action === 'send' ? 'SENT' + (dry ? '(dry)' : '') + ' ' + (d.candidate?.stage || '-') + ' ' + (d.candidate?.signature || '-') + ' pid=' + (entry?.pid ?? '-') : 'none'}｜${d.reason}`;
       console.log(line);
       if (!dry) logWatch(line);
@@ -450,7 +463,7 @@ function cmdRun() {
 function cmdUnregister() {
   const branch = resolve(String(args.folder || ''));
   const cfg = readJson(cfgFile(branch));
-  if (cfg) { cfg.enabled = false; cfg.updatedAt = nowIso(); writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8'); }
+  if (cfg) { cfg.enabled = false; cfg.updatedAt = nowIso(); writeJsonAtomic(cfgFile(branch), cfg); }
   unregisterBranch(branch);
   console.log(`[continueWatch] 已除下登記（保留設定與腳本，enabled=false）：${branch}`);
 }
@@ -460,7 +473,7 @@ function cmdResetSent() {
   const cfg = readJson(cfgFile(branch));
   if (!cfg) { console.error('找不到設定'); process.exit(1); }
   cfg.sent = []; cfg.updatedAt = nowIso();
-  writeFileSync(cfgFile(branch), JSON.stringify(cfg, null, 2), 'utf8');
+  writeJsonAtomic(cfgFile(branch), cfg);
   console.log('[continueWatch] 已清 sent 記錄');
 }
 
