@@ -420,6 +420,18 @@ if (strictCoverage) {
   console.log(`[shotConcat] 拼後覆蓋硬閘：PASS（母版 ${clips.length} 鏡／${actualFrames} 幀＝目標分鏡 ${cov.storyboard.total} 鏡全集，見 T-008/storyboardCoverage_${stage}.json）`);
 }
 
+// 帶鏡號審閱副本（2026-12-30 用戶定）：全片母版（first／second／upscale）拼完後自動生成 delivery\master_<stage>_labeled.mp4；
+// 只係交付副本，母版本體保持乾淨（二采／超分來源＝段母版 A_first.mp4／A_second.mp4，不受影響）。
+if (segmentArg === 'ALL' && !replaceMap.size && !args.outName && !args.noLabelPreview) {
+  const labelScript = join(HERE, 'shotLabelPreview.mjs');
+  const labelRun = spawnSync(process.execPath, [labelScript, '--folder', branch, '--stage', stage], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (labelRun.status !== 0) fail(`帶鏡號審閱副本生成失敗（shotLabelPreview.mjs）：${(labelRun.stderr || labelRun.stdout || '').slice(-500)}`);
+  const labeledFile = join(branch, 'T-007', 'delivery', `master_${stage}_labeled.mp4`);
+  report.labeledPreview = { file: labeledFile, meta: join(branch, 'T-007', 'delivery', `master_${stage}_labeled.json`) };
+  writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  console.log(`[shotConcat] 帶鏡號交付副本：${labeledFile}（交付／FileBatchUpload 用副本；母版保持乾淨）`);
+}
+
 console.log(`[shotConcat] 母版：${outVideo}`);
 console.log(`[shotConcat] ${segmentArg === 'ALL' ? '全片' : `段 ${segmentArg}`}｜${STAGE_LABEL[stage]}｜${clips.length} 鏡｜${actualFrames} 幀／${report.totalSec} 秒（Σ 預期 ${expectedFrames} 幀，重疊 0 幀，模式 ${modeUsed}）`);
 console.log(`[shotConcat] 報告：${reportFile}${boundaries.length ? `｜邊界圖 ${boundaries.length} 張：${join(branch, 'T-008', 'shots', 'boundaries', stage)}` : ''}`);
