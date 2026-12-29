@@ -475,9 +475,9 @@ node skills\T-telaPipeline\scripts\continueWatch.mjs run --folder "<branch>"
 # Windows 計劃任務（每 1 分鐘自動跑 run --all）：schtasks /Query /TN "TELA-ContinueWatch" ；手動即時跑：schtasks /Run /TN "TELA-ContinueWatch"
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --list
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
-# R 系列首輪一采台詞審閱版（Step 1Z；唔做 T-008 審計）：
+# G 系列首輪一采台詞審閱版（Step 1Z；唔做 T-008 審計）：
 node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
-node skills\R-remakeWorkflow\scripts\r-dialogue-list.mjs "<branch>"
+node skills\剧本生成技能\G-剧情带货15秒技能\scripts\g-dialogue-list.mjs "<branch>"
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5 --force
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
