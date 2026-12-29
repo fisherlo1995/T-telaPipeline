@@ -106,7 +106,7 @@ node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage 
 - 報告：T-008\gate\first\gateReport.md（逐鏡 verdict 與問題清單）、各鏡 auditReport.html
 
 （MP4：）
-<RichMediaCard>{"refs":["E:\\projects\\...\\T-007\\master_first.mp4"]}</RichMediaCard>
+<RichMediaCard>{"refs":["E:\\projects\\...\\T-007\\delivery\\master_first_labeled.mp4"]}</RichMediaCard>
 
 回覆「通過」後我才會執行 `shotQueue --approve first` 並進入二采；如要修改，直接講要改哪一鏡。
 ```
