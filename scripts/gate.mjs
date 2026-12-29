@@ -106,6 +106,16 @@ function deliverTarget(stage) {
   return fullMasterFile(t7, stage === 'review' ? 'first' : stage);
 }
 
+// 2026-12-30 用戶定：所有交付都用「帶鏡號審閱副本」（畫面左上角燒錄鏡號），母版本體保持乾淨。
+// first／second／upscale／review → T-007\delivery\master_<stage>_labeled.mp4；final → T-009\final_master_labeled.mp4。
+function deliveredCopyTarget(stage) {
+  if (stage === 'final') {
+    return { stage: 'final', file: join(branch, 'T-009', 'final_master_labeled.mp4'), meta: join(branch, 'T-009', 'final_master_labeled.json') };
+  }
+  const s = stage === 'review' ? 'first' : stage;
+  return { stage: s, file: join(t7, 'delivery', `master_${s}_labeled.mp4`), meta: join(t7, 'delivery', `master_${s}_labeled.json`) };
+}
+
 // 交付必須「母版 MP4 ＋ 報告」一齊發（2026-12-25 用戶定：除 MP4 外也要報告，否則用戶唔知發生咩事）
 function defaultReports(stage) {
   if (stage === 'final') return [join(branch, 'T-009', 'bgmCoverReport.md')];
