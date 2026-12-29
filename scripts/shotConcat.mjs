@@ -422,7 +422,7 @@ if (strictCoverage) {
 
 // 帶鏡號審閱副本（2026-12-30 用戶定）：全片母版（first／second／upscale）拼完後自動生成 delivery\master_<stage>_labeled.mp4；
 // 只係交付副本，母版本體保持乾淨（二采／超分來源＝段母版 A_first.mp4／A_second.mp4，不受影響）。
-if (segmentArg === 'ALL' && !replaceMap.size && !args.outName && !args.noLabelPreview) {
+if (segmentArg === 'ALL' && !replaceMap.size && !args.outName && !args.noLabelPreview && !args.allowPending) {
   const labelScript = join(HERE, 'shotLabelPreview.mjs');
   const labelRun = spawnSync(process.execPath, [labelScript, '--folder', branch, '--stage', stage], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (labelRun.status !== 0) fail(`帶鏡號審閱副本生成失敗（shotLabelPreview.mjs）：${(labelRun.stderr || labelRun.stdout || '').slice(-500)}`);
