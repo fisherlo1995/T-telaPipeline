@@ -463,6 +463,7 @@ python skills\T-telaPipeline\scripts\continuityGate.py --folder "<分支目錄>"
 
 19. **跨鏡錨點矩陣（步驟 3.8；詳見 `references/crossShotConsistencyMatrix.md`）**：八維矩陣每格有證據與 0–3 級；3 級身份／敘事／空間衝突不得交付；2 級可 L1–L2 局部修，遺留需具名批准；1 級記錄有意變化；缺錨點不得 PASS；真人／AI 混合做 8 項光照檢查（同一 LUT ≠ 光照匹配）；修復後同矩陣回歸，`finalVerdict` 只用 PASS／CONDITIONAL PASS／FAIL。
 20. **出片質檢修復判定（詳見 `references/modelQcRepair.md`）**：審計 FAIL 或決定重抽前，先按 Retake 五判 `keep / fix in post / edit one layer / re-roll / rewrite`；可局部修的不得先整鏡重抽；改 prompt 一次只改一個變量，同類失敗連續 2 次先診斷不盲抽。動作鏡必做三通道驗收（靜音觀看／只聽聲音／逐幀看關鍵接觸）＋鏡內完成層＋全段狀態層。提示詞修改依「最小修復＋修復優先順序」，並做污染檢查（只用當前來源、按語義簇、跨欄目歸屬、必要重錨例外、負面詞邊界）。如觸發密封冷審：最多兩輪、每輪新審閱者、不得新增劇情／角色／道具／台詞，`VERDICT: PASS | REPAIR`；無獨立審閱能力時如實標「內部審核」。
+21. **鏡頭連貫性＋動作／敘事邏輯（步驟 3.14；2026-12-29 漁兵衛三文魚廣告退回後新增，必查）**：每鏡 `auditFindings.json` 必填 `logicContinuityAudit`（H3 `(Sx)`＋`<d>` 台詞格式、計劃 vs Qwen ASR、前後鏡不重複台詞、說話人正確、C02 女聲甜美唔尖、鏡頭／軸線／道具狀態承接、動作物理因果）；全片出 `T-008/logicContinuity_<stage>.json`；`auditIntegrityCheck.mjs` 見此檔即硬檢每鏡 PASS＋sha 對當前成片；有重複台詞、甩接、橡膠魚／豎魚／啃魚／異物／硬切、道具食材跳接、H3 漏 `(Sx)` 括號即 S1 FAIL 重抽，不得以「觀感自然」放行。
 
 ### 步驟 5：指定技能優化（只有使用者明確叫用技能才做；預設不做）
 
