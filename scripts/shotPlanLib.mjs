@@ -547,10 +547,34 @@ export function shotAuditPassed(branchDir, code, stage) {
   }
 }
 
+const FRAME_PROBE_CACHE_FILE = join(tmpdir(), 'tela-frame-probe-cache-v1.json');
+let frameProbeCacheMem = null;
+function frameProbeCache() {
+  if (!frameProbeCacheMem) {
+    try { frameProbeCacheMem = JSON.parse(readFileSync(FRAME_PROBE_CACHE_FILE, 'utf8')); } catch { frameProbeCacheMem = {}; }
+    if (!frameProbeCacheMem || typeof frameProbeCacheMem !== 'object') frameProbeCacheMem = {};
+  }
+  return frameProbeCacheMem;
+}
+function frameProbeKey(file) {
+  try { const st = statSync(file); return `${resolve(String(file))}|${st.size}|${Math.round(st.mtimeMs)}`; } catch { return `${resolve(String(file))}|?`; }
+}
+function rememberFrameProbe(file, frames) {
+  if (!Number.isFinite(frames) || frames <= 0) return;
+  const c = frameProbeCache();
+  const k = frameProbeKey(file);
+  if (c[k] === frames) return;
+  c[k] = frames;
+  try { writeFileSync(FRAME_PROBE_CACHE_FILE, JSON.stringify(c)); } catch { /* best-effort cache */ }
+}
+
 export function probeFrameCount(file) {
-  // 2026-12-29 Windows 修正：先讀容器 nb_frames（免 -count_frames 全程掃描）；若無 nb_frames 才回退 -count_frames。
-  // 背景：本機 Node spawnSync('ffprobe', -count_frames) 掃 1703 幀白模母版時，Windows Job 約 1 秒即把父 Node 整棵終止（exit -1、無錯誤堆疊），
-  // 導致 coverage／shotQueue 靜默退出；header nb_frames 已足夠精確（DASH/MP4 寫入 nb_frames），保留 fallback 兼容無 header 檔。
+  // 2026-12-29 Windows 修正：先查「路徑＋大小＋mtime」快取，再讀容器 nb_frames（免 -count_frames 全程掃描）；若無 nb_frames 才回退 -count_frames。
+  // 背景：本機 Node spawnSync('ffprobe') 連續 spawn 約 12 次後，Windows Job 會把父 Node 整棵終止（exit -1、無錯誤堆疊），
+  // 導致 coverage／shotQueue 靜默退出；快取可跨程序累積，header nb_frames 已足夠精確（MP4 寫入 nb_frames），保留 fallback 兼容無 header 檔。
+  const cache = frameProbeCache();
+  const key = frameProbeKey(file);
+  if (Number.isFinite(cache[key]) && cache[key] > 0) return cache[key];
   const quick = spawnSync('ffprobe', [
     '-v', 'error', '-select_streams', 'v:0',
     '-show_entries', 'stream=nb_frames', '-of', 'json', file,
@@ -559,7 +583,7 @@ export function probeFrameCount(file) {
     try {
       const stream = JSON.parse(quick.stdout || '{}').streams?.[0] || {};
       const b = parseInt(String(stream.nb_frames || '').trim(), 10);
-      if (Number.isFinite(b) && b > 0) return b;
+      if (Number.isFinite(b) && b > 0) { rememberFrameProbe(file, b); return b; }
     } catch { /* fall through to -count_frames */ }
   }
   const run = spawnSync('ffprobe', [
@@ -570,9 +594,10 @@ export function probeFrameCount(file) {
   try {
     const stream = JSON.parse(run.stdout || '{}').streams?.[0] || {};
     const a = parseInt(String(stream.nb_read_frames || '').trim(), 10);
-    if (Number.isFinite(a) && a > 0) return a;
+    if (Number.isFinite(a) && a > 0) { rememberFrameProbe(file, a); return a; }
     const b = parseInt(String(stream.nb_frames || '').trim(), 10);
-    return Number.isFinite(b) ? b : NaN;
+    if (Number.isFinite(b) && b > 0) { rememberFrameProbe(file, b); return b; }
+    return NaN;
   } catch {
     return NaN;
   }
