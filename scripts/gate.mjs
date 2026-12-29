@@ -302,7 +302,7 @@ function printStatus() {
       const dv = deliveryState(stage);
       const deliverCmd = `node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage ${stage} --url "<FileBatchUpload URL>" --reports "<gateReport.md|auditReport.html>"`;
       if (dv.state === 'delivered') {
-        line(`  → 已交付並等用戶回覆：帶鏡號副本 ${dv.rec.displayFile ? dv.rec.displayFile.split(/[\\/]/).pop() : `master_${stage}_labeled.mp4`} 已於 ${dv.rec.deliveredAt} 發送（母版 sha256=${String(dv.rec.sha256).slice(0, 16)}…）→ 交付即停；收到用戶明確回覆「通過」後才執行 ${stage === 'upscale' ? `gate.mjs record --gate upscale --note "<用戶原文>"` : `shotQueue.mjs --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"`}，並立即進入下一輪（下一階段）`);
+        line(`  → 已交付並等用戶回覆：${dv.rec.displayFile ? `帶鏡號副本 ${dv.rec.displayFile.split(/[\\/]/).pop()}` : `母版 master_${stage}.mp4（舊交付，無帶鏡號副本）`} 已於 ${dv.rec.deliveredAt} 發送（母版 sha256=${String(dv.rec.sha256).slice(0, 16)}…）→ 交付即停；收到用戶明確回覆「通過」後才執行 ${stage === 'upscale' ? `gate.mjs record --gate upscale --note "<用戶原文>"` : `shotQueue.mjs --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"`}，並立即進入下一輪（下一階段）`);
       } else {
         const redo = dv.state === 'stale' ? '（舊交付已失效，要重新發送）' : '';
         if (stage === 'first' || stage === 'second') {
