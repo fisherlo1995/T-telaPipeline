@@ -345,6 +345,55 @@ python skills\T-telaPipeline\scripts\continuityGate.py --folder "<分支目錄>"
 3. **C01 在鏡台詞鏡 refs 檢**：speaker 是 C01 且在鏡（非畫外）→ manifest refs 必須同時含 `C01.PNG`、`C01_FACE.PNG`、`SC02*.PNG`，否則 FAIL。
 4. 以上三項由 `auditIntegrityCheck.mjs` 直接讀 `R-004/storyboard_v3.json`＋manifest 硬檢，不需另填 findings 區塊；惟審計報告要逐句列出「台詞→說話人→畫面哪一鏡／哪一幀開口→是否在鏡」，畫外音那句要寫明批准理由。
 
+### 步驟 3.14 — 鏡頭連貫性＋動作／敘事邏輯硬閘（LOGIC-CONTINUITY GATE；2026-12-29 用戶退回「台詞一直重複、鏡頭轉接和動作唔合邏輯、H3 提示詞台詞要入括號」後新增，不可跳）
+
+> **背景（漁兵衛三文魚廣告一采）**：A1/A2/A3 連續三次講「硬都硬唔返」、A14/A15 重複「準備內固定」、A25/A26 重複「仲爭最後一步」；A13 魚似橡膠被拉長彈回、A16 三文魚被豎起、A24 男主任面貼魚肉似啃魚、A25 只冰蘿蔔絲而 A26 突然出現厚切魚片、A29 魚肉出現金屬異物、A30 硬切招牌。舊 T-008 只逐鏡看臉／場景／口型，每鏡單看都「合理」所以全部 PASS，冇人沿時間軸查「上一鏡講完，下一鏡仲講同一句？」「呢個動作嘅因果／道具狀態接得上嗎？」「H3 prompt 有冇逐句 `(Sx)` 說話人括號＋`<d>` 台詞？」。**由本輪起，T-008 逐鏡審計必須同時審「鏡頭連貫性」和「動作／敘事邏輯」，缺一即該鏡 FAIL，不得只在 summary 寫「自然承接」。**
+
+1. **H3 提示詞台詞格式（先審 prompt，再審成片）**：逐鏡讀 `R-005/telaAssets/prompts/<code>.txt`，每句對白只能是 `<Subject N> (Sx) says: <d>[Cantonese] …</d>` 或 `says in an off-screen voiceover:`，`<d>` 前必須有緊貼的說話人括號 `(S1)/(S2)/(S3)`（不是語氣形容詞塞入括號）；C01 男主任＝S1、C02 女助理＝S2、片尾招牌畫外＝S3；同一角色跨鏡不得轉 speaker ID。C02 女聲必須在 voice assignment 及每次 C02 台詞前寫明 `sweet, soft, warm young female voice, gentle and rounded, never sharp, shrill or piercing`，不得只寫「女聲」或「興奮」。格式不符即 FAIL 並回 R-005 改 prompt 重抽。
+2. **台詞重複／說話人／語意（對 ASR＋R-003/R-004/R-002）**：逐鏡把計劃台詞、R-004 `dialogue`、R-002 `dialogueMap`、Qwen 粵語 ASR 四者並排；① 同一句／同一短語（≥4 字）不得在前後相鄰鏡或同一鏡重複（刻意首尾呼應需在 R-004 註明，否則 S1 FAIL）；② 上一鏡已講完的句子，下一鏡不得再講或加尾巴；③ 說話人必須與畫面開口人物一致，畫外音須有 `speakerName`／表演註記支持；④ 對白與畫面動作、道具、因果一致；⑤ 每鏡 ASR 字數不得超過計劃 1.35 倍或出現連續重複。任何一項 FAIL 即寫入 `issues` S1，先改 R-002／R-003／R-004／R-005 再重抽受影響鏡。
+3. **鏡頭轉接連貫性（沿時間軸逐對邊界＋鏡內）**：每鏡核 `cutFromPrev`／`cutToNext`：① 前鏡尾動作→本鏡首動作有因果承接（例如 A1 推床走來→A2 俯身按住魚→A3 主任上前接手）；② 同一場景軸線／人物左右／視線方向不跳；③ 道具與食材狀態承接：A13 魚身全程平直剛性只輕拉 2–3cm 不拉伸、A16 魚平躺不豎起、A24 臉距魚一掌閉唇用鼻聞不貼近不啃、A25→A26 紫蘇葉墊底→放上厚切橙紅三文魚刺身（A25 不可只餘碎冰蘿蔔絲）、A27 蘿蔔絲鋪上、A28 檸檬片、A29 滴檸檬汁（乾淨去皮去骨無魚皮／骨／金屬異物）、A30 由成品特寫單鏡連續拉遠＋右移帶出招牌（`continuityGate` cutFrames 必須空，不得硬切／溶接）。④ 白模本身是否已誤導：若成片動作出錯，必回查 `R-004/whitebox/previz.json` 及 `whiteboxAudit.json`，分清「白模錯」還是「prompt 錯」；白模要改時同輪重渲 clips／重拼 whitebox_master／更新 audit 與 coverage。
+4. **動作／敘事邏輯**：逐鏡寫 `stateIn`→`stateOut`，沿時間軸驗證：角色姿勢、位置、手持物、魚／食材／器械狀態不可無故重置或跳變；物理合理（魚肉不似橡膠、不漂浮、不穿模、器械接觸點合理、手勢指向符合物件）；醫療戲仿嘅荒謬點只限「把三文魚當病人」的前提，手法本身要合乎現實因果（照 X 光→剪刀鉗開背→夾子夾異物→牽引→內固定竹籤→紫蘇葉外敷碎冰加壓→急凍→切片→蘿蔔絲「消毒」→檸檬汁「滴注」→門店招牌）。「只為好笑而角色做無動機動作」「上鏡做完下鏡重新做」「物件突然出現／消失」一律 S1 FAIL。
+5. **逐鏡必填 `auditFindings.json.logicContinuityAudit`**（人手按實際聯繫表／原幀填，不准模板灌 PASS）：
+
+```json
+{
+  "status": "PASS",
+  "engine": "T-008 logic-continuity gate v1",
+  "dialogue": {
+    "planned": "劇本台詞（無對白寫 \"\"）",
+    "asr": "Qwen 粵語 ASR 原文（無對白寫 \"\"）",
+    "speaker": "C02/(S2)",
+    "expectedSpeaker": "C02/(S2)",
+    "speakerMatch": true,
+    "repetitionFree": true,
+    "femaleVoiceSweet": true,
+    "notes": "台詞與前後鏡不重複、女聲甜美圓潤唔尖的證據"
+  },
+  "camera": {
+    "cutFromPrev": "承接上一鏡的內容",
+    "cutToNext": "交給下一鏡的內容",
+    "axisMatch": true,
+    "noJumpOrBleed": true,
+    "logicOk": true,
+    "notes": "鏡頭運動／景別／視線／道具狀態承接證據＋幀號"
+  },
+  "action": {
+    "stateIn": "...",
+    "stateOut": "...",
+    "stateChainOk": true,
+    "physicalPlausibility": true,
+    "propContinuity": true,
+    "causeEffectOk": true,
+    "notes": "動作因果、物理、道具／食材連續性的證據（含幀號）"
+  },
+  "evidenceFrames": ["frames/shot01/f_000001.jpg", "frames/shot01/f_000054.jpg"],
+  "issues": []
+}
+```
+
+6. **全片匯總 `T-008/logicContinuity_<stage>.json`**：由各鏡人手 findings 匯總，必含 `overall`（PASS／FAIL）、`shots[]`（`code`、`verdict`、`videoSha256`、`summary`、`issues`）、`dialogueMatrix[]`（每句計劃 vs ASR vs 說話人 vs 是否重複）、`continuityChain[]`（A1→A2→…→A30 的 stateOut→stateIn 與 cut 類型）、`fails[]`。`auditIntegrityCheck.mjs` 見到此檔即硬檢：每鏡 `logicContinuityAudit.status=PASS`、各項 boolean 全 true、`evidenceFrames≥2` 實檔存在、summary 每鏡 PASS 且 `videoSha256` 對當前成片；缺／FAIL → 該鏡 FAIL、overall FAIL，gate 不得 PASS。
+7. **Gate 報告**：Gate 1／二采交付報告必加「鏡頭連貫性＋動作邏輯」一節（H3 `(Sx)` 格式核對結果、逐鏡台詞矩陣（重複=0）、動作邏輯逐鏡 PASS、白模 vs prompt 根因註記），並同 `auditReport.html` 一併交付。
+
 ### 步驟 4：逐項檢查（詳見 `references/auditChecklist.md`）
 
 至少檢查以下大類，**每一類都要主動找問題**，不要只找明顯大錯：
