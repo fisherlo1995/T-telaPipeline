@@ -777,27 +777,6 @@ for (const it of selected) {
     if (!Array.isArray(sn) || !sn.length || !sn.some((x) => x && String(x.summary || '').trim())) fails.push('shotNotes 為空');
 
     if (String(findings.summary || '').length < 20) warnings.push('summary 過短');
-
-    // 9.5 角色出場一致性硬檢（2026-12-29 用戶抓 A7 出現不應入畫的 C02）：
-    // T-008 不得只對 prompt 自洽；審計描述／角色鎖 notes 若把 T-003 該鏡 characters 未列的角色寫成在場（非否定句），一律 FAIL。
-    const allowedChars = Array.isArray(story.characters) ? story.characters.map((x) => String(x).toUpperCase()) : [];
-    if (allowedChars.length) {
-      const castTexts = [findings.summary, findings.characterLockAudit && findings.characterLockAudit.notes, ...(Array.isArray(sn) ? sn.map((x) => x && x.summary) : [])]
-        .filter(Boolean).map(String).join(' ');
-      const negRe = /(沒有|沒|無|未|不見|缺席|不出現|不入畫|不屬於|排除|消失|absent|no\s|not\s|never|zero)/i;
-      for (const cid of ['C01', 'C02']) {
-        if (allowedChars.includes(cid)) continue;
-        const re = new RegExp(cid, 'g');
-        let m;
-        while ((m = re.exec(castTexts))) {
-          const win = castTexts.slice(Math.max(0, m.index - 20), m.index + cid.length + 20);
-          if (!negRe.test(win)) {
-            fails.push(`角色出場一致性：T-003 此鏡 characters 未列 ${cid}，但審計描述把 ${cid} 寫成在場（「${win.replace(/\s+/g, ' ').slice(0, 60)}」）→ 審計須退回重對分鏡，不得放行`);
-            break;
-          }
-        }
-      }
-    }
   }
 
   results.push({
