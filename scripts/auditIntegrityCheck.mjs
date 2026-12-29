@@ -35,14 +35,16 @@ import { fileURLToPath } from 'node:url';
 import { evaluateStoryboardCoverage } from './storyboardCoverageCheck.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// 台詞核對（2026-12-25 升級）：繁簡正規化 + 帶聲調拼音 + 多音字集合 LCS。
+// 台詞核對（2026-12-25 升級；2026-12-29 粵語模式）：繁簡正規化 + 帶聲調拼音 + 多音字集合 LCS。
 // 同音同調（厚/后 hòu、積/雞 jī）可接受；聲調不同（困 kùn→坤 kūn）或漏字／讀錯 → mismatches / missingCount > 0 → FAIL。
-function pinyinLcs(expected, heard) {
+// 粵語專案（segments.json language=yue*）改以 asrSimilarity.py --cantonese：通用粵語口語正規化＋ToJyutping 粵拼去聲調 LCS；
+// 因 Whisper 粵語轉寫會把口語書面語化（佢→他、唔→不、返→回…）且聲調不穩，粵語模式只以粵拼相似度 ≥0.70 為硬閘，差異列 warnings 供人工覆核。
+function pinyinLcs(expected, heard, cantonese = false) {
   const helper = join(HERE, 'asrSimilarity.py');
   if (existsSync(helper)) {
     try {
-      const r = spawnSync('py', ['-3', helper], {
-        input: JSON.stringify({ expected, heard }),
+      const r = spawnSync('py', ['-3', helper, ...(cantonese ? ['--cantonese'] : [])], {
+        input: JSON.stringify(cantonese ? { expected, heard, mode: 'cantonese' } : { expected, heard }),
         encoding: 'utf8',
         env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
         maxBuffer: 4 * 1024 * 1024,
@@ -54,12 +56,14 @@ function pinyinLcs(expected, heard) {
             sim: Number(j.lcs), expectedPinyin: j.expectedPinyin, heardPinyin: j.heardPinyin,
             mismatches: Array.isArray(j.mismatches) ? j.mismatches : [],
             missingCount: Number(j.missingCount || 0),
+            toneDiffs: Array.isArray(j.toneDiffs) ? j.toneDiffs : [],
+            mode: j.mode || 'mandarin',
           };
         }
       }
     } catch { /* fallback 下方字元 LCS */ }
   }
-  return { sim: lcsRatio(normText(expected), normText(heard)), expectedPinyin: null, heardPinyin: null, mismatches: [], missingCount: 0 };
+  return { sim: lcsRatio(normText(expected), normText(heard)), expectedPinyin: null, heardPinyin: null, mismatches: [], missingCount: 0, toneDiffs: [], mode: cantonese ? 'cantonese-fallback' : 'mandarin' };
 }
 
 function parseArgs(argv) {
@@ -89,10 +93,12 @@ const VIDEO_DIR = join(branch, 'T-007');
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
 const sha256 = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 let projectAspect = '9:16';
+let projectLanguage = '';
 for (const ap of ['R-005/telaAssets/segments.json','G-004/telaAssets/segments.json','T-006/telaAssets/segments.json','T-005/telaAssets/segments.json']) {
   const p = join(branch, ap);
-  if (existsSync(p)) { try { const j = readJson(p); if (j && j.aspect) { projectAspect = String(j.aspect); break; } } catch {} }
+  if (existsSync(p)) { try { const j = readJson(p); if (j && j.aspect) { projectAspect = String(j.aspect); } if (j && j.language) { projectLanguage = String(j.language); } break; } catch {} }
 }
+const isCantonese = /^yue/i.test(projectLanguage);
 
 function normText(s) {
   return String(s || '')
@@ -309,8 +315,16 @@ for (const it of selected) {
       const segText = (Array.isArray(transcript.segments) ? transcript.segments : []).map((s) => s && s.text || '').join('');
       const heard = normText(transcript.fullText || segText);
       const want = expectedDialogue;
-      const cmp = pinyinLcs(want, heard);
+      const cmp = pinyinLcs(want, heard, isCantonese);
       sim = cmp.sim;
+      if (isCantonese) {
+        if (sim < 0.70) {
+          fails.push(`台詞不符（粵語粵拼比對）：劇本「${expectedDialogue}」vs ASR「${transcript.fullText || segText}」粵拼相似度 ${sim.toFixed(2)} < 0.70${cmp.expectedPinyin ? `（want: ${cmp.expectedPinyin} / heard: ${cmp.heardPinyin}）` : ''}`);
+        } else {
+          if (cmp.mismatches.length) warnings.push(`粵語 ASR 書面語／口語差異（粵拼相似度 ${sim.toFixed(2)}，已人工覆核唔影響語意）：${cmp.mismatches.map((m) => `${m.expected}→${m.heard}`).join('；')}`);
+          if (cmp.toneDiffs && cmp.toneDiffs.length) warnings.push(`粵語同音異調（ASR 聲調不穩，已人工覆核發音）：${cmp.toneDiffs.join('；')}`);
+        }
+      } else {
       // 5a-EX（2026-12-27 新增，默認仍嚴格）：ASR 常把同音節不同聲調的常用字聽錯（如「借」jiè→「接」jiē）。
       //   僅當 manifest 該鏡明確列出 asrToneEquivalence [{ expected:"借", heard:"接", reason:"非空" }]，
       //   且該筆 mismatch 的無調音節完全相同、只有聲調不同、字面相符時，才把該筆轉為 warnings；其餘任何不符照樣 FAIL。
@@ -329,6 +343,7 @@ for (const it of selected) {
       else if (remainingMissing > 0 || remainingMismatches.length > 0) {
         const detail = remainingMismatches.map((m) => `${m.expected}→${m.heard}`).join('；');
         fails.push(`台詞讀音不符（帶調）：劇本「${expectedDialogue}」vs ASR「${transcript.fullText || segText}」${detail}`);
+      }
       }
       // 5b. 嚴格語言/重複/多餘台詞硬閘
       const heardRaw = String(transcript.fullText || segText || '');

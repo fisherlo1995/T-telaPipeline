@@ -236,6 +236,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 4. 逐項檢查（人臉崩潰、身份服裝、動作解剖、場景、道具、物理、跨鏡、風格、技術瑕疵、文字 Logo、廣告法、提示詞一致性、音訊、敘事、真人感、表演、台詞合理性、17b–17v 專項、音效環境音對白）。
    - **跨鏡場景錨點核對（必做）**：同 scene 全部鏡抽首／中／末幀與 anchor 拼成 `T-008\shots\_scene\<scene>\compare.jpg` 並用 Read 看；逐項勾核 8 項（床／床頭櫃／壁燈／窗／插座／人物站位／道具／無鏡像）→ 寫入 `auditFindings.json.sceneAnchorCheck`；任一 FAIL → 該鏡 FAIL 且 `issues` 標 `sceneDrift`。只抄「場景鎖 ✓」＝審計無效（見 `references/scene-anchor-and-spatial-continuity.md` §6）。
    - **物理／空間合理性**：重力、家具與人體尺度、遮擋、光源方向、180° 軸線（世界坐標）都要對。
+   - **粵語專案 ASR 台詞閘（2026-12-29 新增）**：若 `R-005/telaAssets/segments.json` 的 `language` 為 `yue-*`（粵語），`auditIntegrityCheck.mjs` 自動改用 `asrSimilarity.py --cantonese`——通用粵語口語↔書面語正規化（佢/他、仲/還、唔/不、返/回、嚟/來、咩/嗎、呢/這、嘅/的、咗/了、攞/拿、喺/在、哋/們、冇/沒…）＋ToJyutping 粵拼去聲調 LCS，硬閘為粵拼相似度 ≥0.70；`mismatches`／`toneDiffs` 列 warnings 供逐鏡人工覆核（不逐句硬改、不造假 PASS；<0.70 或重複／多字照樣 FAIL）。`T-008/shots/<code>/transcript.json` 必須用 faster-whisper `large-v3-turbo` `language=yue` 重跑覆寫；無台詞鏡用 `vad_filter=True`、不帶 initial_prompt 避免幻聽中文（見 `references/audit-guide.md`）。
 5. 寫 `T-008\shots\<code>\auditFindings.json`（`verdict: "PASS"` 或 `"FAIL"`、`issues`、`coverage`…），再出報告：
    ```powershell
    node skills\T-telaPipeline\scripts\renderAuditReport.mjs --auditDir "<branch>\T-008\shots\<code>"
