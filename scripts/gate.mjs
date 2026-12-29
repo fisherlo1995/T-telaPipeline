@@ -272,7 +272,7 @@ function printStatus() {
     line(`\n下一步建議（G 系列首輪一采台詞審閱版 — 唔做 T-008 審計；交付用帶鏡號副本 master_first_labeled.mp4）：`);
     const dvReview = deliveryState('review');
     if (dvReview.state === 'delivered' && c.done === c.total && c.pass > 0) {
-      line(`  → 台詞審閱版已於 ${dvReview.rec.deliveredAt} 交付（帶鏡號副本 ${dvReview.rec.displayFile || 'master_first_labeled.mp4'}｜母版 sha256=${String(dvReview.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆：修改 → 改劇本／分鏡／提示詞三層＋check PASS＋sync → 只重抽受影響鏡 → shotConcat --skipAuditGate → 再 FileBatchUpload／<RichMediaCard>／gate.mjs deliver --stage review；「通過」→ 寫 ${series.scriptStep}/script.json approval.status="approved" → T-008 逐鏡審計 → Gate 1`);
+      line(`  → 台詞審閱版已於 ${dvReview.rec.deliveredAt} 交付（${dvReview.rec.displayFile ? `帶鏡號副本 ${dvReview.rec.displayFile}` : '母版 master_first.mp4（舊交付，無帶鏡號副本）'}｜母版 sha256=${String(dvReview.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆：修改 → 改劇本／分鏡／提示詞三層＋check PASS＋sync → 只重抽受影響鏡 → shotConcat --skipAuditGate → 再 FileBatchUpload／<RichMediaCard>／gate.mjs deliver --stage review；「通過」→ 寫 ${series.scriptStep}/script.json approval.status="approved" → T-008 逐鏡審計 → Gate 1`);
       return;
     }
     if (c.done === 0) {
@@ -320,7 +320,7 @@ function printStatus() {
   } else {
     const dvFinal = deliveryState('final');
     if (dvFinal.state === 'delivered') {
-      line(`  → 完整成片帶鏡號副本 ${dvFinal.rec.displayFile ? dvFinal.rec.displayFile.split(/[\\/]/).pop() : 'final_master_labeled.mp4'} 已於 ${dvFinal.rec.deliveredAt} 交付（母版 sha256=${String(dvFinal.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆；收到修改意見先改，否則流程完成（發布用 S-socialPublish）`);
+      line(`  → ${dvFinal.rec.displayFile ? `完整成片帶鏡號副本 ${dvFinal.rec.displayFile.split(/[\\/]/).pop()}` : '完整成片母版 final_master.mp4（舊交付，無帶鏡號副本）'} 已於 ${dvFinal.rec.deliveredAt} 交付（母版 sha256=${String(dvFinal.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆；收到修改意見先改，否則流程完成（發布用 S-socialPublish）`);
     } else {
       line(`  → 完整成片 T-009\\final_master.mp4 已存在${dvFinal.state === 'stale' ? '（舊交付已失效，要重新發送）' : ''}：先跑 node skills/T-telaPipeline/scripts/shotLabelPreview.mjs --folder "${branch}" --stage final（gate.mjs deliver 亦會自動生成）→ FileBatchUpload → <RichMediaCard> 發帶鏡號副本 final_master_labeled.mp4＋報告 → node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\\bgmCoverReport.md|封面>" → 立即結束回覆（交付即停），等用戶回覆`);
     }
