@@ -65,10 +65,14 @@ for (let i = 0; i < group.length; i += 1) {
   if (segmentAll[expectIdx]?.code !== group[i].code) fail(`批次必須是段內連續鏡頭：${group.map((g) => g.code).join(',')} 不連續`);
 }
 
-const startFrame = Number(group[0].timelineStartFrame);
-const endFrame = Number(group[group.length - 1].timelineEndFrame);
+const segOrigin = Number(segmentAll[0].timelineStartFrame);
+const startFrameGlobal = Number(group[0].timelineStartFrame);
+const endFrameGlobal = Number(group[group.length - 1].timelineEndFrame);
+// 段母版從 0 幀起算；timelineStartFrame/EndFrame 是全片座標，切來源時扣掉該段起點（B 段 740 起）
+const startFrame = startFrameGlobal - segOrigin;
+const endFrame = endFrameGlobal - segOrigin;
 const groupFrames = group.reduce((sum, it) => sum + Number(it.frames), 0);
-if (endFrame - startFrame !== groupFrames) fail(`批次幀數不一致：timelineStart..End=${startFrame}..${endFrame} vs 合計 ${groupFrames}`);
+if (endFrame - startFrame !== groupFrames) fail(`批次幀數不一致：全片 ${startFrameGlobal}..${endFrameGlobal} → 段內 ${startFrame}..${endFrame} vs 合計 ${groupFrames}`);
 
 const master = segmentMasterFile(videoDir, segId, 'first');
 if (!existsSync(master)) fail(`找不到段 ${segId} 一采母版：${master}`);
