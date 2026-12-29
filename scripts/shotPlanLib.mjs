@@ -547,6 +547,20 @@ export function shotAuditPassed(branchDir, code, stage) {
 }
 
 export function probeFrameCount(file) {
+  // 2026-12-29 Windows 修正：先讀容器 nb_frames（免 -count_frames 全程掃描）；若無 nb_frames 才回退 -count_frames。
+  // 背景：本機 Node spawnSync('ffprobe', -count_frames) 掃 1703 幀白模母版時，Windows Job 約 1 秒即把父 Node 整棵終止（exit -1、無錯誤堆疊），
+  // 導致 coverage／shotQueue 靜默退出；header nb_frames 已足夠精確（DASH/MP4 寫入 nb_frames），保留 fallback 兼容無 header 檔。
+  const quick = spawnSync('ffprobe', [
+    '-v', 'error', '-select_streams', 'v:0',
+    '-show_entries', 'stream=nb_frames', '-of', 'json', file,
+  ], { encoding: 'utf8', windowsHide: true });
+  if (quick.status === 0) {
+    try {
+      const stream = JSON.parse(quick.stdout || '{}').streams?.[0] || {};
+      const b = parseInt(String(stream.nb_frames || '').trim(), 10);
+      if (Number.isFinite(b) && b > 0) return b;
+    } catch { /* fall through to -count_frames */ }
+  }
   const run = spawnSync('ffprobe', [
     '-v', 'error', '-select_streams', 'v:0', '-count_frames',
     '-show_entries', 'stream=nb_read_frames,nb_frames', '-of', 'json', file,
