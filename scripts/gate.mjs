@@ -16,6 +16,7 @@
 //   - upscale 沒有 shotQueue --approve（只支援 first|second），所以 Gate 3 由本檔 gateApprovals.json 的 gates.upscale 記錄（含 master_upscale.mp4 的 SHA-256、shotDigest、當時的 approvals.second.masterSha256）。
 //   - verify 會比對現時檔案：任何一采／二采／超分改動或母版重新合成 → 舊確認自動作廢。
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
