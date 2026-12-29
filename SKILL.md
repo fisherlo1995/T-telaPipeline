@@ -265,7 +265,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 
 ### Step 4 — 合成一采母版 + Gate 1
 
-> **R 系列**：Step 1Z 台詞審閱版經用戶明確「通過」並寫好 `R-003/script.json.approval.status="approved"` 之後，完成 Step 2（T-008 逐鏡審計，全鏡 PASS）／Step 3 修改後，先行使本步；今次 `shotConcat --stage first --segment all` **唔加 `--skipAuditGate`**，然後照 Gate 1 發送／等待。
+> **R 系列（2026-12-30 用戶定）**：不設 Step 1Z 台詞審閱版——一采完成後直接 Step 2 T-008 逐鏡審計全 PASS，之後直接行本步 `shotConcat --stage first --segment all`（唔加 `--skipAuditGate`）→ 自動生成帶鏡號副本 `T-007\delivery\master_first_labeled.mp4` → Gate 1 發帶鏡號副本。
 
 ```powershell
 node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all
