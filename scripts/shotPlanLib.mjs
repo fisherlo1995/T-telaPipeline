@@ -2,7 +2,8 @@
 // 設計依據：TELA chain 無重疊幀（0 幀），上一鏡最後一幀（frame N-1）作下一鏡 firstFrame keyframe，拼接為各鏡整段首尾相加。
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
