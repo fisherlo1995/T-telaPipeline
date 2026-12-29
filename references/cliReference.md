@@ -160,9 +160,9 @@ node T-telaPipeline/scripts/telaGenerate.mjs 超分 --folder "<分支目錄>" \
   --source "<分支目錄>/T-007/A_second.mp4" --noAutoAudit
 
 # 分階段 Gate（含人工確認）：
-#   一采全 PASS → shotConcat --stage first --segment all → 發 master_first.mp4 給用戶確認
+#   一采全 PASS → shotConcat --stage first --segment all → 發帶鏡號副本 T-007\delivery\master_first_labeled.mp4 給用戶確認
 #   → 用戶確認後 shotQueue.mjs --approve first --note "..." → 二采 --stage second --auto（每段 1 個整段 job）
-#   → 二采全 PASS → shotConcat --stage second --segment all → 發 master_second.mp4 給用戶審批
+#   → 二采全 PASS → shotConcat --stage second --segment all → 發帶鏡號副本 T-007\delivery\master_second_labeled.mp4 給用戶審批
 #   → 用戶說通過後 shotQueue.mjs --approve second --note "..." → 超分 --stage upscale --auto（每段 1 個整段 job）
 # 問題鏡才由 shotQueue.mjs --stage first|second|upscale --code <鏡> --force 單鏡重抽，不整段重跑。
 

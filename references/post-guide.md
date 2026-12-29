@@ -502,10 +502,10 @@ node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<
 
 ### 步驟 9：完整成片交付（交付即停，2026-12-25 用戶定）
 
-- 用 `FileBatchUpload` 上傳 `<分支目錄>\T-009\final_master.mp4` 取 URL → 最終回覆放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（移動端睇得到；唔可以只貼本機路徑）**＋ `present_files` 發報告（必發，唔可以只發 MP4）：`T-009\bgmCoverReport.md`、`coverSheet.jpg`／主封面、`caption.md`／`hashtags.json`** ＋ 正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步）→ 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<分支目錄>" --stage final --url "<URL>" --reports "<T-009\bgmCoverReport.md|coverSheet.jpg>"` → **立即結束回覆，等用戶回覆（修改意見／通過）**；未收到用戶回覆前不得喺同一輪再開新任務或繼續輪詢。
-- 用戶回覆修改 → 改後重新合成、重新發送、重新 `gate.mjs deliver --stage final`（母版 SHA-256 一變，舊交付自動作廢，`gate.mjs status` 會顯示「舊交付已失效」）。
+- **帶鏡號副本（2026-12-30 用戶定）**：`gate.mjs deliver --stage final` 會自動經 `shotLabelPreview.mjs --stage final` 生成 `<分支目錄>\T-009\final_master_labeled.mp4`（母版 `final_master.mp4` 保持乾淨；唔可以發母版）。用 `FileBatchUpload` 上傳 `<分支目錄>\T-009\final_master_labeled.mp4`（帶鏡號副本）取 URL → 最終回覆放 `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>`（移動端睇得到；唔可以只貼本機路徑）**＋ `present_files` 發報告（必發，唔可以只發 MP4）：`T-009\bgmCoverReport.md`、`coverSheet.jpg`／主封面、`caption.md`／`hashtags.json`** ＋ 正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步；畫面左上角已標鏡號）→ 跑 `node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<分支目錄>" --stage final --url "<URL>" --reports "<T-009\bgmCoverReport.md|coverSheet.jpg>"` → **立即結束回覆，等用戶回覆（修改意見／通過）**；未收到用戶回覆前不得喺同一輪再開新任務或繼續輪詢。
+- 用戶回覆修改 → 改後重新合成、重新發送（重新生成帶鏡號副本）、重新 `gate.mjs deliver --stage final`（母版 SHA-256 一變，舊交付與帶鏡號副本自動作廢，`gate.mjs status` 會顯示「舊交付已失效」）。
 - 若上一個豆包會話已超時：TELA 本機隊列照跑；用戶喺對話回覆後第一件事跑 `node skills\T-telaPipeline\scripts\gate.mjs status --folder "<分支目錄>"`，由磁盤（`deliveryState.json`／`shotQueue.json`／`gateApprovals.json`）接續，唔靠聊天記憶。
-- 同系列母版交付次序：一采母版 `T-007\master_first.mp4` → 二采母版 `T-007\master_second.mp4` → 超分母版 `T-007\master_upscale.mp4` → 完整成片 `T-009\final_master.mp4`；每支都係發完即停、等用戶回覆再繼續。
+- 同系列帶鏡號副本交付次序（2026-12-30 用戶定：所有交付都用帶鏡號副本）：一采 `T-007\delivery\master_first_labeled.mp4` → 二采 `T-007\delivery\master_second_labeled.mp4` → 超分 `T-007\delivery\master_upscale_labeled.mp4` → 完整成片 `T-009\final_master_labeled.mp4`；每支都係發完即停、等用戶回覆再繼續。乾淨母版 `master_*.mp4`／`final_master.mp4` 只作審計／二采／超分／T-009 輸入。
 
 ## 重要原則
 
