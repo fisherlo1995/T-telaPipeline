@@ -5,15 +5,20 @@
 // 用法：
 //   node shotConcat.mjs --folder "<分支目錄>" --stage first|second|upscale [--segment A|B|all]
 //   node shotConcat.mjs --folder "<分支目錄>" --stage first --replace A5=<新片段.mp4> [--outName A_first_fix]
+// 2026-12-30 用戶定：--segment all 拼完全片母版後自動生成「帶鏡號審閱副本」T-007\delivery\master_<stage>_labeled.mp4；
+//   只係交付副本，母版 master_<stage>.mp4 保持乾淨（二采／超分來源＝段母版 A_first.mp4／A_second.mp4 不變）；--noLabelPreview 可停用。
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   STAGES, STAGE_LABEL, loadQueueState, probeMedia, extractFirstFrame, extractLastFrame, nowIso,
 } from './shotPlanLib.mjs';
 import { evaluateStoryboardCoverage } from './storyboardCoverageCheck.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv) {
   const out = {};
