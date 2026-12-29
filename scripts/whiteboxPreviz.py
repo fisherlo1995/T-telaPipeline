@@ -1742,6 +1742,11 @@ def build_fx(entry, idx, frames):
         body = add_sphere("FX_%02d_BODY" % idx, 1.0, (0, 0, 0), color)
         body.parent = root
         body.matrix_parent_inverse = root.matrix_world.inverted()
+    elif kind == "column":  # 單一連續接地粉柱（z=0 地面、scale≈1；見 COLUMN_CLUSTER）
+        for k, (cx, cy, cz, r) in enumerate(COLUMN_CLUSTER):
+            blob = add_sphere("FX_%02d_C%02d" % (idx, k), max(0.05, r), (cx, cy, cz), color, ico=True)
+            blob.parent = root
+            blob.matrix_parent_inverse = root.matrix_world.inverted()
     else:
         for k, (cx, cy, cz, r) in enumerate(PUFF_CLUSTER):
             blob = add_sphere("FX_%02d_B%02d" % (idx, k), max(0.05, r * 0.42), (cx, cy, cz), color, ico=True)
