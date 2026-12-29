@@ -471,7 +471,14 @@ export function buildQueueState(branchDir) {
 export function loadQueueState(branchDir, { create = true } = {}) {
   const file = queueFile(branchDir);
   if (existsSync(file)) {
-    const state = JSON.parse(readFileSync(file, 'utf8'));
+    // 讀取重試：舊版寫入非原子，並行時可能短暫讀到半份 JSON
+    let state = null;
+    let lastErr = null;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      try { state = JSON.parse(readFileSync(file, 'utf8')); lastErr = null; break; }
+      catch (e) { lastErr = e; try { spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},120)']); } catch { /* ignore */ } }
+    }
+    if (lastErr) throw lastErr;
     if (state && (state.mode === 'storyboard' || state.mode === 'perShot') && Array.isArray(state.items) && state.items.length) {
       // 舊版逐鏡佇列（mode=perShot／version 3）自動升級欄位；既有逐鏡資料保留，新流程用 --stage first --segment A --force 重跑分段 storyboard
       state.version = Math.max(Number(state.version) || 3, 4);
@@ -522,7 +529,15 @@ export function saveQueueState(branchDir, state) {
   state.updatedAt = nowIso();
   const file = queueFile(branchDir);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  // 原子寫：多個批次進程並行時，避免其他進程讀到寫到一半的 JSON（2026-12-30 事故：C 段 loadQueueState JSON.parse 失敗）
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+    renameSync(tmp, file);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch { /* ignore */ }
+    throw e;
+  }
 }
 
 export function expectedStageFile(videoDir, code, stage) {
