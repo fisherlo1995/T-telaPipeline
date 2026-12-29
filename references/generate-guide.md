@@ -262,8 +262,8 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
      每段以 `shotConcat --stage second --segment <seg>` 重建 `A_second.mp4`，呼叫 `telaGenerate 超分 --folder <分支> --source <A_second.mp4> --noAutoAudit`——**整段一個超分 job**；完成後按 frames 切回 `A1_upscale.mp4…` 供 T-008 逐鏡審計。超分問題鏡才 `--stage upscale --code A5 --force`（來源＝該鏡已通過二采分鏡檔 `A5_second.mp4`，單鏡超分），其餘鏡不動。
    - **全片母版拼接（0 幀重疊、frame-exact）**：`shotConcat.mjs` 把目前佇列中各鏡該階段成片按 A1→A2→…→B1… 順序直接首尾相加（與 TELA `--shots` 相同：無重疊幀、不丟幀、不 crossfade；總幀數驗證＝Σ 各鏡 `frames`）：
      ```bash
-     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage first --segment all       # → T-007/master_first.mp4（＋自動生成 T-007\delivery\master_first_labeled.mp4）（發帶鏡號副本 master_first_labeled.mp4）
-     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage second --segment all      # → T-007/master_second.mp4（＋自動生成 T-007\delivery\master_second_labeled.mp4）（發帶鏡號副本 master_second_labeled.mp4）
+     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage first --segment all       # → T-007/master_first.mp4（發帶鏡號副本 T-007\delivery\master_first_labeled.mp4）
+     node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage second --segment all      # → T-007/master_second.mp4（發帶鏡號副本 T-007\delivery\master_second_labeled.mp4）
      node T-telaPipeline/scripts/shotConcat.mjs --folder "<分支目錄>" --stage upscale --segment all     # → T-007/master_upscale.mp4（Gate 3 發帶鏡號副本 master_upscale_labeled.mp4）
      ```
      段母版：`--segment A` → `A_first.mp4`／`A_second.mp4`／`A_upscale.mp4`（供整段二采／超分 job 作來源）。拼接同時抽邊界檢查圖到 `T-008/shots/boundaries/<stage>/`，報告存 `T-007/masters/<name>.json`。**只重做問題鏡該階段後，重新 `shotConcat --stage <該階段>` 即只替換該鏡**（其他鏡成片保持不變）。
