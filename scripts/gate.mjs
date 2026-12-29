@@ -163,7 +163,7 @@ function deliveryLine(stage) {
     return '交付：舊交付已失效（母版內容已變，要重新發送＋gate.mjs deliver，並附最新報告）';
   }
   if (dv.state === 'missing') return '交付：交付後母版檔案不見了（要重新合成＋發送）';
-  return '交付：尚未記錄發送（FileUpload 帶鏡號副本 → RichMediaCard 後要跑 gate.mjs deliver，並用 --reports 附報告）';
+  return '交付：尚未記錄發送（FileBatchUpload 帶鏡號副本 → RichMediaCard 後要跑 gate.mjs deliver，並用 --reports 附報告）';
 }
 
 function stageCounts(state, stage) {
