@@ -170,7 +170,7 @@ async function waitJob(jobId) {
   while (Date.now() < deadline) {
     let payload = null;
     try { payload = await (await fetch(`${TELA_BASE}/api/jobs`)).json(); } catch { /* 服務重啟中，等 */ }
-    const j = payload?.jobs?.find((x) => x.id === jobId);
+    const j = payload?.jobs?.find((x) => x.id === jobId || (jobId && x.id.startsWith(jobId)));
     if (j && ['completed', 'failed', 'cancelled'].includes(j.status)) return j;
     const p = j ? `${j.status} ${j.progress || 0}%` : '尚未出現在佇列';
     if (p !== last) { log(`等待 job ${jobId.slice(0, 8)}：${p}`); last = p; }
