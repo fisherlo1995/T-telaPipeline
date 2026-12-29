@@ -256,33 +256,29 @@ function printStatus() {
       line(`  ${deliveryLine('final')}`);
     }
   }
-  // G／R 系列首輪一采台詞審閱版（R／G 技能把台詞審閱移到 T 一采後）：
-  // <branch>\G-002\script.json（G 系列）或 <branch>\R-003\script.json（R 系列）存在且 approval.status 未 approved
-  // → 唔做 T-008 審計，直接合成 master_first 發 MP4＋逐鏡台詞表。
+  // G 系列首輪一采台詞審閱版（2026-12-30 用戶定：只有 G 系列；R 技能不設劇本審閱版，直接一采→T-008 審計全 PASS→Gate 1）：
+  // <branch>\G-002\script.json 存在且 approval.status 未 approved → 唔做 T-008 審計，直接合成 master_first 發帶鏡號副本 MP4＋逐鏡台詞表。
   const gScriptFile = join(branch, 'G-002', 'script.json');
-  const zScriptFile = join(branch, 'R-003', 'script.json');
   const series = existsSync(gScriptFile)
     ? { key: 'G', label: 'G 系列', scriptFile: gScriptFile, scriptStep: 'G-002', dirs: 'G-002／G-003／G-004', check: 'g-check-*', dialogue: 'skills\\剧本生成技能\\G-剧情带货15秒技能\\scripts\\g-dialogue-list.mjs' }
-    : (existsSync(zScriptFile)
-      ? { key: 'Z', label: 'R 系列', scriptFile: zScriptFile, scriptStep: 'R-003', dirs: 'R-003／R-004／R-005', check: 'z-check-*', dialogue: 'skills\\R-remakeWorkflow\\scripts\\r-dialogue-list.mjs' }
-      : null);
+    : null;
   const seriesScriptFile = series ? series.scriptFile : '';
   const seriesScript = series ? readJson(seriesScriptFile) : null;
   if (seriesScript && String(seriesScript.approval?.status || 'pending') !== 'approved') {
     const c = stageCounts(state, 'first');
-    line(`\n下一步建議（${series.label}首輪一采台詞審閱版 — 唔做 T-008 審計）：`);
+    line(`\n下一步建議（G 系列首輪一采台詞審閱版 — 唔做 T-008 審計；交付用帶鏡號副本 master_first_labeled.mp4）：`);
     const dvReview = deliveryState('review');
     if (dvReview.state === 'delivered' && c.done === c.total && c.pass > 0) {
-      line(`  → 台詞審閱版已於 ${dvReview.rec.deliveredAt} 交付（master_first.mp4｜sha256=${String(dvReview.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆：修改 → 改劇本／分鏡／提示詞三層＋check PASS＋sync → 只重抽受影響鏡 → shotConcat --skipAuditGate → 再 FileBatchUpload／<RichMediaCard>／gate.mjs deliver --stage review；「通過」→ 寫 ${series.scriptStep}/script.json approval.status="approved" → T-008 逐鏡審計 → Gate 1`);
+      line(`  → 台詞審閱版已於 ${dvReview.rec.deliveredAt} 交付（帶鏡號副本 ${dvReview.rec.displayFile || 'master_first_labeled.mp4'}｜母版 sha256=${String(dvReview.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆：修改 → 改劇本／分鏡／提示詞三層＋check PASS＋sync → 只重抽受影響鏡 → shotConcat --skipAuditGate → 再 FileBatchUpload／<RichMediaCard>／gate.mjs deliver --stage review；「通過」→ 寫 ${series.scriptStep}/script.json approval.status="approved" → T-008 逐鏡審計 → Gate 1`);
       return;
     }
     if (c.done === 0) {
-      line(`  → 一采：node skills\\T-telaPipeline\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改／通過`);
+      line(`  → 一采：node skills\\T-telaPipeline\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --auto → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發帶鏡號副本 master_first_labeled.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改／通過`);
     } else if (c.done < c.total) {
       const missing = (state.items || []).filter((it) => { const info = it.stages?.first || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
-      line(`  → 一采只補做未完成鏡 ${missing.join(',')}：node skills\\T-telaPipeline\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 全片 done 後 shotConcat.mjs --stage first --segment all --skipAuditGate → 發 master_first.mp4＋逐鏡台詞表 → gate.mjs deliver --stage review --url "<URL>"`);
+      line(`  → 一采只補做未完成鏡 ${missing.join(',')}：node skills\\T-telaPipeline\\scripts\\shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 全片 done 後 shotConcat.mjs --stage first --segment all --skipAuditGate → 發帶鏡號副本 master_first_labeled.mp4＋逐鏡台詞表 → gate.mjs deliver --stage review --url "<URL>"`);
     } else {
-      line(`  → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發 master_first.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改（可改台詞，亦可改劇本／分鏡：加減鏡、改鏡長、改切點 → 同步改 ${series.dirs} 及 script/storyboard，重算 17k+5、code、R 式分段 → ${series.check} PASS → sync → 只重抽受影響鏡；鏡數／時長／分段變就重建 shotQueue → shotConcat --skipAuditGate 重拼再發）；用戶明確「通過」後寫 ${series.scriptStep}/script.json approval.status="approved"（${series.check.replace('*', 'script')} PASS＋sync），之後才返 T-008 逐鏡審計 → Gate 1`);
+      line(`  → shotConcat.mjs --folder "${branch}" --stage first --segment all --skipAuditGate → FileBatchUpload → <RichMediaCard> 發帶鏡號副本 master_first_labeled.mp4＋逐鏡台詞表（node ${series.dialogue} "${branch}"）→ gate.mjs deliver --stage review --url "<URL>" → 立即結束回覆，等用戶回覆修改（可改台詞，亦可改劇本／分鏡：加減鏡、改鏡長、改切點 → 同步改 ${series.dirs} 及 script/storyboard，重算 17k+5、code、R 式分段 → ${series.check} PASS → sync → 只重抽受影響鏡；鏡數／時長／分段變就重建 shotQueue → shotConcat --skipAuditGate 重拼再發）；用戶明確「通過」後寫 ${series.scriptStep}/script.json approval.status="approved"（${series.check.replace('*', 'script')} PASS＋sync），之後才返 T-008 逐鏡審計 → Gate 1`);
     }
     return;
   }
