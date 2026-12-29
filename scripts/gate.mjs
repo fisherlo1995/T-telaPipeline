@@ -317,9 +317,9 @@ function printStatus() {
   } else {
     const dvFinal = deliveryState('final');
     if (dvFinal.state === 'delivered') {
-      line(`  → 完整成片 T-009\\final_master.mp4 已於 ${dvFinal.rec.deliveredAt} 交付（sha256=${String(dvFinal.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆；收到修改意見先改，否則流程完成（發布用 S-socialPublish）`);
+      line(`  → 完整成片帶鏡號副本 ${dvFinal.rec.displayFile ? dvFinal.rec.displayFile.split(/[\\/]/).pop() : 'final_master_labeled.mp4'} 已於 ${dvFinal.rec.deliveredAt} 交付（母版 sha256=${String(dvFinal.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆；收到修改意見先改，否則流程完成（發布用 S-socialPublish）`);
     } else {
-      line(`  → 完整成片 T-009\\final_master.mp4 已存在${dvFinal.state === 'stale' ? '（舊交付已失效，要重新發送）' : ''}：FileBatchUpload → <RichMediaCard> 發 final_master.mp4＋報告 → node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\\bgmCoverReport.md|封面>" → 立即結束回覆（交付即停），等用戶回覆`);
+      line(`  → 完整成片 T-009\\final_master.mp4 已存在${dvFinal.state === 'stale' ? '（舊交付已失效，要重新發送）' : ''}：先跑 node skills/T-telaPipeline/scripts/shotLabelPreview.mjs --folder "${branch}" --stage final（gate.mjs deliver 亦會自動生成）→ FileBatchUpload → <RichMediaCard> 發帶鏡號副本 final_master_labeled.mp4＋報告 → node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\\bgmCoverReport.md|封面>" → 立即結束回覆（交付即停），等用戶回覆`);
     }
   }
 }
