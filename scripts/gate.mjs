@@ -132,7 +132,18 @@ function deliveryState(stage) {
   let curSha = null;
   try { curSha = fileSha256(file); } catch {}
   if (!curSha) return { state: 'missing', rec };
-  if (rec.sha256 !== curSha) return { state: 'stale', rec, curSha };
+  if (rec.sha256 !== curSha) return { state: 'stale', rec, curSha, reason: 'masterChanged' };
+  // 2026-12-30：交付必須有「帶鏡號審閱副本」記錄，且副本要對得上現時母版（sidecar sourceSha256）
+  const copy = deliveredCopyTarget(stage);
+  if (!rec.displayFile || !rec.displaySha256) return { state: 'stale', rec, curSha, reason: 'noLabelCopy' };
+  if (!existsSync(rec.displayFile)) return { state: 'stale', rec, curSha, reason: 'labelMissing' };
+  let copySha = null;
+  try { copySha = fileSha256(rec.displayFile); } catch {}
+  if (copySha !== rec.displaySha256) return { state: 'stale', rec, curSha, reason: 'labelChanged' };
+  try {
+    const meta = JSON.parse(readFileSync(rec.displayMeta || copy.meta, 'utf8'));
+    if (meta.sourceSha256 !== curSha || meta.outputSha256 !== copySha) return { state: 'stale', rec, curSha, reason: 'labelStale' };
+  } catch { return { state: 'stale', rec, curSha, reason: 'labelMetaMissing' }; }
   return { state: 'delivered', rec, curSha };
 }
 
@@ -141,11 +152,17 @@ function deliveryLine(stage) {
   if (dv.state === 'delivered') {
     const rep = (dv.rec.reports || []).filter((r) => r && r.file && existsSync(r.file));
     const repTxt = rep.length ? `｜報告 ${rep.length} 份（${rep.map((r) => r.file.split(/[\\/]/).pop()).join('、')}）` : '｜⚠ 報告檔未找到（回覆正文要有完整交付摘要）';
-    return `交付：已發送 ${dv.rec.deliveredAt}｜sha256=${String(dv.rec.sha256).slice(0, 16)}…${repTxt}｜等用戶回覆`;
+    const copyName = dv.rec.displayFile ? dv.rec.displayFile.split(/[\\/]/).pop() : '';
+    const copyTxt = copyName ? `｜帶鏡號副本 ${copyName}（sha256=${String(dv.rec.displaySha256 || '').slice(0, 16)}…）` : '';
+    return `交付：已發送 ${dv.rec.deliveredAt}｜母版 sha256=${String(dv.rec.sha256).slice(0, 16)}…${copyTxt}${repTxt}｜等用戶回覆`;
   }
-  if (dv.state === 'stale') return '交付：舊交付已失效（母版內容已變，要重新發送＋gate.mjs deliver，並附最新報告）';
+  if (dv.state === 'stale') {
+    if (dv.reason && String(dv.reason).startsWith('label')) return '交付：舊交付已失效（帶鏡號副本缺失／過期／對不上母版，要重新 shotConcat／gate.mjs deliver 再發）';
+    if (dv.reason === 'noLabelCopy') return '交付：舊交付冇帶鏡號副本記錄（要重新 shotConcat／gate.mjs deliver 發帶鏡號副本）';
+    return '交付：舊交付已失效（母版內容已變，要重新發送＋gate.mjs deliver，並附最新報告）';
+  }
   if (dv.state === 'missing') return '交付：交付後母版檔案不見了（要重新合成＋發送）';
-  return '交付：尚未記錄發送（FileBatchUpload → RichMediaCard 後要跑 gate.mjs deliver，並用 --reports 附報告）';
+  return '交付：尚未記錄發送（FileUpload 帶鏡號副本 → RichMediaCard 後要跑 gate.mjs deliver，並用 --reports 附報告）';
 }
 
 function stageCounts(state, stage) {
