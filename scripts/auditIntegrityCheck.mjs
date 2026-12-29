@@ -217,6 +217,18 @@ function r13AnchorFor(code) {
 }
 
 // ── 逐鏡檢查 ──────────────────────────────────────────────────────────
+// logic-continuity gate（2026-12-29 漁兵衛退回後新增）：若專案已出 T-008/logicContinuity_<stage>.json（全片匯總），
+// 每鏡 auditFindings 必須有 logicContinuityAudit PASS，且匯總每鏡 verdict=PASS、videoSha256 對當前成片；
+// 未出此檔的舊專案不強檢（保持向後兼容）；本專案／新專案一律要出。
+const logicFile = join(T008, `logicContinuity_${stage}.json`);
+let logicReport = null;
+const logicShots = new Map();
+if (existsSync(logicFile)) {
+  try {
+    logicReport = readJson(logicFile);
+    for (const s of (logicReport && Array.isArray(logicReport.shots) ? logicReport.shots : [])) if (s && s.code) logicShots.set(String(s.code), s);
+  } catch (e) { logicReport = { overall: 'FAIL', fails: [`logicContinuity 解析失敗：${e.message}`], shots: [] }; }
+}
 const results = [];
 for (const it of selected) {
   const code = it.code;
