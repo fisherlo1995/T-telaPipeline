@@ -134,9 +134,10 @@ function deliveryState(stage) {
   try { curSha = fileSha256(file); } catch {}
   if (!curSha) return { state: 'missing', rec };
   if (rec.sha256 !== curSha) return { state: 'stale', rec, curSha, reason: 'masterChanged' };
-  // 2026-12-30：交付必須有「帶鏡號審閱副本」記錄，且副本要對得上現時母版（sidecar sourceSha256）
-  const copy = deliveredCopyTarget(stage);
-  if (!rec.displayFile || !rec.displaySha256) return { state: 'stale', rec, curSha, reason: 'noLabelCopy' };
+  // 2026-12-30：新交付必須有「帶鏡號審閱副本」記錄；舊記錄（冇 displayFile）保留為已交付（legacy），唔強制重發；
+  // 有新記錄時副本要對得上現時母版（sidecar sourceSha256），副本缺失／改動／過期即當舊交付失效。
+  if (!rec.displayFile) return { state: 'delivered', rec, curSha, legacy: true };
+  if (!rec.displaySha256) return { state: 'stale', rec, curSha, reason: 'noLabelCopy' };
   if (!existsSync(rec.displayFile)) return { state: 'stale', rec, curSha, reason: 'labelMissing' };
   let copySha = null;
   try { copySha = fileSha256(rec.displayFile); } catch {}
