@@ -139,6 +139,7 @@ function deliveryState(stage) {
   if (!rec.displayFile) return { state: 'delivered', rec, curSha, legacy: true };
   if (!rec.displaySha256) return { state: 'stale', rec, curSha, reason: 'noLabelCopy' };
   if (!existsSync(rec.displayFile)) return { state: 'stale', rec, curSha, reason: 'labelMissing' };
+  const copy = deliveredCopyTarget(stage);
   let copySha = null;
   try { copySha = fileSha256(rec.displayFile); } catch {}
   if (copySha !== rec.displaySha256) return { state: 'stale', rec, curSha, reason: 'labelChanged' };
@@ -155,7 +156,7 @@ function deliveryLine(stage) {
     const rep = (dv.rec.reports || []).filter((r) => r && r.file && existsSync(r.file));
     const repTxt = rep.length ? `｜報告 ${rep.length} 份（${rep.map((r) => r.file.split(/[\\/]/).pop()).join('、')}）` : '｜⚠ 報告檔未找到（回覆正文要有完整交付摘要）';
     const copyName = dv.rec.displayFile ? dv.rec.displayFile.split(/[\\/]/).pop() : '';
-    const copyTxt = copyName ? `｜帶鏡號副本 ${copyName}（sha256=${String(dv.rec.displaySha256 || '').slice(0, 16)}…）` : '';
+    const copyTxt = copyName ? `｜帶鏡號副本 ${copyName}（sha256=${String(dv.rec.displaySha256 || '').slice(0, 16)}…）` : '｜⚠ 舊交付冇帶鏡號副本（新交付一律用帶鏡號副本）';
     return `交付：已發送 ${dv.rec.deliveredAt}｜母版 sha256=${String(dv.rec.sha256).slice(0, 16)}…${copyTxt}${repTxt}｜等用戶回覆`;
   }
   if (dv.state === 'stale') {
