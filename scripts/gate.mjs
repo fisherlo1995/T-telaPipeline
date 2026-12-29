@@ -10,6 +10,8 @@
 //   node skills/T-telaPipeline/scripts/gate.mjs revoke --folder "<分支目錄>" --gate upscale
 //   node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "<分支目錄>" --stage first|second|upscale|final|review --url "<FileBatchUpload URL>" --reports "<報告1>|<報告2>" [--note "…"]
 //   （deliver＝記錄「該母版已用 RichMediaCard 發給用戶、等用戶回覆」到 T-007/deliveryState.json；交付即停、等用戶回覆先繼續）
+//   （2026-12-30 用戶定：所有交付都用帶鏡號審閱副本——deliver 自動經 shotLabelPreview.mjs 生成／核對並記錄 displayFile／displaySha256；
+//     FileBatchUpload／RichMediaCard 必須上傳 displayFile（master_*_labeled.mp4／final_master_labeled.mp4），母版 keep 乾淨。）
 //
 // 規則：
 //   - first／second 的權威記錄是 shotQueue.json 的 approvals.first／approvals.second（由 shotQueue.mjs --approve 寫入）；record 只是把其鏡像到 gateApprovals.json。
