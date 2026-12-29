@@ -401,11 +401,30 @@ function cmdRevoke() {
   else line(`[gate] gateApprovals.json 沒有 ${gate} 記錄（無需撤銷）`);
 }
 
+// 2026-12-30 用戶定：所有交付都用帶鏡號審閱副本（畫面左上角燒錄鏡號）；母版本體保持乾淨。
+// 這裡 delegate 給 shotLabelPreview.mjs，並核對 sidecar（sourceSha256＝現時母版 sha、outputSha256＝副本 sha）。
+function ensureLabeledCopy(stage) {
+  const copy = deliveredCopyTarget(stage);
+  const labelScript = join(here, 'shotLabelPreview.mjs');
+  const r = spawnSync(process.execPath, [labelScript, '--folder', branch, '--stage', copy.stage], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) fail(`帶鏡號交付副本生成失敗：${(r.stderr || r.stdout || '').slice(-500)}`);
+  if (!existsSync(copy.file) || !existsSync(copy.meta)) fail(`帶鏡號交付副本不存在：${copy.file}`);
+  const meta = readJson(copy.meta);
+  const master = deliverTarget(stage);
+  const masterSha = fileSha256(master);
+  if (!meta || meta.sourceSha256 !== masterSha) fail(`帶鏡號副本與母版不一致（sidecar sourceSha256 ≠ 母版 sha256）；請重新生成 ${copy.file}`);
+  const copySha = fileSha256(copy.file);
+  if (meta.outputSha256 !== copySha) fail(`帶鏡號副本 sha256 與 sidecar 不一致：${copy.file}`);
+  return { ...copy, sha256: copySha, meta };
+}
+
 function cmdDeliver() {
   const stage = String(args.stage || '').trim();
   if (!DELIVER_STAGES.includes(stage)) fail('deliver --stage 必須是 first／second／upscale／final／review');
   let master = deliverTarget(stage);
-  if (args.file) master = resolve(String(args.file));
+  if (args.file && resolve(String(args.file)) !== resolve(master)) {
+    fail(`--file 只能是正式母版（${master}）；帶鏡號副本由 shotLabelPreview.mjs 自動生成，唔可以用 --file 指向其他檔`);
+  }
   if (!existsSync(master)) fail(`找不到要交付的母版 ${master}：請先 shotConcat / T-009 產出母版`);
   // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：交付 first／second／upscale／review 前必核目標分鏡全集，
   // 缺鏡（母版缺段／白模缺鏡／提示詞缺鏡／shotQueue 缺鏡）不得記錄交付；review（Step 1Z）核 production 覆蓋（白模＋提示詞＋shotQueue）。
@@ -429,6 +448,7 @@ function cmdDeliver() {
   const missingReports = reportFiles.filter((f) => !existsSync(f));
   if (missingReports.length) line(`[gate] ⚠ 提示：以下報告檔未找到，今次交付只記錄到母版（記得回覆正文補齊報告摘要）：${missingReports.join('｜')}`);
   reportFiles = reportFiles.filter((f) => existsSync(f));
+  const labeled = ensureLabeledCopy(stage);
   const d = loadDeliveries();
   let frames = null;
   try { const n = probeFrameCount(master); if (Number.isFinite(n)) frames = n; } catch {}
@@ -438,13 +458,16 @@ function cmdDeliver() {
   d.deliveries[stage] = {
     stage, label: DELIVER_LABEL[stage], file: master, bytes: fileSize(master), frames,
     sha256: sha, url, note,
+    displayFile: labeled.file, displayBytes: fileSize(labeled.file), displayFrames: labeled.meta.outputFrames ?? null,
+    displaySha256: labeled.sha256, displayMeta: labeled.meta,
     reports: reportFiles.map((f) => ({ file: f, bytes: fileSize(f) })),
     reportsMissing: missingReports,
     deliveredAt: nowIso(), awaiting: 'user-reply',
   };
   d.updatedAt = nowIso();
   writeFileSync(deliveryFile, `${JSON.stringify(d, null, 2)}\n`, 'utf8');
-  line(`[gate] ✓ 已記錄交付 ${DELIVER_LABEL[stage]}（${stage}）：${master}｜${frames ?? '?'} 幀｜${(fileSize(master) / 1048576).toFixed(1)} MB｜sha256=${sha.slice(0, 16)}…${url ? `｜url=${url}` : ''}`);
+  line(`[gate] ✓ 已記錄交付 ${DELIVER_LABEL[stage]}（${stage}）：母版 ${master}｜${frames ?? '?'} 幀｜sha256=${sha.slice(0, 16)}…${url ? `｜url=${url}` : ''}`);
+  line(`[gate] ✓ 帶鏡號交付副本：${labeled.file}｜${labeled.meta.outputFrames ?? '?'} 幀｜${(fileSize(labeled.file) / 1048576).toFixed(1)} MB｜sha256=${labeled.sha256.slice(0, 16)}…（FileBatchUpload／RichMediaCard 要用呢個副本）`);
   if (reportFiles.length) line(`[gate] ✓ 已記錄報告 ${reportFiles.length} 份：${reportFiles.map((f) => f).join('｜')}`);
   line(`[gate] 寫入：${deliveryFile}`);
   line('[gate] ⚠ 交付即停：本回覆到此結束；等用戶在對話回覆（通過／修改）後先開始下一輪，未收到明確回覆前不得 --approve／record／下一階段。');
