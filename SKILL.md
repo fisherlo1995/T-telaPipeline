@@ -318,7 +318,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage ups
 ```powershell
 node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage upscale --segment all
 ```
-→ `master_upscale.mp4` → 寫 `T-008\gate\upscale\gateReport.md` → sync → **發 MP4（`FileBatchUpload`→`RichMediaCard`）＋報告** → `gate.mjs deliver --folder "<branch>" --stage upscale --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶明確回覆「通過」後：
+→ `master_upscale.mp4`（同時自動生成帶鏡號副本 `T-007\delivery\master_upscale_labeled.mp4`）→ 寫 `T-008\gate\upscale\gateReport.md` → sync → **發帶鏡號副本 `master_upscale_labeled.mp4`（`FileBatchUpload`→`RichMediaCard`）＋報告** → `gate.mjs deliver --folder "<branch>" --stage upscale --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶明確回覆「通過」後：
 ```powershell
 node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate upscale --note "<用戶原文>"
 node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate upscale
