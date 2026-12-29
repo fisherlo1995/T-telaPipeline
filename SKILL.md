@@ -443,7 +443,7 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
    node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
    node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\bgmCoverReport.md|coverSheet.jpg|主封面>"
    ```
-   回傳 `ok:true` 且 `pushed:true` 才可回報成功。最終回覆用 `FileBatchUpload` 上傳 `<branch>\T-009\final_master.mp4` 取 URL → `<RichMediaCard>` 發 `final_master.mp4` ＋（可選）主封面圖（`<RichMediaCard>` 或 `present_files`）；**必須用 `present_files` 發報告（唔可以只發 MP4）：`T-009\bgmCoverReport.md` 必發＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`**，正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步）；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。**發完立即結束回覆（交付即停），等用戶回覆（修改意見／通過）；不得同一輪再開其他生成任務。**
+   回傳 `ok:true` 且 `pushed:true` 才可回報成功。`gate.mjs deliver --stage final` 會自動經 `shotLabelPreview.mjs --stage final` 生成帶鏡號副本 `<branch>\T-009\final_master_labeled.mp4`（母版 `final_master.mp4` 保持乾淨）。最終回覆用 `FileBatchUpload` 上傳 **`<branch>\T-009\final_master_labeled.mp4`（帶鏡號副本）** 取 URL → `<RichMediaCard>` 發帶鏡號副本＋（可選）主封面圖（`<RichMediaCard>` 或 `present_files`）；**必須用 `present_files` 發報告（唔可以只發 MP4）：`T-009\bgmCoverReport.md` 必發＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`**，正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步；畫面左上角已標鏡號）；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。**發完立即結束回覆（交付即停），等用戶回覆（修改意見／通過）；不得同一輪再開其他生成任務。**
 
 ### Step 8 — 完成回報
 
