@@ -300,7 +300,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage sec
   ```powershell
   node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage second --segment all
   ```
-  → `master_second.mp4` → 寫 `T-008\gate\second\gateReport.md` → sync T-007／T-008 → 發 MP4（`FileBatchUpload`→`RichMediaCard`）＋報告 → `gate.mjs deliver --folder "<branch>" --stage second --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶「通過」後 →
+  → `master_second.mp4`（同時自動生成帶鏡號副本 `T-007\delivery\master_second_labeled.mp4`）→ 寫 `T-008\gate\second\gateReport.md` → sync T-007／T-008 → 發**帶鏡號副本** `master_second_labeled.mp4`（`FileBatchUpload`→`RichMediaCard`）＋報告 → `gate.mjs deliver --folder "<branch>" --stage second --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶「通過」後 →
   ```powershell
   node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --approve second --note "<用戶原文>"
   node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate second --note "<用戶原文>"
