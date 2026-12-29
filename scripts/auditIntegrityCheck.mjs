@@ -867,6 +867,13 @@ const report = {
     pass: results.filter((r) => r.verdict === 'PASS').length,
     fail: results.filter((r) => r.verdict === 'FAIL').length,
   },
+  logicContinuity: logicReport ? {
+    enforced: true,
+    file: logicFile,
+    overall: logicReport.overall || null,
+    shots: logicShots.size,
+    fails: Array.isArray(logicReport.fails) ? logicReport.fails : [],
+  } : { enforced: false, note: '專案未出 logicContinuity_<stage>.json；舊專案相容模式（新專案必須出）' },
   shots: results,
 };
 mkdirSync(dirname(out), { recursive: true });
