@@ -146,7 +146,9 @@ function deliveryState(stage) {
   try { copySha = fileSha256(rec.displayFile); } catch {}
   if (copySha !== rec.displaySha256) return { state: 'stale', rec, curSha, reason: 'labelChanged' };
   try {
-    const meta = JSON.parse(readFileSync(rec.displayMeta || copy.meta, 'utf8'));
+    // deliver 會把 sidecar 內容直接寫入 displayMeta（物件）；舊記錄／其他來源可能是路徑字串，兩種都支援
+    const dm = rec.displayMeta;
+    const meta = dm && typeof dm === 'object' ? dm : JSON.parse(readFileSync(dm || copy.meta, 'utf8'));
     if (meta.sourceSha256 !== curSha || meta.outputSha256 !== copySha) return { state: 'stale', rec, curSha, reason: 'labelStale' };
   } catch { return { state: 'stale', rec, curSha, reason: 'labelMetaMissing' }; }
   return { state: 'delivered', rec, curSha };
