@@ -270,15 +270,15 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 ```powershell
 node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all
 ```
-→ `<branch>\T-007\master_first.mp4`（frame-exact；看 `T-008\shots\boundaries\first\` 邊界圖）。
+→ `<branch>\T-007\master_first.mp4`（frame-exact；看 `T-008\shots\boundaries\first\` 邊界圖；同時自動生成帶鏡號副本 `<branch>\T-007\delivery\master_first_labeled.mp4`）。
 
 1. 寫 `T-008\gate\first\gateReport.md`（格式見 `references/gate-protocol.md`）。
 2. 同步：`v0-sync sync --path "<productSlug>/<videoSlug>/T-007"`、`…/T-008`。
-3. **發送並等待（Gate 1；交付即停）**：回覆中放 MP4（先用 `FileBatchUpload` 取 URL → `RichMediaCard`）＋報告（`present_files`：`gateReport.md`、主審計 `auditReport.html`），然後跑
+3. **發送並等待（Gate 1；交付即停）**：回覆中放**帶鏡號副本** `T-007\delivery\master_first_labeled.mp4`（先用 `FileBatchUpload` 取 URL → `RichMediaCard`）＋報告（`present_files`：`gateReport.md`、主審計 `auditReport.html`），然後跑
    ```powershell
    node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage first --url "<FileBatchUpload URL>"
    ```
-   寫明「已發送一采母版，等你回覆『通過』才會執行 `--approve first` 並進二采」→ **立即結束本回覆**（不得同一輪繼續二采或繼續等）。
+   寫明「已發送一采帶鏡號副本，等你回覆『通過』才會執行 `--approve first` 並進二采」→ **立即結束本回覆**（不得同一輪繼續二采或繼續等）。
 4. **下一輪**（用戶喺對話回覆後；先 `gate.mjs status`）：用戶明確回覆「通過」後：
    ```powershell
    node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
