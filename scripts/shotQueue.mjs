@@ -831,7 +831,8 @@ function generatePerShot(item, stage) {
   }
   const promptFile = resolvePromptFile(item);
   if (!promptFile || !existsSync(promptFile)) { console.error(`[shotQueue] ${item.code} 找不到提示詞檔：${promptFile || item.promptFile}`); return false; }
-  const refs = (item.refs || []).map(String);
+  const whiteboxClip = item.whiteboxClip ? String(item.whiteboxClip).toLowerCase() : '';
+  const refs = (item.refs || []).map(String).filter((r) => !(stage !== 'first' && whiteboxClip && r.toLowerCase() === whiteboxClip));
   { const limitErr = refsLimitError(refs, item.code); if (limitErr) { console.error(`[shotQueue] ${limitErr}`); return false; } }
   for (const f of refs) if (!existsSync(f)) { console.error(`[shotQueue] ${item.code} 參考圖不存在：${f}`); return false; }
   stageInfo.status = 'running';
