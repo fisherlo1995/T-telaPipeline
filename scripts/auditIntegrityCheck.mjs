@@ -162,7 +162,7 @@ const lastActionStateByChar = new Map();
 
 // storyboard：code／shotId → shot（queue item 自帶 shotId）；dialogue / props / characters 用 T-003 或本專案 R-004 storyboard_v3.json
 let storyShots = [];
-for (const cand of ['T-003/storyboard60s.json', 'T-003/storyboard.json', 'T-003/script.json', 'R-004/storyboard_v3.json', 'R-004/storyboard.json']) {
+for (const cand of ['T-003/storyboard60s.json', 'T-003/storyboard.json', 'T-003/script.json', 'R-004/storyboard_v3.json', 'R-004/storyboard.json', 'G-002/storyboard.json']) {
   const p = join(branch, cand);
   if (existsSync(p)) {
     try { const j = readJson(p); if (Array.isArray(j.shots)) { storyShots = j.shots; break; } } catch { /* ignore */ }
