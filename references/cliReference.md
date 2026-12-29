@@ -73,7 +73,7 @@
 | `--folder <資料夾或GitHub URL>` | 素材資料夾（所有指令必填；可為本機路徑或 GitHub 倉庫 URL） |
 | `--repo <GitHub URL或owner/repo>` | GitHub 倉庫；支援 `/tree/<分支>/<視頻目錄>`（自動拉取整個專案）；每次執行先拉取最新內容再上傳到本機 Tela |
 | `--subdir <子資料夾>` | GitHub 倉庫內的素材／分支子資料夾；未指定時自動偵測唯一含提示詞的資料夾 |
-| `--repoDir <快取資料夾>` | GitHub 倉庫本機快取位置，預設 `D:/projects/<repo>`（與提示詞來源同一專案目錄） |
+| `--repoDir <快取資料夾>` | GitHub 倉庫本機快取位置，預設 `E:/projects/<repo>`（與提示詞來源同一專案目錄） |
 | `--projectDir <資料夾>` | 分支／輸出根目錄；產物存到 `<projectDir>/T-007` |
 | `--duration <秒>` | 總時長（秒）；抽卡／試片／成片必填；二采／二采+超分／超分忽略 |
 | `--source <jobId或影片路徑>` | 二采／二采+超分／超分來源；省略時優先使用資料夾內唯一影片，否則取最新完成影片 |

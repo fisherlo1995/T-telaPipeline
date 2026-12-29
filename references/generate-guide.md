@@ -51,7 +51,7 @@ metadata:
 
 ## V 系列 Projects 同步（每步開始 pull、完成 push）⛔ 不可跳
 
-> 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `D:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。
+> 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `E:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。
 >
 > 1. **開始 T-007 前必做（pull）**：先拉取 GitHub 最新版（包括上游 T-006 `telaAssets`），`ok:true` 才開始：
 >    ```powershell
@@ -105,13 +105,13 @@ metadata:
 同一產品不同視頻以**分支目錄**區分（例如 `alienScience60s`、`ancient30s`、`shortDrama15s`），使用者會提供類似 `https://github.com/fisherlo1995/kuFeiShaCharger/tree/main/alienScience60s` 的連結：
 
 1. 解析 GitHub URL（含 `/tree/<分支>/<目錄>`）、`owner/repo` 或 `--repo`；`/tree/` 後的目錄自動成為 `--subdir`。
-2. **拉取整個專案**：若本機快取 `D:/projects/<repo>` 不存在 → `git clone`；已存在 → `git fetch` + 切到指定分支 + `git pull --ff-only`（不要只拉子目錄）。
+2. **拉取整個專案**：若本機快取 `E:/projects/<repo>` 不存在 → `git clone`；已存在 → `git fetch` + 切到指定分支 + `git pull --ff-only`（不要只拉子目錄）。
 3. 若倉庫使用 Git LFS，自動執行 `git lfs pull`。
 4. 在分支目錄內解析素材：自動尋找唯一含 `A/B/C` 提示詞的 `T-00x/telaAssets`（或由 `--subdir` 指定）。
 5. 掃描該資料夾 → 上傳素材到本機 Tela → 執行指定指令 → 產物存到同一分支目錄的 `T-007`。
 
 - 私有倉庫需要本機已有同一 GitHub 帳戶的認證（`gh auth login` 或 git credential）。
-- 預設直接使用 `D:/projects/<repo>`（整個專案，例如 `D:/projects/kuFeiShaCharger`），可用 `--repoDir` 覆寫；**T-007／T-008／T-009 的產物都會保存在提示詞所在的分支目錄**：`<repo>/<分支目錄>/T-007`、`T-008`、`T-009`（舊結構 `videos/T-00X` 仍兼容）。
+- 預設直接使用 `E:/projects/<repo>`（整個專案，例如 `E:/projects/kuFeiShaCharger`），可用 `--repoDir` 覆寫；**T-007／T-008／T-009 的產物都會保存在提示詞所在的分支目錄**：`<repo>/<分支目錄>/T-007`、`T-008`、`T-009`（舊結構 `videos/T-00X` 仍兼容）。
 - GitHub 單檔上限 100MB；大型影片／模型建議不要放 GitHub，或使用 Git LFS。若掃描到 LFS 指標檔會提示先拉取。
 
 ### 素材結構（新分支目錄與舊 videos 結構）
@@ -119,7 +119,7 @@ metadata:
 同一產品不同視頻分支的新結構（T-007 產物放 `alienScience60s/T-007`）：
 
 ```text
-D:/projects/kuFeiShaCharger/
+E:/projects/kuFeiShaCharger/
   alienScience60s/
     T-002/ … T-005/           ← 前期腳本、分鏡、素材
     T-006/telaAssets/         ← 本次提示詞與參考素材
@@ -137,7 +137,7 @@ D:/projects/kuFeiShaCharger/
 G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/`，`G-剧情带货15秒技能` 四步流程）與 R 系列分支（`<branch>/R-005/...`）同樣直接支援：`shotQueue.mjs` 會讀 `G-004`（沒有才回退 `R-005`）的 `telaAssets/segments.json` 的 `shots[]`（欄位 `code`、`shotId`、`segment`、`orderInSegment`、`startSec`、`endSec`、`frames`、`alignedSec`、`promptFile`、`negativePromptFile`、`refs`），refs 解析自同目錄 `telaAssets/refs/`，產物仍存到 `<branch>/T-007/`。優先順序：T-006 manifest → T-005 `shotPrompts` → G-004 `segments.json` → R-005 `segments.json`。
 
 - `--folder`／`--repo` 可指向：
-  - 分支目錄本身（例如 `D:/projects/kuFeiShaCharger/alienScience60s`，會自動尋找唯一 `telaAssets`）
+  - 分支目錄本身（例如 `E:/projects/kuFeiShaCharger/alienScience60s`，會自動尋找唯一 `telaAssets`）
   - `telaAssets/` 或 `telaAssets/prompts/`（會自動找同層 `refs/`）
   - GitHub `/tree/<分支>/<分支目錄>` URL（會先拉取整個專案）
   - 傳統平面資料夾（A/B/C、NP、1.PNG… 在同一層）
@@ -186,7 +186,7 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
    - 若有 `shotOutputs`，列出各分鏡獨立影片路徑
    - 若需要，附上 `outputUrl`（本機 API URL）
 5. **專案目錄保存與 HTML 報告（自動）**：
-   - 若素材位於專案內，生成完成後會自動保存到提示詞所在的分支目錄 `<分支目錄>/T-007/`（例如 `D:/projects/kuFeiShaCharger/alienScience60s/T-007/`；舊結構為 `<專案>/videos/T-007/`），或依 `--projectDir` 指定輸出根，複製：
+   - 若素材位於專案內，生成完成後會自動保存到提示詞所在的分支目錄 `<分支目錄>/T-007/`（例如 `E:/projects/kuFeiShaCharger/alienScience60s/T-007/`；舊結構為 `<專案>/videos/T-007/`），或依 `--projectDir` 指定輸出根，複製：
      - 完整成片（保留原檔名，例如 `<jobId>.mp4`）
      - 所有分鏡獨立影片（`shotOutputs`）
    - 同時產生：

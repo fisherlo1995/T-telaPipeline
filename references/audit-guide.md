@@ -76,7 +76,7 @@ metadata:
 19. **爆炸目標清單硬閘（2026-12-25 用戶退回「奶茶女生沒爆炸」後新增）**：凡分鏡屬「誰撒謊誰爆炸」類，`R-004/storyboard.json` 每鏡必須寫 `explosionTargets:[...]`，列明本鏡所有要爆炸／消失的人；`auditFindings.json` 必須有 `explosionReview.targets[]`，逐目标填 `verdict:"PASS"`、`burstFrame`（首爆格）、`coveredOnBurst:true`、`disappearedByEnd:true`、`evidenceFrames:[...]`（至少首爆格＋末幀原幀）；漏目標／未完全覆蓋／結尾殘留／沒有證據 → `auditIntegrityCheck.mjs` FAIL。編劇／分鏡時必須把每個說謊者都列入，包括同一鏡多位台詞人。
 ## V 系列 Projects 同步（每步開始 pull、完成 push）⛔ 不可跳
 
-> 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `D:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。
+> 所有 V 系列產物都在 **Projects 倉庫** `fisherlo1995/projects`：本機 Windows `E:\projects`。詳細規則見 `v0-projectsSync/SKILL.md`。
 >
 > 1. **開始 T-008 前必做（pull）**：先拉取 GitHub 最新版（檢查 T-007 最新生成產物與其他新 commit），`ok:true` 才開始：
 >    ```powershell
@@ -106,7 +106,7 @@ metadata:
 py -3 T-telaPipeline/scripts/prepareAudit.py --jobId <T-007任務ID> [--folder "<素材資料夾或分支目錄>"] [--projectDir "<分支目錄>"]
 ```
 
-> 專案模式（新目錄結構）：以提示詞來源為準——若 `--folder` 指向 `D:/projects/kuFeiShaCharger/alienScience60s/...`，或影片位於 `<repo>/<分支目錄>/T-007/`，或提供 `--projectDir D:/projects/kuFeiShaCharger/alienScience60s`，所有審計產物（逐幀影格、聯繫表、JSON、`auditReport.md`、`auditReport.html`）會保存到同一分支目錄的 `<分支目錄>/T-008/`（例如 `alienScience60s/T-008/`）。舊結構 `<專案>/videos/T-007/` 仍支援，輸出到 `<專案>/videos/T-008/`。若用 jobId 而原始輸出在 `outputs/`，請同時提供 `--folder`（提示詞所在分支目錄）或 `--projectDir`。
+> 專案模式（新目錄結構）：以提示詞來源為準——若 `--folder` 指向 `E:/projects/kuFeiShaCharger/alienScience60s/...`，或影片位於 `<repo>/<分支目錄>/T-007/`，或提供 `--projectDir E:/projects/kuFeiShaCharger/alienScience60s`，所有審計產物（逐幀影格、聯繫表、JSON、`auditReport.md`、`auditReport.html`）會保存到同一分支目錄的 `<分支目錄>/T-008/`（例如 `alienScience60s/T-008/`）。舊結構 `<專案>/videos/T-007/` 仍支援，輸出到 `<專案>/videos/T-008/`。若用 jobId 而原始輸出在 `outputs/`，請同時提供 `--folder`（提示詞所在分支目錄）或 `--projectDir`。
 
 或直接指定影片：
 
@@ -122,7 +122,7 @@ py -3 T-telaPipeline/scripts/prepareAudit.py --video "D:\Los-TELA-WebUI-Windows\
 | `--video <path>` | 指定本機影片；可搭配 `--jobId` 取得提示詞 |
 | `--folder <path>` | T-007 素材資料夾（A/B/C、NP），補充掃描廣告用語 |
 | `--output <dir>` | 審計輸出目錄；預設若在專案內則為 `<分支目錄>/T-008`（舊結構為 `<專案>/videos/T-008`），否則 `outputs/audits/<jobId或檔名>_<時間>` |
-| `--projectDir <dir>` | 指定分支／輸出根目錄（例如 `D:/projects/kuFeiShaCharger/alienScience60s`），所有審計產物與 HTML 報告保存到 `<projectDir>/T-008` |
+| `--projectDir <dir>` | 指定分支／輸出根目錄（例如 `E:/projects/kuFeiShaCharger/alienScience60s`），所有審計產物與 HTML 報告保存到 `<projectDir>/T-008` |
 | `--analysisHeight 480` | 逐幀分析圖高度；不改變幀數、順序、時間戳 |
 | `--sheetCols 6 --sheetRows 6` | 聯繫表每張 36 幀，可按解析度調整 |
 | `--noSheets` | 不產生聯繫表（仍匯出全部影格） |

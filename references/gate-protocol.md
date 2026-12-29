@@ -17,13 +17,13 @@
 ```json
 {
   "version": 1,
-  "branchDir": "D:\\projects\\kuFeiShaCharger\\alienScience60sV2",
+  "branchDir": "E:\\projects\\kuFeiShaCharger\\alienScience60sV2",
   "updatedAt": "2026-12-24T03:10:00.000Z",
   "gates": {
     "first": {
       "approvedAt": "2026-12-24T01:00:00.000Z",
       "note": "用戶回覆：一采通過",
-      "masterFile": "D:\\projects\\kuFeiShaCharger\\alienScience60sV2\\T-007\\master_first.mp4",
+      "masterFile": "E:\\projects\\kuFeiShaCharger\\alienScience60sV2\\T-007\\master_first.mp4",
       "masterFrames": 392,
       "masterSha256": "<sha256>",
       "shotDigest": "<stageStateDigest(first)>",
@@ -34,7 +34,7 @@
     "upscale": {
       "approvedAt": "2026-12-24T03:09:58.000Z",
       "note": "用戶回覆：超分通過",
-      "masterFile": "D:\\projects\\kuFeiShaCharger\\alienScience60sV2\\T-007\\master_upscale.mp4",
+      "masterFile": "E:\\projects\\kuFeiShaCharger\\alienScience60sV2\\T-007\\master_upscale.mp4",
       "masterFrames": 392,
       "masterBytes": 27445926,
       "masterSha256": "<sha256>",
@@ -104,11 +104,11 @@ G 技能（`G-剧情带货15秒技能`）與 R 技能（`R-remakeWorkflow`）都
 **Gate 1（一采）— 等你確認**
 
 - 狀態：一采 7/7 鏡 PASS（S0=0、S1=0、S2=2 已處理）
-- 母版：`D:\projects\...\T-007\master_first.mp4`｜392 幀｜16.3 秒｜4.2 MB
+- 母版：`E:\projects\...\T-007\master_first.mp4`｜392 幀｜16.3 秒｜4.2 MB
 - 報告：T-008\gate\first\gateReport.md（逐鏡 verdict 與問題清單）、各鏡 auditReport.html
 
 （MP4：）
-<RichMediaCard>{"refs":["D:\\projects\\...\\T-007\\master_first.mp4"]}</RichMediaCard>
+<RichMediaCard>{"refs":["E:\\projects\\...\\T-007\\master_first.mp4"]}</RichMediaCard>
 
 回覆「通過」後我才會執行 `shotQueue --approve first` 並進入二采；如要修改，直接講要改哪一鏡。
 ```
