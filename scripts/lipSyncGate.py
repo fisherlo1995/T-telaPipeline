@@ -418,11 +418,12 @@ def main():
         adir = os.path.join(t8, "shots", code + stage_sfx)
         tr_path = os.path.join(adir, "transcript.json")
         line_spec = None
-        for cand_spec in (mshot.get("lipSyncSegments"), (story.get(code) or {}).get("lipSyncSegments")):
+        story_shot = story.get(code) or story.get(str(it.get("shotId") or "")) or {}
+        for cand_spec in (mshot.get("lipSyncSegments"), story_shot.get("lipSyncSegments")):
             if isinstance(cand_spec, list) and cand_spec:
                 line_spec = cand_spec
                 break
-        mode = "mixed" if line_spec else classify_speaker(story.get(code) or {})
+        mode = "mixed" if line_spec else classify_speaker(story_shot)
         fails = []
         metrics = None
         if mode == "no_dialogue":
