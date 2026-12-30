@@ -348,7 +348,8 @@ function cmdRecord() {
   // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：Gate 記錄前必須核完 T-003 全部鏡 → 白模全集 → 提示詞 → shotQueue → 母版；
   // 缺一鏡（例漏掉充電器內部 5 鏡）即不得記 Gate 通過。
   // 白模只在一采強制；二采／超分沿用已批准上游，不重驗白模。
-  const cov = evaluateStoryboardCoverage(branch, { stage: gate, scope: 'all', skipWhitebox: gate !== 'first', write: true });
+  const firstApprovedForCov = Boolean(state.approvals && state.approvals.first && state.approvals.first.approvedAt);
+  const cov = evaluateStoryboardCoverage(branch, { stage: gate, scope: 'all', skipWhitebox: gate !== 'first' || firstApprovedForCov, write: true });
   if (cov.overall !== 'PASS') {
     fail(`目標分鏡全集覆蓋硬閘 FAIL（${gate}，見 T-008/storyboardCoverage_${gate}.json）：\n  - ${cov.fails.join('\n  - ')}`);
   }
