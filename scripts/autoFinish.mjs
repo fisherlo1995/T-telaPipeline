@@ -536,6 +536,10 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     if (res) {
       local[x.stage] = { sig: sigNow, status: 'spawned', at: res.spawnedAt || new Date().toISOString(), attempts: attempts + 1, taskId: task.id, codes: batch, auditConv: res.auditConv || null };
       if (!DRY) saveState(st);
+    } else {
+      local[x.stage] = { ...(local[x.stage] || {}), sig: sigNow, status: 'spawnFailed', at: new Date().toISOString(), attempts: attempts + 1, codes: batch, auditConv: null };
+      log(`⚠ ${branch}／${STAGE_LABEL[x.stage]}：起唔到審計會話（CLI 單實例忙）→ 退避 15 分鐘`);
+      if (!DRY) saveState(st);
     }
   }
 }
