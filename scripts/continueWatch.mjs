@@ -361,7 +361,8 @@ function decide(branch, cfg, ev) {
   function sigKey(sig) {
     return String(sig || '').replace(/^((?:stall-)?(?:first|second|upscale|script|final)-[0-9a-f]{8,10})-[0-9a-f]{8,10}$/, '$1');
   }
-  const sentKeys = new Set(sentList.map((s) => sigKey(s.signature)));
+  const sentListRef = Array.isArray(cfg.sent) ? cfg.sent : [];
+  const sentKeys = new Set(sentListRef.map((s) => sigKey(s.signature)));
   const sentHas = (sig) => sentKeys.has(sigKey(sig));
   const sentListRef = sentList;
   const completed = ['first', 'second', 'upscale', 'script', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
