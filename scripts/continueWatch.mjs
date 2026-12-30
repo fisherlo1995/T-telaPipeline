@@ -630,7 +630,7 @@ function cmdTouch() {
 function printBranchStatus(branch, cfg) {
   const now = nowMs();
   const ev = evaluateBranch(branch, cfg);
-  const d = decide(branch, cfg, ev, { force });
+  const d = decide(branch, cfg, ev, { force: false });
   const elapsedMin = Math.round((now - (Date.parse(cfg.startedAt || '') || now)) / 60000);
   console.log(`\n${cfg.title || ''}（對話 ${cfg.conversationId}）${cfg.enabled ? '' : ' [disabled]'}`);
   console.log(`  分支：${branch}`);
