@@ -267,6 +267,11 @@ function evaluateStall(branch, state, stage, cfg) {
   }
   const active = activeTelaProcesses(branch);
   if (active.length) return { stalled: false, reason: `缺口仍在但仍有生成進程（pid ${active.map((x) => x.pid).join(',')}）→ 不發` };
+  // 2026-12-31：本地無進程 ≠ 沒在生成——job 提交後 server 端照跑；必查 TELA 佇列。
+  const queued = telaActiveJobs(branch);
+  if (queued.length) {
+    return { stalled: false, reason: `缺口仍在但 TELA 佇列仍有本分支 job（${queued.map((x) => `${x.id.slice(0, 8)} ${x.status} ${x.progress ?? 0}%`).join('、')}）→ 仍在生成，不發` };
+  }
   // 2026-12-31：stall 簽名同樣唔再含母版 mtime（每重拼一次就變 → 會重複催）。
   const sig = `stall-${stage}-${createHash('sha256').update(`${pendingAudit.join(',')}|${Math.round(latestShotMs)}`).digest('hex').slice(0, 10)}`;
   const parts = [];
@@ -403,6 +408,19 @@ function decide(branch, cfg, ev, opts = {}) {
   if (hold) {
     const until = Date.parse(hold.until || '') || 0;
     if (!until || now < until) { out.reason = `已 hold（${hold.why || '暫停自動继续'}）→ 本輪不發`; return out; }
+  }
+  // 2026-12-31 修（用戶「為什麼還未生成完成，就會發送繼續？」）：autoFinish 用 T-007\autoAudit.hold
+  // （{stage|all, until, why}）封住作廢／待重跑階段，但 continueWatch 之前完全唔讀呢個檔，
+  // 於是漁兵衛 stage=second 明明封住（片判作廢、等整段 --force 重跑），仍然照發「請續做 T-008 審計」。
+  const autoHold = readJson(join(stageDir(branch), 'autoAudit.hold'));
+  const holdStagesAuto = new Set();
+  let autoHoldWhy = '';
+  if (autoHold) {
+    const until = Date.parse(autoHold.until || '') || 0;
+    if (!until || now < until) {
+      autoHoldWhy = autoHold.why || '階段暫封';
+      for (const s of (autoHold.all ? STAGES_WATCH : (autoHold.stage ? [autoHold.stage] : []))) holdStagesAuto.add(s);
+    }
   }
   if (!ev.stages || !Object.keys(ev.stages).length) { out.reason = 'shotQueue.json 不存在'; return out; }
   // 2026-12-31 修（用戶「外星人都已經係成片，叫佢整合一下，佢又發『继续』」）：
