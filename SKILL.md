@@ -478,7 +478,7 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
      ```powershell
      py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folder "<branch>"
      ```
-     → `copyBrief.json`（含 `research` 摘要）、`hashtags.json`、`caption.txt`、`caption_<lang>.txt`、`caption.md`、`copyResearch.md`；必須 exit 0 且 `qa.allOk=true`、`qa.researchOk=true`（已調研＋剛好 5 個＝3 trending＋2 owned；不合格 exit 2）。此文案包供 `S-socialPublish` 以 **`skills\S-socialPublish\scripts\preparePublish.py --title ... --description ... --tags "..."`** 接入（**沒有 `--copyBrief` 參數**；由 `copyBrief.json` 逐項傳入，PowerShell tags 整串加引號）；成片／BGM／封面改版後重建發布包並清除舊 BGM attribution。**T-009 完成交付時，最終回覆正文必須把文案與 Hashtag 清單以純文字完整貼在對話中（不可只放 `caption.md`／`hashtags.json` 附件）——見下方 r47 鐵律。**
+     → `copyBrief.json`（含 `research` 摘要）、`hashtags.json`、`caption.txt`、`caption_<lang>.txt`、`caption.md`、`copyResearch.md`；必須 exit 0 且 `qa.allOk=true`、`qa.researchOk=true`（已調研＋剛好 5 個＝3 trending＋2 owned；不合格 exit 2）。此文案包供 `S-socialPublish` 以 **`skills\S-socialPublish\scripts\preparePublish.py --title ... --description ... --tags "..."`** 接入（**沒有 `--copyBrief` 參數**；由 `copyBrief.json` 逐項傳入，PowerShell tags 整串加引號）；成片／BGM／封面改版後重建發布包並清除舊 BGM attribution。**T-009 完成交付時，最終回覆正文必須把文案與 Hashtag 清單以 Markdown 純文字完整貼在對話中（不可只放 `caption.md`／`hashtags.json` 附件）——見下方 r47 鐵律。**
 10. **配音與聲音後期（有旁白／改配音／音效需求時）**：依 `references\voiceAndSoundPost.md` 寫角色聲線卡、對白配音表、固定四維配音提示詞（場景／人物狀態／發聲方式／台詞）、音效四層清單、`subtitles\*.srt`，合成配音放 `T-009\voice\` 並以 ffmpeg 疊入後重跑 `masterAudio.py`（有用戶要求／新增配音才做；無 BGM 且用戶指定直接用超分母版時不要私自重做母帶）；無需求時在報告寫「沿用 T-008 音軌／Tela 對白」。
 11. **寫 `T-009\bgmCoverReport.md`**：**先寫步驟 0 BGM 決策與最終成片來源**（實際掃描到的 `R-*` 路徑、原片有無 BGM 判定、用戶指示；**無 BGM 分支**寫「`final_master.mp4` = 已批准畫面超分母版（如 `T-007/master_upscale.mp4`）原樣複製，未混音未母帶」，列 SHA-256 與 `ebur128` 實測 LUFS／TP／LRA；若 BGM 曾被加入後撤回，寫明已清除文案／publish 的 BGM 曲名／作者／CC BY attribution／素材來源並重建發布包，`final_bgm.mp4` 只列歷史）；**有 BGM 分支才寫** 熱門 BGM 網上調研摘要（實際查詢、候選數、原視頻參考路徑與 observations／howUsed、每段選定候選／平台／BPM／熱度證據／來源 URL／heatVerified／授權、合成路線、styleBrief／promptStyleEn、whyChosen／decisionRationale／否決備註、調研 Gate 結果）＋≥4 個完整 BGM MP3 試聽清單（檔名／時長／大小／sha256／previewNote）、已用 `present_files` 先發 B1..Bn 的紀錄與用戶選定候選 `approvedCandidateIds`／批准時間／回覆原文 `userReply`、selected-status 結果、如 needsFallback 才寫同風格替換摘要、配樂總綱摘要（含 `researchGate: PASS`）、每 Cue 生成路線與合成量測（LUFS／TP）、BGM 來源與授權（provenance）、混音與母帶 before/after；**封面成品與縮圖檢查**（版式對照 `faceoffLayout.md`、角色眼鏡／配件對照、16:9 專用背景、6 張齊全與 manifest 合併）、**網上調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）＋發布文案與 5 個 Hashtag（3 蹭熱度＋2 自建；列理由與熱度證據／`heatVerified`）**、配音／音效／字幕（若有）、限制。
 12. **Projects 同步＋交付完整成片（交付即停）**：
@@ -486,7 +486,7 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
    node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<videoSlug>/T-009" --message "T-009：<productSlug>/<videoSlug> 配樂、封面與後期"
    node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\bgmCoverReport.md|coverSheet.jpg|主封面>"
    ```
-   回傳 `ok:true` 且 `pushed:true` 才可回報成功。`gate.mjs deliver --stage final` 會自動經 `shotLabelPreview.mjs --stage final` 生成帶鏡號副本 `<branch>\T-009\final_master_labeled.mp4`（母版 `final_master.mp4` 保持乾淨）。最終回覆用 `FileBatchUpload` 上傳 **`<branch>\T-009\final_master_labeled.mp4`（帶鏡號副本）** 取 URL → `<RichMediaCard>` 發帶鏡號副本＋（可選）主封面圖（`<RichMediaCard>` 或 `present_files`）；**必須用 `present_files` 發報告（唔可以只發 MP4）：`T-009\bgmCoverReport.md` 必發＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`**；**並在回覆正文直接以文字完整貼出「文案＋Hashtag 清單」（標題、正文全文、5 個 Hashtag 一行；繁簡雙版就兩版都列，標明版本）**，唔可以只寫「詳見 caption.md／hashtags.json」；正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步；畫面左上角已標鏡號）；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。**發完立即結束回覆（交付即停），等用戶回覆（修改意見／通過）；不得同一輪再開其他生成任務。**
+   回傳 `ok:true` 且 `pushed:true` 才可回報成功。`gate.mjs deliver --stage final` 會自動經 `shotLabelPreview.mjs --stage final` 生成帶鏡號副本 `<branch>\T-009\final_master_labeled.mp4`（母版 `final_master.mp4` 保持乾淨）。最終回覆用 `FileBatchUpload` 上傳 **`<branch>\T-009\final_master_labeled.mp4`（帶鏡號副本）** 取 URL → `<RichMediaCard>` 發帶鏡號副本＋（可選）主封面圖（`<RichMediaCard>` 或 `present_files`）；**必須用 `present_files` 發報告（唔可以只發 MP4）：`T-009\bgmCoverReport.md` 必發＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`**；**並在回覆正文直接以 Markdown 格式完整貼出「文案＋Hashtag 清單」（標題用粗體、正文全文、5 個 Hashtag 一行；繁簡雙版就兩版都列，標明版本）**，唔可以只寫「詳見 caption.md／hashtags.json」；正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步；畫面左上角已標鏡號）；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。**發完立即結束回覆（交付即停），等用戶回覆（修改意見／通過）；不得同一輪再開其他生成任務。**
 
 ### Step 8 — 完成回報
 
@@ -669,9 +669,13 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 
 ---
 
-## 2026-12-31 用戶鐵律｜T-009 完成後必須把文案＋Hashtag 清單以純文字貼在對話（適用所有 T9 專案）
+## 2026-12-31 用戶鐵律｜T-009 完成後必須把文案＋Hashtag 清單以 Markdown 格式貼在對話（適用所有 T9 專案）
 
-1. **所有 T-009 專案完成交付時**，最終回覆正文必須直接以**純文字**貼出完整「文案＋Hashtag 清單」，讓用戶唔開附件都可直接複製使用；**唔可以只發 `caption.md`／`hashtags.json`／`publishManifest.json` 附件或只覆述摘要**。
+1. **所有 T-009 專案完成交付時**，最終回覆正文必須直接以 **Markdown 格式（純文字，唔用圖片／附件）** 貼出完整「文案＋Hashtag 清單」，讓用戶唔開附件都可直接複製使用；**唔可以只發 `caption.md`／`hashtags.json`／`publishManifest.json` 附件或只覆述摘要**。格式固定：
+   - `**標題：** <標題>`
+   - `**正文：**` 下面逐段貼正文全文
+   - `**Hashtag：** #標籤1 #標籤2 #標籤3 #品牌 #品牌產品`
+   - 繁簡雙版就用 `## 繁體版`／`## 簡體版` 分開列。
 2. 必貼內容：
    - **標題**
    - **正文全文**（逐字，保留段落；有 CTA 亦包含在正文內）
