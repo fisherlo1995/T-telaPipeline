@@ -233,7 +233,7 @@ function evaluateStall(branch, state, stage, cfg) {
   if (!pendingAudit.length && !masterStale) return { stalled: false, reason: '無缺口' };
   const quietMs = (Number(cfg.stallQuietSeconds) || 900) * 1000;
   const lastAct = latestActivityMs(branch);
-  if (lastAct && nowMs() - lastAct < quietMs) {
+  if (!args.force && lastAct && nowMs() - lastAct < quietMs) {
     return { stalled: false, reason: `缺口仍在但檔案仍在活動（${Math.round((nowMs() - lastAct) / 1000)}s 前）→ 不發` };
   }
   const active = activeTelaProcesses(branch);
