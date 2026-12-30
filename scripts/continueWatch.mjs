@@ -220,9 +220,12 @@ function shotReallyProduced(info, jobIdx) {
   if (!jobId) return { ok: true, mtime };
   const job = jobIdx.get(jobId);
   if (!job) return { ok: true, mtime };                       // 舊資料無 job 記錄，唔強判
-  if (job.status !== 'completed') return { ok: false, why: `job ${jobId} ${job.status}` };
-  if (job.finishedAt && mtime + STALE_TOLERANCE_MS < job.finishedAt) {
-    return { ok: false, why: `片段早於 job ${jobId} 完成時間（疑舊片）` };
+  if (job.status !== 'completed') return { ok: false, why: `job ${jobId} ${job.status}（仲未生成完）` };
+  // 關鍵：用 startedAt 而**唔係** finishedAt 做下界。一個 job 可以一次出多鏡（整段 --force／storyboard），
+  // 第一鏡的 mtime 一定早於 job 完成時間成半個鐘以上；攞 finishedAt 比會誤判好片做舊片。
+  // 舊批作廢片一定早於本 job 的 startedAt（容差 10 分鐘，防時鐘／時區／寫盤順序差異）。
+  if (job.startedAt && mtime + STALE_TOLERANCE_MS < job.startedAt) {
+    return { ok: false, why: `片段早於 job ${jobId} 開始時間（係上一批舊片）` };
   }
   return { ok: true, mtime };
 }
