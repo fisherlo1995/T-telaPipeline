@@ -268,7 +268,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 
 ## 5. 白模審計（`whiteboxAudit`，寫入 `whitebox_manifest.json` 旁的 `whiteboxAudit.json`）
 
-在白模渲染完成後、進 R-005／G-004／T-007 之前，逐項核對並寫 `whiteboxAudit.json`（`result:"PASS"|"FIXED"`，且必須包含 §5.1 `blockingAudit` 與 §5.2 `transitionAudit` 兩段全部 PASS）：
+在白模渲染完成後、進 R-005／G-004／T-007 之前，**審計者先完整 Read 全部劇本（`scriptFiles`）、全部分鏡（`storyboardFiles`）、站位鎖／Space Map／場景鎖（`blockingLockFiles`）並寫入 `whiteboxAudit.auditBasis`**，再逐項核對並寫 `whiteboxAudit.json`（`result:"PASS"|"FIXED"`，且必須包含 `auditBasis`、§5.1 `blockingAudit` 與 §5.2 `transitionAudit` 三段全部 PASS）。**白模存在的目的就是讓場景與人物站位不再漂移**：審計不是只驗幀數／畫幅，而是把每鏡白模放回完整劇本場次＋全部分鏡鏡序中，逐鏡核場景（家具／道具／左右錨點）與人物站位（誰在何處／面向何處／距離關係）是否正確；未完整讀完劇本與分鏡不得開始審計：
 1. **幀數／全集覆蓋對齊（2026-12-28 強化）**：先逐項核目標分鏡（`T-003/storyboard*.json` 或 `R-004/storyboard*.json`）**全部 shotId** 是否都在 `previz.json` `shots[].shotId`、`whitebox_manifest.json` `shots[]`、逐鏡 `clips/<code>.mp4`；少一鏡、多一鏡、重複、順序不符 → 白模審計 FAIL。每鏡 `clips/<code>.mp4` 實測幀數（ffprobe `nb_read_frames`）＝spec `frames`；分鏡白模＝成片該鏡 `frames`（`5+17k`）；原片白模＝teardown 換算幀數。**`whitebox_master.mp4` 幀數＝Σ 全部分鏡 frames（且逐鏡順序＝目標分鏡順序）**；manifest `allClipsPresent=true`、`failedCodes=[]`、`totalFrames`／`masterFrames` 相符。核對工具：`node scripts\storyboardCoverageCheck.mjs --folder "<branch>" --scope whitebox`（必須 exit 0）。
 2. **畫幅／fps**：＝成片 aspect（9:16 1080×1920／16:9 1920×1080）、24fps、H.264、無音軌。
 3. **鏡位對得上分鏡**：每鏡抽首／中／尾 3 格（`--stills` 或 master 抽幀），對 `R-004/storyboard.json`（或 G-002）`compositionLock`：景別（特寫／中景／全景）、機位角度（平視／俯／仰）、主體在畫面位置（左／中／右、前景／後景）、軸線方向一致；**反打鏡不得拍到鏡頭後方家具**（見 T 反向機位規則）。
