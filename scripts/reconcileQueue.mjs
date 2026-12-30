@@ -223,6 +223,9 @@ async function main() {
   }
 
   // ── 規則 2：item.jobId 已完成 + 片段已落檔 → 補 done（進程中途死掉的殘留）────────
+  // 2026-12-31 r48：`voided`（人工作廢標注，見 stageState.mjs）**唔可以**入候選——
+  // TELA job 本身無 voided 狀態，夾硬回寫只會把作廢片／舊片重新標成 done，
+  // 抹掉標注再引發「未生成完就發继续」。重跑由提交端更新 jobId、狀態轉 running，自然覆蓋。
   for (const item of state.items) {
     for (const stage of ['first', 'second']) {
       const cur = item.stages?.[stage];
@@ -234,10 +237,14 @@ async function main() {
       if (!job || String(job.status) !== 'completed') continue;
       if (activeCodes.has(item.code)) { log(`${item.code}：有新 job 覆蓋中，${stage} 不回寫`); continue; }
       const finMs = Date.parse(job.finishedAt || job.updatedAt || '') || 0;
+      // 舊片判據用 startedAt（舊片一定早於本 job 開始）；一個 job 出多鏡時，
+      // 前段鏡的 mtime 本來就早於 job 完成時間，拿 finishedAt 比會把好片誤判成舊片而唔回寫。
+      const startMs = Date.parse(job.startedAt || '') || 0;
+      const lowerBound = startMs || finMs;
       const target = cur.file && existsSync(cur.file) ? cur.file : expectedFile(item.code, stage);
       if (!existsSync(target)) { log(`${item.code}：${stage} job 已完成但片段不存在（${basename(target)}），保留原狀態`); continue; }
       const fm = mtimeMs(target);
-      if (finMs && fm < finMs - 600000) { log(`${item.code}：${stage} 片段比 job 完成時間早 10 分鐘以上，疑為舊片，跳過`); continue; }
+      if (lowerBound && fm < lowerBound - 600000) { log(`${item.code}：${stage} 片段早於 job 開始時間 10 分鐘以上，疑為舊片，跳過`); continue; }
       const frames = probeFrameCount(target);
       changes.push(`${item.code} ${stage}（job ${jobId.slice(0, 8)} 已完成）→ done`);
       if (!DRY) markDone(item, stage, { file: target, frames: Number.isFinite(frames) ? frames : Number(item.frames), jobId, origin: cur.origin || 'reconcile', why: 'job 已完成但狀態卡住', reconciled: 'completedJob' });
