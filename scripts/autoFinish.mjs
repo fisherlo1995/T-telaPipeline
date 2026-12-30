@@ -435,9 +435,7 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     const lastAct = latestContentActivity(branch);
     const idle = lastAct ? Date.now() - lastAct : Infinity;
     if (idle < quietMs && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：內容檔 ${Math.round(idle / 1000)}s 前仍在動 → 等（門檻 ${Math.round(quietMs / 1000)}s）`); continue; }
-    const batchN = Number(args.batchN) || 6;
-    const batch = freeCodes.slice(0, batchN);
-    const sig = `${x.stage}|${x.pendingSig || x.pending.join(",")}|B:${batch.join(",")}`;
+    const sig = `${x.stage}|${x.pendingSig || x.pending.join(",")}|B:${batchSig}`;
     const rec = local[x.stage] || {};
     if (rec.sig === sig && rec.status === 'spawned') {
       const age = Date.now() - Date.parse(rec.at || '');
