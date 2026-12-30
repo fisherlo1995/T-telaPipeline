@@ -132,6 +132,22 @@ async function activeJobPromptHeads() {
   } catch { return null; }
 }
 
+function whiteboxGateReason(branch, stage) {
+  if (stage !== 'first') return null;
+  const dirs = ['G-003', 'R-004', 'R-001'];
+  let file = null;
+  for (const d of dirs) {
+    const p = path.join(branch, d, 'whitebox', 'whiteboxAudit.json');
+    if (fs.existsSync(p)) { file = p; break; }
+  }
+  if (!file) return '白模審計檔不存在（硬閘會擋）';
+  const j = readJson(file);
+  if (!j) return '白模審計檔讀不到';
+  const miss = ['auditBasis', 'blockingAudit', 'transitionAudit'].filter((k) => !j[k]);
+  if (miss.length) return `白模雙審計未齊（缺 ${miss.join('/')}，硬閘會擋，等審計）`;
+  return null;
+}
+
 // 防重複：回傳原因字串（有重複風險就唔重投），無風險回 null
 function checkDuplicate(branch, stage, failed, queue) {
   const items = Array.isArray(queue.items) ? queue.items : [];
@@ -147,6 +163,8 @@ function checkDuplicate(branch, stage, failed, queue) {
       if (mt > fin + 60000) return `${f.code} 成片已比失敗時間新`;
     }
   }
+  const wb = whiteboxGateReason(branch, stage);
+  if (wb) return wb;
   return null; // 隊列層面重複檢查在 scan() 內以提示詞比對（async）
 }
 
