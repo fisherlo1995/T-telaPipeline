@@ -620,3 +620,16 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 8. **重抽治理**：每次重抽先標六類根因（角色／空間銀幕／台詞預算／跨鏡狀態／鏡別／複雜動作白模），只改上游對應欄位再抽；**同一原因連續 2 次 FAIL 立即停抽改方法**（拆鏡、改鏡別、補白模、改 refs），禁止同 prompt 撞運氣。
 9. **facefix 品質回退**：中遠景小臉、遮擋、快速動作、光線不足不預設 facefix；必須先單鏡小樣 A/B 對照 `Cxx`／`Cxx_FACE`（臉型、五官比例、身份、無邊緣接縫）；見變形／身份漂移／接縫即停用並回退未修母版，不得疊加修復或覆寫已通過母版。v3.19 全部人臉修復因變形／不像參考而取消，改用未修 v3.18 二采母版直接超分。
 10. **T-009 後期三律**：① **BGM 0 號決策 Gate**：先掃所有 `R-*`（本案原片在 `R-002`）判原片有無 BGM；原片無 BGM 且用戶未要求另配→跳過 BGM 調研／合成／混音／母帶，`final_master.mp4` 直接複製已批准畫面母版（核 SHA-256 相同），報告如實量測 LUFS／TP 並註明未母帶；BGM 撤回清文案／publish 的 BGM 曲名／作者／CC BY attribution 並重建發布包。② **封面 AI 配件幻覺**：AI 曾替無眼鏡 C02 擅加金屬細框眼鏡（角色參考無眼鏡）；逐項對照 `Cxx`／`Cxx_FACE` 眼鏡有無、髮型、鬍鬚、服裝、配件、產品無重複，`image_edit` 只改該部位再重出全部比例。③ **16:9 專用橫版背景**：9:16 直版不可裁 16:9；分批出圖要合併 `coverManifest.json` 並重建 `coverSheet.jpg`；`preparePublish.py` 實際位於 S 技能、參數 `--title --description --tags`（無 `--copyBrief`），成片改版後重建並清舊 BGM attribution。
+
+---
+
+## 2026-12-30 用戶鐵律｜白模雙審計「全部審完才准生成」＋角色固定分色（事故沉澱）
+
+> 事故：爆炸 `kuFeiShaCharger/douyin-7720481542534991138` 的 A4 白模 clip 在 r79／r80 手改 previz 時，把 C01 寫成深藍 `0.12,0.18,0.38`、h=1.68，且 E2／E3 分色對調；全片其他鏡 C01 為赭黃 `0.98,0.55,0.12`。同時 `whiteboxAudit.json` 停在舊 schema（缺 `auditBasis`、blocking 逐鏡缺 `scriptBasis/storyboardBasis/sceneCheck/characterBlocking/sceneVerdict/characterVerdict`），令 A4+A5 重抽被硬閘擋死十幾輪。
+
+1. **角色固定分色／同高（機檢）**：同一 `Cxx` 全片必須同色、同身高；`storyboardCoverageCheck` 已加「白模角色分色不一致」檢查，出現兩種色即 FAIL，先改 previz 再渲，不得靠掩蓋。
+2. **白模審計新 schema 全覆蓋**：`whiteboxAudit.json` 必須有 `auditBasis`（`scriptFiles/storyboardFiles/blockingLockFiles` ＋ `readFullScript/readFullStoryboard` ＋ 三段閱讀摘要），blocking 逐鏡（21/21、33/33、30/30）＋transition 逐相鄰鏡（20/20、32/32、29/29）全 PASS 且六欄齊；缺一項即 FAIL。
+3. **舊 schema 遷移要留依據**：把舊審計升級時，逐鏡欄位必須由既有證據幀／`cameraSide/positionOnScreen/facing/leftRightCheck/notes` 推導，並在 `auditFixesDuringNewSchema` 記明修了什麼；禁止無依據直接寫 PASS。
+4. **白模改動後必須同步 sha**：重渲 clip／master 後，`whiteboxAudit.masterSha256`、`totalFrames` 要同步，否則閘報「白模改動後未重審」。
+5. **被取消 job 會殘留 `running`**：TELA 取消排隊 job 後，`shotQueue.stages.<stage>.status` 仍可能是 `running`，表現為「略過 A4：執行中」＋`EXIT 1`；必須按 T-008 判決（`auditFindings.verdict`）改回 `failed` 才可重抽；重投後立刻寫回 `queued`＋新 `jobId`，防 autoRetry 再投一份。
+6. **母版隨白模／目標分鏡重算**：目標分鏡由 23 減至 21 後，舊 `master_first.mp4` 仍含 S07／S23（1747 幀 ≠ 1703），閘會 FAIL；重抽完成後必須 `shotConcat` 重拼母版，不能沿用舊拼。
