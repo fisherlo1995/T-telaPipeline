@@ -116,7 +116,24 @@ try {
   if (libPath) lib = await import(pathToFileURL(libPath).href);
 } catch { lib = null; }
 
-function stageLabel(s) { return s === 'final' ? '完整成片' : (lib?.STAGE_LABEL?.[s] || s); }
+function stageLabel(s) {
+  if (s === 'final') return '完整成片';
+  if (s === 'script') return '劇本審計版（Step 1Z）';
+  return lib?.STAGE_LABEL?.[s] || s;
+}
+// 每個階段完成時要在原對話說甚麼（2026-12-30 用戶定：唔可以只發「继续」兩個字而唔講清楚要發邊個檔，
+// 原對話會唔知要發帶鏡號副本／台詞表，結果用戶收唔到審閱檔）。
+function promptForStage(cfg, stage) {
+  const base = cfg.prompt || '继续';
+  if (stage === 'script') {
+    return cfg.promptScript
+      || `${base}：剧本审计版已出——请把 T-007\\delivery\\master_first_labeled.mp4（左上角带镜号）同三栏台词表（node scripts\\g-dialogue-list.mjs "<branch>"）发给我审台词；台词未通过前不要进 T-008／二采。`;
+  }
+  const label = stage === 'first' ? '一采' : stage === 'second' ? '二采' : stage === 'upscale' ? '超分' : '完整成片';
+  const file = stage === 'final' ? 'T-009\\final_master_labeled.mp4' : `T-007\\delivery\\master_${stage}_labeled.mp4`;
+  return cfg.promptStage
+    || `${base}：${label}已完成，请把带镜号副本 ${file} 发给我审（干净母版不外发），并按流程做下一步。`;
+}
 // 階段目錄：一律使用 T 前綴（T-007／T-009）
 function stageDir(branch) { return join(branch, 'T-007'); }
 function finalDir(branch) { return join(branch, 'T-009'); }
