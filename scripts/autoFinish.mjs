@@ -440,10 +440,15 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
       if (age < 15 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：審計代理已於 ${rec.at} 啟動，等結果`); continue; }
     }
     if (rec.sig !== sig) { local[x.stage] = { attempts: 0 }; }
-    // 硬閘：auditSession 在冊的 running 會話 → 等，唔重複起（B14 曾因整段 latestShot 變動開了兩條）
+    // 硬閘：auditSession 在冊的 running 會話 → 該鏡唔再重複起（B14 曾因整段 latestShot 變動開了兩條）。
+    // 2026-12-31 修：一鏡一會話之後，閘要按「鏡」計，唔可以按「段」計——否則 A1 那條未審完就封住
+    // A2–A30 全部唔准起，結果 30 鏡永遠只得 1 鏡在審（用戶見到「進度永遠唔動」）。
     const liveSess = runningAuditSession(branch, x.stage);
-    if (liveSess.length) {
-      log(`· ${branch}／${STAGE_LABEL[x.stage]}：已有審計會話在跑（${liveSess.map((s) => s.auditConv || s.taskId).join(',')}）→ 等`);
+    const liveCodes = new Set();
+    for (const s of liveSess) for (const c of (s.codes || [])) liveCodes.add(String(c));
+    const freeCodes = readyCodes.filter((c) => !liveCodes.has(String(c)));
+    if (!freeCodes.length) {
+      log(`· ${branch}／${STAGE_LABEL[x.stage]}：證據齊的鏡都已有審計會話在跑（${liveSess.map((s) => s.auditConv || s.taskId).slice(0, 6).join(',')}）→ 等`);
       continue;
     }
     // 上一次審計已收口（片/待審集已變）且過了 10 分鐘 → 先刪那條舊審計會話，避免列表堆積
