@@ -452,7 +452,12 @@ function cmdReap() {
     const spawnMs = Date.parse(rec.spawnedAt || '') || 0;
     let landed = 0, newest = 0;
     for (const c of codes) {
-      const f = join(rec.branch, 'T-008', 'shots', c, 'auditFindings.json');
+      // 2026-12-31 修（重大）：路徑一定要帶階段後綴。二采／超分的證據同 findings 係
+    // T-008\shots\<code>_second（或 _upscale），一采才是 <code>。之前這裡寫死 <code>，
+    // 於是二采審計會話一開就讀到「一采舊 findings」→ 當成已落檔 → 幾秒內被刪，
+    // 二采永遠 0 落檔、永遠審唔完、母版永遠唔拼、原對話永遠收唔到「继续」。
+    const dir = join(rec.branch, 'T-008', 'shots', rec.stage === 'first' ? String(c) : `${c}_${rec.stage}`);
+    const f = join(dir, 'auditFindings.json');
       const snap = stageSnapshot(rec, c);
       try {
         if (existsSync(f)) {
