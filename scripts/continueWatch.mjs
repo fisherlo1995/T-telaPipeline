@@ -671,9 +671,21 @@ function cmdRun() {
     for (const branch of branches) {
       const cfg = readJson(cfgFile(branch));
       if (!cfg) continue;
+      // 先核對上一輪「继续」有冇真的送到／跑完（spawned → done/failed/stuck）
+      if (!dry && reconcileSent(branch, cfg)) {
+        const tailS = (cfg.sent || []).slice(-3).map((e) => `${e.status}@${String(e.at || '').slice(11, 19)}`).join(' ');
+        logWatch(`[${nowIso()}] ${cfg.title || branch}｜發送核對更新：${tailS}`);
+      }
       const ev = evaluateBranch(branch, cfg);
       const d = decide(branch, cfg, ev);
       let entry = null;
+      if (d.action === 'send') {
+        const unsettled = !dry ? lastSendUnsettled(cfg) : null;
+        if (unsettled) {
+          d.action = 'none';
+          d.reason = `上一條「继续」（${String(unsettled.at).slice(11, 19)}）仲未收尾 → 唔疊發，等佢完成或超時標 stuck`;
+        }
+      }
       if (d.action === 'send') {
         entry = spawnContinue(branch, cfg, ev, d, { dryRun: dry });
         if (!dry) { cfg.sent = [...(cfg.sent || []), entry]; }
