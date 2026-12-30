@@ -43,7 +43,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { reapHungCli } from './cliWatchdog.mjs';
-import { telaActiveJobs as telaActiveJobsShared, describeActiveJobs } from './telaActivity.mjs';
+import { telaActiveJobs as telaActiveJobsShared, telaJobIndex, describeActiveJobs } from './telaActivity.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STAGES_WATCH = ['first', 'second', 'upscale'];
@@ -261,12 +261,14 @@ function evaluateStall(branch, state, stage, cfg) {
   const items = state.items || [];
   const total = items.length;
   if (!total) return { stalled: false, reason: 'shotQueue 無鏡頭' };
+  const jobIdx = telaJobIndex();
   let latestShotMs = 0;
   const pendingAudit = [];
   for (const it of items) {
     const info = it.stages?.[stage] || {};
-    if (info.status !== 'done' || !info.file || !existsSync(info.file)) {
-      return { stalled: false, reason: `${stageLabel(stage)}仍有鏡頭未 done` };
+    const real = shotReallyProduced(info, jobIdx);
+    if (!real.ok) {
+      return { stalled: false, reason: `${stageLabel(stage)}仍有鏡頭未真正出片（${it.code}：${real.why}）` };
     }
     try { latestShotMs = Math.max(latestShotMs, statSync(info.file).mtimeMs, Date.parse(info.finishedAt || '') || 0); } catch {}
     let passed = false;
