@@ -278,6 +278,24 @@ function killCliForRec(rec) {
   }
   return n;
 }
+// 2026-12-31 用戶追問「FX4 唔係已經審計完成咩／邊個審計仲喺度做嘢」：
+// 審計真係做完（findings 齊），但服務端 turn 卡喺 in_progress，`doubao delete` 永遠回 busy →
+// 會話長期以 [STALE] 掛喺列表，睇落好似「仲喺度審」。修法：findings 齊就改標題 [DONE]、
+// 狀態 done_orphan（唔再當 STALE 卡死），reap 每輪繼續重試刪，turn 一收即清走。
+function findingsAllDone(rec) {
+  const codes = Array.isArray(rec.codes) ? rec.codes : [];
+  if (!codes.length || !rec.branch) return false;
+  const stage = rec.stage === 'second' ? 'second' : rec.stage === 'upscale' ? 'upscale' : 'first';
+  return codes.every((c) => {
+    const dir = join(rec.branch, 'T-008', 'shots', stage === 'first' ? String(c) : `${c}_${stage}`);
+    const f = join(dir, 'auditFindings.json');
+    if (!existsSync(f)) return false;
+    try {
+      const data = JSON.parse(readFileSync(f, 'utf8'));
+      return /PASS|FAIL/i.test(String(data?.verdict || ''));
+    } catch { return false; }
+  });
+}
 function deleteOne(st, rec, why) {
   const sid = String(rec.auditConv || '');
   if (!sid) { log(`· ${rec.taskId}：無 auditConv，跳過`); return false; }
