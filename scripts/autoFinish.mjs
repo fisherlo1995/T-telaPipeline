@@ -357,11 +357,20 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     // 母版要重拼但審計已全 PASS → 直接合併（純機械，不需代理）
     if (!needAudit && x.masterStale) {
       if (partial) continue;
+      // 2026-12-30：同一個「合併失敗」原因 30 分鐘內只報一次，唔再每 2 分鐘刷同一條錯
+      // （外星人一采被白模 transitionAudit 硬閘擋住時，曾每輪重試寫滿 log）
+      const failKey = local[x.stage]?.mergeFail?.msg || '';
+      const failAt = Date.parse(local[x.stage]?.mergeFail?.at || '') || 0;
+      if (failKey && Date.now() - failAt < 30 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：母版仍待修（${failKey.slice(0, 60)}…）→ 30 分鐘內不重試`); continue; }
       if (DRY) { log(`（dry-run）會合併 ${branch}／${STAGE_LABEL[x.stage]}（審計已全 PASS、母版過期）`); continue; }
       if (concatMaster(branch, x.stage)) {
         closeAuditSessions(branch, x.stage);
         pingContinue(branch);
         local[x.stage] = { status: 'merged', auditConv: null, at: new Date().toISOString() };
+        saveState(st);
+      } else {
+        const why = (lastConcatError() || '合併失敗').slice(0, 200);
+        local[x.stage] = { ...(local[x.stage] || {}), mergeFail: { msg: why, at: new Date().toISOString() } };
         saveState(st);
       }
       continue;
