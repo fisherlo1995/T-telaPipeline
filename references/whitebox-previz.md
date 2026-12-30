@@ -278,19 +278,38 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 7. **沒有禁項**：無 360°／equirect、無鏡像、無文字、無貼圖。
 8. **站位／鏡頭轉接審計（2026-12-30 用戶定；硬閘）**：由 §5.1 `blockingAudit`＋§5.2 `transitionAudit` 兩段組成，必須寫入同一份 `whiteboxAudit.json` 且兩段 `status:"PASS"`、逐鏡／逐相鄰鏡全部 PASS；缺一即白模審計 FAIL。審計 PASS 才把白模交給下游（R-005／G-004／T-007）；FAIL → 改 `previz.json` 對應鏡／站位／機位 → `--shots <code> --resume` 重渲染 → 重抽證據 → 重審。
 
-### 5.1 `blockingAudit`（逐鏡站位／朝向／左右錨點；必填）
+### 5.1 `blockingAudit`（逐鏡場景核對＋人物站位／朝向／左右錨點；必填）
 
-背景：`alienScience60sV2` 二采 A6／B2／B4／B6／B12 被用戶退回「外星人 C01 站位應似 A2／A4」；根因是舊白模 clip 本身畫錯站位（C01 被放床頭櫃左邊面向鏡頭），舊 prompt 又寫錯左右，TELA 跟白模錯位、二采 canvas 精修更把錯位鎖實。故**白模 clip 要逐鏡驗站位，不能只驗幀數／畫幅**。
+背景：`alienScience60sV2` 二采 A6／B2／B4／B6／B12 被用戶退回「外星人 C01 站位應似 A2／A4」；根因是舊白模 clip 本身畫錯站位（C01 被放床頭櫃左邊面向鏡頭），舊 prompt 又寫錯左右，TELA 跟白模錯位、二采 canvas 精修更把錯位鎖實。用戶強調：**「白模的意義就是場景和人物站位不再漂移，白模視頻需要嚴格審計，需要完整了解劇本和分鏡，然後審計白模視頻中的場景和人物站位進行核對。」** 故白模 clip 必須逐鏡做場景核對＋人物站位核對，不可只驗幀數／畫幅。
 
+先寫 `whiteboxAudit.auditBasis`（審計前提，硬檢）：
+```jsonc
+"auditBasis": {
+  "scriptFiles": ["T-002/script.json"],                 // 全部劇本檔；必須存在
+  "storyboardFiles": ["T-003/storyboard60s.json"],      // 全部分鏡檔；必須存在
+  "blockingLockFiles": ["T-006/telaAssets/SCENE_BLOCKING_LOCK.md"], // 站位鎖／Space Map／場景鎖
+  "readFullScript": true,                               // 必須 true：完整讀完全部場次／對白／動作，不可只讀摘要
+  "readFullStoryboard": true,                           // 必須 true：完整讀完全部鏡頭鏡序／compositionLock／轉場
+  "scriptReadSummary": "完整讀完劇本：場景…人物關係…本段劇情…",
+  "storyboardReadSummary": "完整讀完全部分鏡：鏡序…每鏡機位／景別／轉場…",
+  "blockingLockSummary": "完整讀完站位鎖：SC01 幾何、反打 A/B 左右、C01/C02 站位…"
+}
+```
 `blockingAudit` schema：
 ```jsonc
 "blockingAudit": {
-  "schema": "whitebox-blocking-audit.v1",
+  "schema": "whitebox-blocking-audit.v2",
   "status": "PASS",                         // 必須 PASS；PENDING／FAIL 即擋生成
   "referenceDocs": ["T-006/telaAssets/SCENE_BLOCKING_LOCK.md"],
   "shots": [
     {
       "code": "B2", "shotId": "S05",
+      "scriptBasis": "劇本場次 S05：C01 站床邊面向床頭櫃／C02 方向說出…",   // 對應完整劇本的場次／對白／動作
+      "storyboardBasis": "分鏡 SH05／B2：compositionLock 中景…反打 A…",   // 對應全部分鏡鏡號＋compositionLock
+      "sceneCheck": "場景核對：木床頭櫃左中、壁燈左中、牆插左中、百葉窗右後，無多餘傢具／道具", // 場景幾何／家具／道具／左右錨點
+      "characterBlocking": "人物站位核對：C01 站床頭櫃實際右側＝畫面右側，面向左，與床距離…；C02 不入畫", // 人物位置／朝向／距離／相互關係
+      "sceneVerdict": "PASS",                // 場景核對必須 PASS
+      "characterVerdict": "PASS",            // 人物站位核對必須 PASS
       "cameraSide": "reverse_A / OTS_A（CAM_B，床頭牆一側反打）",   // 機位名稱／方向；反打要寫明 A/B
       "positionOnScreen": "C01 站畫面右側、床頭櫃右邊（畫面中右），床不入畫",
       "facing": "C01 面向畫面左（望向畫左床／C02 位置）",
@@ -305,9 +324,10 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 }
 ```
 核對規則（每鏡都要，不可抽樣）：
+- **先完整讀劇本＋全部分鏡**：`auditBasis` 必須列齊劇本檔、分鏡檔、站位鎖檔且檔案存在；`readFullScript:true`、`readFullStoryboard:true`；三份閱讀摘要非空。未完整讀完就開始判 PASS → 審計無效。
 - **對照真值**：`previz.json` 的 `cast[].p/face`、`sets` 世界座標、`SCENE_BLOCKING_LOCK.md`／Space Map、本鏡 canonical 錨圖（如 `SC01_BLOCKING_OTS_A_V7.PNG`）；不得只拿 storyboard 文字自證。
 - **反打／OTS 分開核左右**：主視角與反打 A／反打 B 的左右、遮擋、前景道具是不同畫面；反打必須按反打錨圖逐項核（例 SC01 反打 A＝木床頭櫃／壁燈／牆插在左中、百葉窗在右後、C01 在床頭櫃實際右側＝畫面右側面向左，床不入畫）。不得把主視角「櫃在右、床在左」套到反打鏡。
-- **書面欄位不可留空**：`cameraSide`、`positionOnScreen`、`facing`、`leftRightCheck`、`notes` 全部非空；`anchorMatch:true`、`notMirrored:true`、`verdict:"PASS"`；`evidenceFrames` ≥2 張（首／中／尾格）且檔案存在。
+- **書面欄位不可留空**：`scriptBasis`、`storyboardBasis`、`sceneCheck`、`characterBlocking`、`cameraSide`、`positionOnScreen`、`facing`、`leftRightCheck`、`notes` 全部非空；`sceneVerdict:"PASS"`、`characterVerdict:"PASS"`、`anchorMatch:true`、`notMirrored:true`、`verdict:"PASS"`；`evidenceFrames` ≥2 張（首／中／尾格）且檔案存在。
 - **FAIL 處理**：改 `previz.json` 該鏡 `cast[].p/face`（或 `anim`）、`camera.keys`／反打機位、`sets` 擺位 → `whiteboxPreviz.mjs --shots <code> --resume` 重渲該鏡 → 重抽證據 → 重寫 `blockingAudit` → PASS 才可入 `<Video 1>`。
 
 ### 5.2 `transitionAudit`（逐相鄰鏡轉接／軸線／視線／動作；必填）
