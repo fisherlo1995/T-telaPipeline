@@ -169,9 +169,10 @@ function submit(branch, stage, codes) {  const tag = codes.join('-');
   return { cmdFile, logFile };
 }
 
-function scan() {
+async function scan() {
   const state = loadState();
   const branches = discoverBranches();
+  const activeHeads = await activeJobPromptHeads();
   let acted = 0;
   for (const branch of branches) {
     const queue = readJson(path.join(branch, 'T-007', 'shotQueue.json'));
