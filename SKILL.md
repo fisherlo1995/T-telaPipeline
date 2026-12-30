@@ -123,6 +123,8 @@ metadata:
     - **⑤ 審計狀態必須回寫**：`reconcileQueue.mjs` 規則 4——`status==='done'` ＋ findings 存在 ＋ findings mtime 不早於片 mtime（容 1s）＋ verdict 含 PASS|FAIL → 寫 `stages[stage].audit={status,verdict,dir,finishedAt,source:'findings'}`；唔准再出現「findings 早已 PASS、shotQueue 仍待審」。
     - **⑥ 審計會話 findings 齊就唔該再掛 `[STALE]`**：`auditSession.findingsAllDone()` 逐鏡查 findings；齊則標題改 `[DONE]`、`status='done_orphan'`，`reap` 對 `stale || done_orphan` 每輪重試刪除。spawn prompt 必附收尾合約：**寫完 findings 即輸出 3 行摘要並立即結束本輪**，不得再開工具或等輸入（否則 turn 永遠唔收，會話永遠刪唔到）。
     - **⑦ 母版拼接前必刷新完整性報告**：見鐵則 20 動作 B。`shotConcat` 的完整性硬閘判定改**大小寫不敏感且排除 FAIL**、sha 比較轉小寫，錯誤訊息必須帶 `overall／shot verdict／fails`，唔准再出現「overall=PASS 但話你 FAIL」的自相矛盾輸出。
+    - **⑧ 媒體交付只准由控制台會話發**：豆包 CLI 只能發純文字，**發唔到 `RichMediaCard` 媒體卡**。所以「继续」文案一律寫明「本對話只能用文字，帶鏡號副本由『進度／項目處理』控制台對話以卡片交付，不要假裝已發」，原對話只回 Gate 結論（否則就會出現「講咗發副本、用戶收唔到、以為卡住」——草船借箭原對話連卡三輪就係咁）。
+    - **⑨ 交付判定唔可以用母版 sha 相等**：`shotConcat` 拼接非確定性，同一鏡頭集重拼一次 sha 就變。`continueWatch.evaluateStage()` 改判「sha 相同**或** 交付記錄總幀數＝本階段鏡頭幀數總和」；`decide()` 加專案終態閘：**T-009 final 已交付即永不再自動發「继续」**（要發用 `--force`），唔再靠人手寫 `continueHold.json` 才靜得落。
 
 ## 三個人工 Gate 一覽
 
