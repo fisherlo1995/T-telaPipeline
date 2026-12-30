@@ -356,7 +356,8 @@ function evaluateBranch(branch) {
     const approvedMs = Date.parse(state.approvals?.[stage]?.approvedAt || '') || 0;
     const approvedStillValid = approvedMs > 0 && masterExists && latestShot <= approvedMs + 5000;
     const masterStale = !masterExists || (masterMtime + 3000 < latestShot && !approvedStillValid);
-    out.push({ stage, total: state.items.length, done, unfinished, pending, pendingSig: pendingSigParts.join(','), masterExists, masterStale, latestShot, masterMtime });
+    const holdFor = holdStages.has(stage);
+    out.push({ stage, total: state.items.length, done, unfinished, pending, pendingSig: pendingSigParts.join(','), masterExists, masterStale, latestShot, masterMtime, hold: holdFor, holdWhy: hold?.why || '' });
   }
   return out;
 }
@@ -431,6 +432,10 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
       continue;
     }
     // 有待審鏡頭
+    if (x.hold) {
+      log(`· ${branch}／${STAGE_LABEL[x.stage]}：本階段已 hold（${x.holdWhy || '等重跑'}）→ 唔審現有片、唔重拼母版`);
+      continue;
+    }
     // 2026-12-31 修（用戶「修正」）：證據未齊唔可以起審計。逐鏡 T-008 要有 prepareAudit.py 產出的
     // auditContext.md／sheets／frames（T-008\shots\<code>_<stage>）。之前用「有冇生成進程」做閘，
     // 一拍到進程就起 30 條會話，但證據其實只做咗幾鏡 → 會話冇料可審、白開白刪（列表滿、又冇 findings）。
