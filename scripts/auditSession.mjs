@@ -404,7 +404,7 @@ function cmdReap() {
 
 // ── prune ────────────────────────────────────────────────────────────────
 function cmdPrune() {
-  const staleHours = Number(args.staleHours) || 24;
+  const staleHours = Number(args.staleHours) || 2;
   const st = loadState();
   const sessions = listSessions(30);
   const tracked = new Set(Object.values(st.tasks).map((r) => String(r.auditConv || '')).filter(Boolean));
@@ -418,15 +418,19 @@ function cmdPrune() {
     if (!isAudit) continue;
     const rec = byId.get(sid);
     const ageH = (Date.now() - Date.parse(s.updated_at || '')) / 3600000;
-    // 一律要夠期（[STALE] 亦須保留 24 小時便於追因）
-    if (ageH < staleHours) continue;
+    // 2026-12-30（用戶「孤兒任務點解唔會被刪」）：未登記在冊的審計會話（手工起的白模審計、
+    // spawn 時未抓到 session id、狀態檔被清）＝孤兒；只要靜默滿 pruneOrphanHours（預設 0.5 小時）就清，
+    // 唔再等 24 小時。已登記的仍守 staleHours（預設 2 小時，原 24 小時太長，列表會堆積）。
+    const isOrphan = !rec;
+    const needH = isOrphan ? (Number(args.orphanHours) || 0.5) : staleHours;
+    if (ageH < needH) continue;
     if (rec && rec.status === 'running') continue;
-    if (DRY) { log(`（dry-run）會清 ${sid}「${title}」（${ageH.toFixed(1)}h）`); n += 1; continue; }
+    if (DRY) { log(`（dry-run）會清 ${isOrphan ? '孤兒' : ''}${sid}「${title}」（${ageH.toFixed(1)}h）`); n += 1; continue; }
     const r = runCli(['delete', sid, '--yes'], 60000);
     if (r.code === 0) {
       n += 1;
       if (rec) { rec.status = 'deleted'; rec.deletedAt = new Date().toISOString(); rec.deletedWhy = 'prune'; saveState(st); }
-      log(`✓ prune 刪 ${sid}「${title}」（${ageH.toFixed(1)}h）`);
+      log(`✓ prune 刪 ${isOrphan ? '孤兒' : ''}${sid}「${title}」（${ageH.toFixed(1)}h）`);
     } else log(`✗ prune 刪 ${sid} 失敗`);
   }
   log(`prune 完成，共處理 ${n} 條`);
