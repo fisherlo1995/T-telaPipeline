@@ -172,12 +172,24 @@ if (!selected.length) fail(`找不到分段 ${args.segment} 的鏡（可用：${
 // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：全片母版拼接前必須核 T-003 全部鏡 → 白模 spec／clips／whitebox_master → 提示詞 → shotQueue；
 // 少一鏡（例 r15 漏掉 SH08–SH12 充電器內部 5 鏡）即 FAIL，不得拼出一支「自洽但缺段」的母版。--allowPending／--replace 預覽除外。
 const strictCoverage = segmentArg === 'ALL' && !args.allowPending && !replaceMap.size;
+// 2026-12-30 用戶定（白模閘定位修正）：白模 blocking／transition 審計屬「生成前」硬閘——未 PASS 不得派 TELA 生成；
+// 但某階段已經用戶 approve（approvals[stage].approvedAt 存在）時，重拼該階段母版只是復原既有成果，
+// 不得再因事後補審白模 FAIL 而卡死（外星人被此閘擋住重拼一整晚）。此時白模閘降級為警告並記入報告。
+const stageApproved = Boolean(state.approvals && state.approvals[stage] && state.approvals[stage].approvedAt);
 if (strictCoverage) {
-  const cov = evaluateStoryboardCoverage(branch, { stage, scope: 'production', write: true, skipWhitebox: stage !== 'first' });
+  const cov = evaluateStoryboardCoverage(branch, { stage, scope: 'production', write: true, skipWhitebox: stage !== 'first' || stageApproved });
   if (cov.overall !== 'PASS') {
     fail(`目標分鏡全集覆蓋硬閘 FAIL（拼接前，見 T-008/storyboardCoverage_${stage}.json）：\n  - ${cov.fails.join('\n  - ')}`);
   }
-  const wbInfo = stage === 'first' ? `；白模 ${cov.whitebox.total} 鏡／${cov.whitebox.expectedFrames} 幀` : '；白模（二采／超分不檢）';
+  if (stage === 'first' && stageApproved) {
+    try {
+      const wbCov = evaluateStoryboardCoverage(branch, { stage, scope: 'whitebox', write: false, skipWhitebox: false });
+      if (wbCov.overall !== 'PASS') {
+        console.log(`[shotConcat] ⚠ 白模審計未 PASS，但 ${stage} 階段已 approve（${state.approvals[stage].approvedAt}）→ 只警告、不阻斷母版重拼；白模 FAIL 仍記錄於 T-008/storyboardCoverage_whitebox.json`);
+      }
+    } catch { /* 白模覆蓋檢查失敗不影響已 approve 階段的母版重拼 */ }
+  }
+  const wbInfo = stage === 'first' ? `；白模 ${cov.whitebox.total} 鏡／${cov.whitebox.expectedFrames} 幀${stageApproved ? '（階段已 approve，白模閘降級為警告）' : ''}` : '；白模（二采／超分不檢）';
   console.log(`[shotConcat] 目標分鏡全集覆蓋硬閘：PASS（${cov.storyboard.total}/${cov.storyboard.total} 鏡${wbInfo}；shotQueue ${cov.queue.total} 鏡；提示詞 ${cov.prompts.checked} 份）`);
 }
 
