@@ -396,6 +396,7 @@ function decide(branch, cfg, ev, opts = {}) {
   if (hold) {
     const until = Date.parse(hold.until || '') || 0;
     if (!until || now < until) { out.reason = `已 hold（${hold.why || '暫停自動继续'}）→ 本輪不發`; return out; }
+    markHoldExpired(join(stageDir(branch), 'continueHold.json'), hold, now);
   }
   // 2026-12-31 修（用戶「為什麼還未生成完成，就會發送繼續？」）：autoFinish 用 T-007\autoAudit.hold
   // （{stage|all, until, why}）封住作廢／待重跑階段，但 continueWatch 之前完全唔讀呢個檔，
