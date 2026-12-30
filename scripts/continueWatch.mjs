@@ -355,11 +355,19 @@ function decide(branch, cfg, ev) {
     if (!until || now < until) { out.reason = `已 hold（${hold.why || '暫停自動继续'}）→ 本輪不發`; return out; }
   }
   if (!ev.stages || !Object.keys(ev.stages).length) { out.reason = 'shotQueue.json 不存在'; return out; }
-  const sentList = Array.isArray(cfg.sent) ? cfg.sent : [];
+  // 2026-12-31（回歸修正）：簽名格式由「stage-鏡頭集-masterSha」改為「stage-鏡頭集」之後，
+  // 舊 sent[] 記錄仍然帶 masterSha 尾段，直接字串比較會全部唔匹配 → 全部歷史階段被當成「未發過」，
+  // 逐個補發（外星人 03:43 就係咁中招）。比較一律用 sigKey() 去掉尾段 masterSha 再比。
+  function sigKey(sig) {
+    return String(sig || '').replace(/^((?:stall-)?(?:first|second|upscale|script|final)-[0-9a-f]{8,10})-[0-9a-f]{8,10}$/, '$1');
+  }
+  const sentKeys = new Set(sentList.map((s) => sigKey(s.signature)));
+  const sentHas = (sig) => sentKeys.has(sigKey(sig));
+  const sentListRef = sentList;
   const completed = ['first', 'second', 'upscale', 'script', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
   const cur = STAGES_WATCH.map((s) => ev.stages[s]).find((x) => x && !x.complete) || null;
   // 優先：母版（或 G 劇本審計版）已完成但未發過 → 發「继续」交付
-  const pending = completed.find((x) => !sentList.some((s) => s.signature === x.signature));
+  const pending = completed.find((x) => !sentHas(x.signature));
   if (pending) {
     // 節流：同一階段兩次「继续」最少隔 minGapMinutes（預設 10 分鐘），免鏡頭指紋抖動時連環催。
     const sameStage = sentList.filter((s) => s.stage === pending.stage && s.status !== 'dry-run');
