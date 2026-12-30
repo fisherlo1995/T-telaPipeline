@@ -457,7 +457,7 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     }
     if (rec.sig !== sigNow) { local[x.stage] = { ...(local[x.stage] || {}), attempts: 0 }; }
     // 上一次審計已收口（片/待審集已變）且過了 10 分鐘 → 先刪那條舊審計會話，避免列表堆積
-    if (rec.auditConv && rec.sig && rec.sig !== sig) {
+    if (rec.auditConv && rec.sig && rec.sig !== sigNow) {
       const ageOld = Date.now() - Date.parse(rec.at || '');
       if (ageOld > 10 * 60 * 1000) { closeAuditSessions(branch, x.stage, rec.taskId); local[x.stage] = { ...(local[x.stage] || {}), auditConv: null }; }
     }
@@ -477,7 +477,7 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     log(`→ ${branch}／${STAGE_LABEL[x.stage]}：本輪起 ${batch.length}/${freeCodes.length} 鏡（${batch.join('、')}；證據齊 ${readyCodes.length}/${x.pending.length}）→ 起審計會話 ${task.id}（第 ${attempts + 1} 次）`);
     const res = spawnAuditAgent(branch, x.stage, batch, task);
     if (res) {
-      local[x.stage] = { sig, status: 'spawned', at: res.spawnedAt || new Date().toISOString(), attempts: attempts + 1, taskId: task.id, codes: batch, auditConv: res.auditConv || null };
+      local[x.stage] = { sig: sigNow, status: 'spawned', at: res.spawnedAt || new Date().toISOString(), attempts: attempts + 1, taskId: task.id, codes: batch, auditConv: res.auditConv || null };
       if (!DRY) saveState(st);
     }
   }
