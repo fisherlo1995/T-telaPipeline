@@ -251,6 +251,9 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 > ```powershell
 > node skills\T-telaPipeline\scripts\cliWatchdog.mjs scan [--minAge 40] [--maxCpu 20] [--resumeOnly] [--dry-run]
 > ```
+>
+> **審計任務切細：一鏡一會話（2026-12-30 用戶選 B，強制）**：`autoFinish` 起 T-008 審計**唔再一個會話審多鏡**，改為逐鏡各開一條（`autoAuditTask_<code>.md` ＋ `auditSession spawn --task-file`），任務書只叫代理讀該鏡自己的 `auditContext.md`，**唔再叫它「先完整讀 SKILL.md＋四份長參考」**。原因（實測）：一份任務書同時要求審多鏡＋一次讀幾份大檔，會令 CLI 任務卡在收串流——進程 35 分鐘零 CPU、零工具調用、零輸出，原對話收唔到交付、`delete` 永遠 busy。切細後每個會話只做一鏡，重開代價極細。
+> **卡住自動重試**：`auditSession reap` 對 `running` 會話，開咗 **20 分鐘仍零落檔**（`--stall-min`，單鏡正常 <10 分鐘）即判卡住 → 殺進程＋刪會話 → 標 `failed` 交 `autoFinish` 重開；同一鏡最多 **3 次**（`--max-attempts`），超過標 `gaveup` 停手並在 `auditSessions.log` 寫清鏡號，等人工介入而唔會無限重試刷爆。
 > ```powershell
 > node skills\T-telaPipeline\scripts\auditSession.mjs list --live
 > node skills\T-telaPipeline\scripts\auditSession.mjs spawn  --branch "<branch>" --stage first --codes A1,A2 --task afXXXX
