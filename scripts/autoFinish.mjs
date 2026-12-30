@@ -428,8 +428,10 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     }
     const gen = activeGeneration(branch);
     if (gen.length && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：仍有生成進程（${gen.map((g) => g.pid).join(',')}）→ 等`); continue; }
+    // 2026-12-31 修：唔再用「有冇審計 CLI 進程」做段級閘——一鏡一會話之下，A1 的 CLI 在跑唔應該封住 A2–A30。
+    // 防重複交給上面按鏡計的 liveCodes 硬閘。
     const agent = activeAuditAgent(branch);
-    if (agent.length) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：審計代理進行中（${agent.map((g) => g.pid).join(',')}）→ 等`); continue; }
+    if (agent.length) log(`  （同分支另有 ${agent.length} 個審計 CLI 在跑，按鏡閘已排除重複）`);
     const lastAct = latestContentActivity(branch);
     const idle = lastAct ? Date.now() - lastAct : Infinity;
     if (idle < quietMs && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：內容檔 ${Math.round(idle / 1000)}s 前仍在動 → 等（門檻 ${Math.round(quietMs / 1000)}s）`); continue; }
