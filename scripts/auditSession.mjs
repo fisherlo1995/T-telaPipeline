@@ -166,7 +166,11 @@ function cmdSpawn() {
   const branchLogPath = join(branch, 'T-007', 'autoAudit.log');
   const entry = cliEntry();
   if (!entry) { console.error('找不到豆包 CLI 入口'); process.exit(2); }
-  const prompt = `Read and follow the task file "${taskFile}" exactly (T-008 shot audit). Full auto, no questions.`;
+  // 2026-12-31 修（用戶「唔好再發生」）：尾句加「收尾合約」——每鏡 findings 寫完就出 3 行摘要即結束，
+  // 唔好再開工具／等輸入。之前好多會話寫完 findings 仍在輸出／等，turn 一直 in_progress → 刪唔到、變 [STALE]。
+  const prompt = `Read and follow the task file "${taskFile}" exactly (T-008 shot audit). Full auto, no questions. `
+    + 'As soon as every shot\'s auditFindings.json is written, print a 3-line summary (per shot verdict) and END this turn immediately'
+    + ' — do not start any further tool calls, do not wait for input, do not ask anything.';
   const cmdText = [
     '@echo off',
     'chcp 65001 >nul',
