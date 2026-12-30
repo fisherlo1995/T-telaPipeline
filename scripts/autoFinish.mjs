@@ -428,6 +428,10 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     // 母版要重拼但審計已全 PASS → 直接合併（純機械，不需代理）
     if (!needAudit && x.masterStale) {
       if (partial) continue;
+      // 2026-12-31 r48：佇列仍有本分支 job → 現有「全 done」可能係上一批作廢片留下的記錄，
+      // 拼落去只會用舊片拼一個假母版；等真片落地再拼。
+      const qMerge = telaActiveJobs(branch);
+      if (qMerge.length) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：TELA 佇列仍有本分支 job（${describeActiveJobs(qMerge)}）→ 仍在生成，暫不拼母版`); continue; }
       // 2026-12-30 二次修正（用戶「不要再卡住」）：同一個「合併失敗」原因 5 分鐘內只重試一次，
       // 唔再 30 分鐘死等——補好提示詞／白模閘／審計之後，最多 5 分鐘就會自己拼好；
       // 而且錯誤訊息一變就即刻重試（代表有嘢改咗，唔應該再退避）。
