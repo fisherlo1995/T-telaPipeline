@@ -357,6 +357,14 @@ function decide(branch, cfg, ev) {
     if (!until || now < until) { out.reason = `已 hold（${hold.why || '暫停自動继续'}）→ 本輪不發`; return out; }
   }
   if (!ev.stages || !Object.keys(ev.stages).length) { out.reason = 'shotQueue.json 不存在'; return out; }
+  // 2026-12-31 修（用戶「外星人都已經係成片，叫佢整合一下，佢又發『继续』」）：
+  // 專案級終態——T-009 完整成片已交付（deliveryState.final 的 sha 對得上 final_master）之後，
+  // 除 --force 外一律唔再自動發「继续」；唔想再靠人手寫 continueHold.json 才靜得落。
+  const finalEv = ev.stages?.final;
+  if (!args.force && finalEv && finalEv.complete && finalEv.delivered) {
+    out.reason = '專案已完成（T-009 完整成片已交付）→ 終態，不再自動發「继续」（要發用 --force）';
+    return out;
+  }
   // 2026-12-31（回歸修正）：簽名格式由「stage-鏡頭集-masterSha」改為「stage-鏡頭集」之後，
   // 舊 sent[] 記錄仍然帶 masterSha 尾段，直接字串比較會全部唔匹配 → 全部歷史階段被當成「未發過」，
   // 逐個補發（外星人 03:43 就係咁中招）。比較一律用 sigKey() 去掉尾段 masterSha 再比。
