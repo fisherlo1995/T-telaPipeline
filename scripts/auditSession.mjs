@@ -464,7 +464,9 @@ function cmdReap() {
           const m = statSync(f).mtimeMs;
           const freshVsSpawn = m > spawnMs;
           const freshVsClip = snap.fileMs > 0 && m >= snap.fileMs - 5000;
-          if (freshVsSpawn || freshVsClip || snap.auditStatus === 'done') { landed += 1; newest = Math.max(newest, m); }
+          // 2026-12-31 修：唔可以再靠 snap.auditStatus==='done' 放行——該欄位只代表 prepareAudit 已經
+          // 出好證據（T-008 shots 目錄齊），唔代表審計真係做過。之前就係靠佢，令會話一開即被當完成刪走。
+          if (freshVsSpawn || freshVsClip) { landed += 1; newest = Math.max(newest, m); }
         }
       } catch {}
     }
