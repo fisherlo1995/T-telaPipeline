@@ -242,6 +242,17 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 
 ### Step 2 — 逐鏡審計（T-008，每個未 PASS 的鏡）
 
+> **自動審計會話生命週期（2026-12-30 用戶定，強制）**：`autoFinish.mjs` 起的自動 T-008 審計一律經 `auditSession.mjs` 管理獨立審計會話——標題 `[T-AUDIT] <br> <stage> <codes>`（豆包 CLI 標題硬限 20 字）、**審計完成即自動 `doubao delete`**，唔會再在對話列表堆審計會話；結果照舊由 `continueWatch` 用 `--resume <原對話> -p …` 回報原對話。鐵律：**先落檔、後刪會話**（`auditFindings.json` 落檔 ＋ `auditIntegrityCheck` 通過才准刪，否則證據一併消失）；崩潰／逾時（delete 回 busy）先改名 `[STALE]` 保留 24 小時再 `prune`；原四個項目對話同「進度」對話係硬碼白名單，永不刪；`delete` 只認在冊 taskId 且標題屬審計會話，防誤刪原對話。**併發不設上限**（用戶明示）。
+> ```powershell
+> node skills\T-telaPipeline\scripts\auditSession.mjs list --live
+> node skills\T-telaPipeline\scripts\auditSession.mjs spawn  --branch "<branch>" --stage first --codes A1,A2 --task afXXXX
+> node skills\T-telaPipeline\scripts\auditSession.mjs adopt  --task afXXXX --conv <會話ID> --branch "<branch>" --stage first --codes A1
+> node skills\T-telaPipeline\scripts\auditSession.mjs delete --task afXXXX   # 或 --branch "<branch>" --stage first
+> node skills\T-telaPipeline\scripts\auditSession.mjs stale  --branch "<branch>" --stage first
+> node skills\T-telaPipeline\scripts\auditSession.mjs prune  --staleHours 24 [--dry-run]
+> node skills\T-telaPipeline\scripts\auditSession.mjs notify --conv <原對話ID> --prompt "…"
+> ```
+
 依 `references\audit-guide.md` 步驟 1–6 與 `references\knownIssuesPrevention.md` §1（r44＋r45 已知退回問題逐項核，含 §1.H）對 `T-008\shots\<code>` 每鏡完整做：
 
 1. 讀 `auditContext.md`、`complianceHits.json`、`machineFlags.json`、`faceScanAnalysis.json`、`dialogueReviewAnalysis.json`、`references\referenceSheet.jpg`。
