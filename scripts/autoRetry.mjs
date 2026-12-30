@@ -151,6 +151,9 @@ function scan() {
       const sig = `${stage}:${codes.join(',')}`;
       const rec = ((state.branches[branch] = state.branches[branch] || {}).attempts = state.branches[branch].attempts || {})[sig] || { n: 0, lastAt: null };
       if (rec.n >= MAX_ATTEMPTS) { log(`✗ ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')} 已重投 ${rec.n} 次仍 failed → 停手，交原對話判斷`); continue; }
+      // 防重複三查：① 現時狀態已轉 done ② 成片檔已比失敗時間新 ③ TELA 隊列已有同鏡 job
+      const dupReason = checkDuplicate(branch, stage, failed, queue);
+      if (dupReason) { log(`· ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')} ${dupReason} → 不重投（防重複）`); continue; }
       if (DRY) { log(`[dry-run] 會重投 ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')}（第 ${rec.n + 1} 次）`); continue; }
       try {
         const { cmdFile, logFile } = submit(branch, stage, codes);
