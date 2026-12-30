@@ -409,6 +409,14 @@ function stageSnapshot(rec, code) {
 }
 function cmdReap() {
   const st = loadState();
+  // 卡死 CLI 看門狗：先殺「存活 >10 分鐘但 CPU <8 秒」的進程（一定係卡在等串流，唔係真在幹活），
+  // 否則 `doubao delete` 永遠 busy、審計會話永遠留在列表（2026-12-30 用戶追問的孤兒任務）。
+  if (!DRY) {
+    try {
+      const hung = reapHungCli({ minAgeMinutes: Number(args['hung-age']) || 10, maxCpuSeconds: Number(args['hung-cpu']) || 8 });
+      for (const h of hung) log(`⚠ 卡死 CLI 已中止 PID ${h.pid}（${h.isResume ? `通知原對話 ${h.conv || '?'}` : '任務會話'}，存活 ${h.ageMin} 分，CPU ${h.cpuSec} 秒）`);
+    } catch (e) { log(`⚠ 看門狗異常：${e.message}`); }
+  }
   const live = listSessions(30);
   const byId = new Map(live.map((s) => [String(s.session_id), s]));
   const quietSec = Number(args.quiet) || 120;
