@@ -34,7 +34,7 @@ const args = (() => {
 
 const QUIET = !!args.quiet;
 const DRY = !!args['dry-run'];
-const branch = String(args.folder || '').replace(/\/g, '\\').replace(/[\\/]+$/, '');
+const branch = String(args.folder || '').split('/').join('\\').replace(/[\\]+$/, '');
 if (!branch || !existsSync(branch)) { console.error('用法：node reconcileQueue.mjs --folder "<分支目錄>"'); process.exit(2); }
 
 const VIDEO_DIR = join(branch, 'T-007');
