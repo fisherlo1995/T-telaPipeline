@@ -264,7 +264,7 @@ function validateSpec(spec) {
           }
         }
         if (m.z0 > 0.06) {
-          const sup = items.map(boxOf).filter((b) => b && !b.isModel).some((b) => {
+          const sup = items.map(boxOf).filter((b) => b && b !== m).some((b) => {
             const ox = Math.min(m.cx + m.hx, b.cx + b.hx) - Math.max(m.cx - m.hx, b.cx - b.hx);
             const oy = Math.min(m.cy + m.hy, b.cy + b.hy) - Math.max(m.cy - m.hy, b.cy - b.hy);
             return ox > 0.02 && oy > 0.02 && Math.abs(b.z1 - m.z0) <= 0.06;
