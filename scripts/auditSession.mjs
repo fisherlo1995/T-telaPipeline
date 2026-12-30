@@ -559,9 +559,53 @@ function cmdList() {
   }
 }
 
+// ── bind（補綁定：spawn 當時抓唔到 session id 的記錄，回頭認領）───────────
+// 2026-12-31 用戶「修正」：spawn 綁定窗口一旦錯過，記錄就冇 auditConv，
+// 該會話既追蹤唔到、亦永遠唔會被 reap 刪走（列表長期多條審片員對話）。
+// 用「同 cwd、未改名、未登記、時間最接近 spawnedAt」認領，並即刻改名做 [T-AUDIT]，
+// 之後就回復正常生命週期（落檔 → 刪）。
+function cmdBind() {
+  const st = loadState();
+  const live = listSessions(60);
+  const tracked = new Set(Object.values(st.tasks).map((r) => String(r.auditConv || '')).filter(Boolean));
+  const cands = live.filter((s) => {
+    const sid = String(s.session_id);
+    if (PROTECTED.has(sid) || tracked.has(sid)) return false;
+    if (s.cwd && norm(s.cwd) !== norm(TELA_HOME)) return false;
+    const t = String(s.title || '');
+    return !t.startsWith(PREFIX) && !t.startsWith(STALE_PREFIX);
+  });
+  let n = 0;
+  for (const rec of Object.values(st.tasks)) {
+    if (rec.status !== 'running' || rec.auditConv) continue;
+    const sp = Date.parse(rec.spawnedAt || '') || 0;
+    if (!sp) continue;
+    const pool = cands
+      .filter((s) => { const t = Date.parse(s.updated_at || '') || 0; return Math.abs(t - sp) <= 20 * 60 * 1000; })
+      .sort((a, b) => Math.abs(Date.parse(a.updated_at || '') - sp) - Math.abs(Date.parse(b.updated_at || '') - sp));
+    if (!pool.length) continue;
+    const pick = pool[0];
+    const sid = String(pick.session_id);
+    const title = String(rec.title || makeTitle(rec.branch, rec.stage, rec.codes || []));
+    const rr = runCli(['rename', sid, title], 60000);
+    if (rr.code !== 0) { log(`⚠ bind rename 失敗（${sid}）：${rr.out.split(/\r?\n/).slice(-1)[0]}`); continue; }
+    rec.auditConv = sid;
+    rec.title = title;
+    rec.boundAt = new Date().toISOString();
+    rec.boundHow = 'bind';
+    tracked.add(sid);
+    cands.splice(cands.indexOf(pick), 1);
+    saveState(st);
+    n += 1;
+    log(`✓ bind ${rec.taskId} → ${sid}「${title}」`);
+  }
+  log(`bind 完成，補綁 ${n} 條`);
+}
+
 switch (cmd) {
   case 'spawn': cmdSpawn(); break;
   case 'adopt': cmdAdopt(); break;
+  case 'bind': cmdBind(); break;
   case 'delete': cmdDelete(); break;
   case 'stale': cmdStale(); break;
   case 'reap': cmdReap(); break;
