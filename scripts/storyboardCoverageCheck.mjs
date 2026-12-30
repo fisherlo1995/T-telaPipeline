@@ -399,6 +399,7 @@ export function evaluateStoryboardCoverage(branchInput, opts = {}) {
               const bad = a.items.filter((x) => x && String(x.verdict || '').toUpperCase() !== 'PASS');
               if (bad.length) addOnce(fails, `whiteboxAudit.items 有 ${bad.length} 項非 PASS（${bad.map((x) => x.title || x.id || '?').slice(0, 4).join('、')}）`);
             }
+            validateWhiteboxBlockingTransitionAudit(a, wbDir, branch, Array.isArray(spec?.shots) ? spec.shots : [], fails, report);
           } catch (e) {
             addOnce(fails, `whiteboxAudit.json 無法解析：${e.message}`);
           }
