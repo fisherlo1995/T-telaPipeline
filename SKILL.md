@@ -253,7 +253,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 > node skills\T-telaPipeline\scripts\auditSession.mjs delete --task afXXXX   # 或 --branch "<branch>" --stage first
 > node skills\T-telaPipeline\scripts\auditSession.mjs reap   # 審計已落檔即刪（每輪 autoFinish scan 自動執行）
 > node skills\T-telaPipeline\scripts\auditSession.mjs stale  --branch "<branch>" --stage first
-> node skills\T-telaPipeline\scripts\auditSession.mjs prune  --staleHours 24 [--dry-run]
+> node skills\T-telaPipeline\scripts\auditSession.mjs prune  [--staleHours 2] [--orphanHours 0.5] [--dry-run]
 > node skills\T-telaPipeline\scripts\auditSession.mjs notify --conv <原對話ID> --prompt "…"
 > ```
 >
@@ -515,7 +515,7 @@ node skills\T-telaPipeline\scripts\autoFinish.mjs scan --folder "<branch>"
 # 自動審計會話（完成即刪、逾時標 [STALE]；見 Step 2 說明）
 node skills\T-telaPipeline\scripts\auditSession.mjs list --live
 node skills\T-telaPipeline\scripts\auditSession.mjs delete --branch "<branch>" --stage first
-node skills\T-telaPipeline\scripts\auditSession.mjs prune --staleHours 24 --dry-run
+node skills\T-telaPipeline\scripts\auditSession.mjs prune --dry-run
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --list
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
 # G 系列首輪一采台詞審閱版（Step 1Z；唔做 T-008 審計）：
