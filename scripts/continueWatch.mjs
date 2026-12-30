@@ -199,6 +199,51 @@ function evaluateStage(branch, state, stage) {
   return { ...base, complete: true, delivered: false, stage, master, sha, masterMtime, signature: sig };
 }
 
+// ── 空轉缺口判定（2026-12-30 用戶定）──────────────────────────────────────
+// 背景事故：重抽鏡出片後，若無人做 T-008 審計、母版就永遠不會重拼；而母版未完成時 continueWatch 不發「继续」，
+// 結果「全部鏡頭已 done 但審計／母版未完成、又無任何進程」＝項目永久空轉，用戶收不到任何 Gate 通知。
+// 缺口判定：某階段全部鏡頭 done，但（a）有鏡頭審計未 PASS 或（b）母版不存在／早於最後鏡頭，且該分支無生成進程、檔案靜止 → 發一次「继续」叫原對話自己續做審計／重拼／交付。
+function evaluateStall(branch, state, stage, cfg) {
+  const items = state.items || [];
+  const total = items.length;
+  if (!total) return { stalled: false, reason: 'shotQueue 無鏡頭' };
+  let latestShotMs = 0;
+  const pendingAudit = [];
+  for (const it of items) {
+    const info = it.stages?.[stage] || {};
+    if (info.status !== 'done' || !info.file || !existsSync(info.file)) {
+      return { stalled: false, reason: `${stageLabel(stage)}仍有鏡頭未 done` };
+    }
+    try { latestShotMs = Math.max(latestShotMs, statSync(info.file).mtimeMs, Date.parse(info.finishedAt || '') || 0); } catch {}
+    let passed = false;
+    try {
+      passed = lib?.shotAuditPassed ? !!lib.shotAuditPassed(branch, it.code, stage) : info.audit?.status === 'done';
+    } catch { passed = false; }
+    if (!passed) pendingAudit.push(it.code);
+  }
+  const master = join(stageDir(branch), `master_${stage}.mp4`);
+  const masterExists = existsSync(master);
+  let masterMtime = 0;
+  try { if (masterExists) masterMtime = statSync(master).mtimeMs; } catch {}
+  const masterStale = !masterExists || masterMtime + 3000 < latestShotMs;
+  if (!pendingAudit.length && !masterStale) return { stalled: false, reason: '無缺口' };
+  const quietMs = (Number(cfg.stallQuietSeconds) || 900) * 1000;
+  const lastAct = latestActivityMs(branch);
+  if (lastAct && nowMs() - lastAct < quietMs) {
+    return { stalled: false, reason: `缺口仍在但檔案仍在活動（${Math.round((nowMs() - lastAct) / 1000)}s 前）→ 不發` };
+  }
+  const active = activeTelaProcesses(branch);
+  if (active.length) return { stalled: false, reason: `缺口仍在但仍有生成進程（pid ${active.map((x) => x.pid).join(',')}）→ 不發` };
+  const sig = `stall-${stage}-${createHash('sha256').update(`${pendingAudit.join(',')}|${Math.round(latestShotMs)}|${Math.round(masterMtime)}`).digest('hex').slice(0, 10)}`;
+  const parts = [];
+  if (pendingAudit.length) parts.push(`${pendingAudit.length} 鏡未審計（${pendingAudit.join('、')}）`);
+  if (masterStale) parts.push(masterExists ? '母版早於最後鏡頭（未重拼）' : '母版不存在（未重拼）');
+  return {
+    stalled: true, stage, signature: sig, pendingAudit, masterStale, masterExists, latestShotMs, masterMtime,
+    reason: `${stageLabel(stage)} ${total}/${total} 已出片但${parts.join('、')}，且無生成進程 → 空轉缺口`,
+  };
+}
+
 function evaluateBranch(branch, cfg) {
   const queueFile = join(stageDir(branch), 'shotQueue.json');
   const state = readJson(queueFile);
