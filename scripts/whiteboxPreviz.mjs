@@ -120,6 +120,8 @@ function runClay() {
   if (!existsSync(PY)) fail(`缺少渲染腳本：${PY}`);
   const setNames = Object.keys(spec.sets || {});
   if (!setNames.length) fail('spec.sets 為空：--clay 需要至少一個 SCxx 的 sets（按 Space Map 世界座標建的真實尺寸盒模型）');
+  // 2026-12-31：--clay 亦跑座向防呆（model 埋牆／懸空警告），唔好等出完 clay 才發現
+  for (const w of validateSpec(spec).warnings) console.warn(`[whiteboxPreviz] ⚠ ${w}`);
   const sceneArg = args.scene ? String(args.scene).split(',').map((s) => s.trim()).filter(Boolean) : null;
   if (sceneArg) {
     const missing = sceneArg.filter((s) => !setNames.includes(s));
