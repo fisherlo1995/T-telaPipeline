@@ -212,7 +212,11 @@ function evaluateStage(branch, state, stage) {
   let masterMtime = 0, sha = '';
   try { masterMtime = statSync(master).mtimeMs; sha = sha256File(master); } catch { return { ...base, complete: false, reason: '母版讀取失敗' }; }
   if (masterMtime + 3000 < latestShotMs) return { ...base, complete: false, reason: '母版早於最後鏡頭（未重拼）' };
-  const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}-${sha.slice(0, 10)}`;
+  // 2026-12-31 修（用戶問「為什麼發完又發继续」）：簽名只用「階段＋鏡頭集指紋」。
+  // 原本簽名含 masterSha → shotConcat 每重拼一次 sha 都變（拼接非確定），
+  // 於是同一批鏡、同一個母版內容會被當成「新事件」連發（g15 19:05/19:07/19:09/19:13 連發 4 次）。
+  // masterSha 仍記錄在 sent[].masterSha，供 Gate／approve 比對，但唔再參與判重。
+  const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}`;
   const ds = readJson(join(stageDir(branch), 'deliveryState.json'));
   const rec = ds?.deliveries?.[stage];
   if (rec && rec.sha256 === sha) {
