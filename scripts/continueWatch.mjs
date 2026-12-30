@@ -289,24 +289,40 @@ function decide(branch, cfg, ev) {
   const sentList = Array.isArray(cfg.sent) ? cfg.sent : [];
   const completed = ['first', 'second', 'upscale', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
   const cur = STAGES_WATCH.map((s) => ev.stages[s]).find((x) => x && !x.complete) || null;
+  // 優先：母版已完成但未發過 → 發「继续」交付
+  const pending = completed.find((x) => !sentList.some((s) => s.signature === x.signature));
+  if (pending) {
+    out.action = 'send';
+    out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass}/${pending.total}` };
+    out.reason = pending.stage === 'final'
+      ? `完整成片 T-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`
+      : `${stageLabel(pending.stage)}母版已完成（${pending.done}/${pending.total} done、master_${pending.stage}.mp4 sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`;
+    return out;
+  }
+  // 其次：空轉缺口（全鏡出片但審計／母版未完成、無進程）→ 也要叫原對話續跑，否則項目永久空轉
+  const state = readJson(join(stageDir(branch), 'shotQueue.json')) || { items: [] };
+  for (const st of STAGES_WATCH) {
+    const s = evaluateStall(branch, state, st, cfg);
+    if (!s.stalled) continue;
+    if (sentList.some((x) => x.signature === s.signature)) {
+      out.action = 'none';
+      out.reason = `缺口已發過（${s.signature}）→ 不重發：${s.reason}`;
+      return out;
+    }
+    out.action = 'send';
+    out.kind = 'stall';
+    out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', pendingAudit: s.pendingAudit };
+    out.reason = `${s.reason} → 在原對話發一次「${cfg.prompt || '继续'}」叫它續做審計／重拼／交付`;
+    return out;
+  }
   if (!completed.length) {
     out.masterComplete = false;
     out.candidate = cur ? { stage: cur.stage, done: `${cur.done}/${cur.total}`, pass: `${cur.pass}/${cur.total}` } : null;
     out.reason = `母版未完成（${cur ? `${stageLabel(cur.stage)} ${cur.done}/${cur.total} done` : '尚未有 done 鏡頭'}）→ 不發「${cfg.prompt || '继续'}」`;
     return out;
   }
-  // 找第一個「已完成但此母版（signature）尚未發過」的階段
-  const pending = completed.find((x) => !sentList.some((s) => s.signature === x.signature));
-  if (!pending) {
-    out.masterComplete = true;
-    out.reason = `已完成階段（${completed.map((x) => `${stageLabel(x.stage)} ${x.sha.slice(0, 10)}`).join('／')}）均已發過「${cfg.prompt || '继续'}」→ 不重發`;
-    return out;
-  }
-  out.action = 'send';
-  out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass}/${pending.total}` };
-  out.reason = pending.stage === 'final'
-    ? `完整成片 T-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`
-    : `${stageLabel(pending.stage)}母版已完成（${pending.done}/${pending.total} done、master_${pending.stage}.mp4 sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`;
+  out.masterComplete = true;
+  out.reason = `已完成階段（${completed.map((x) => `${stageLabel(x.stage)} ${x.sha.slice(0, 10)}`).join('／')}）及缺口均已發過「${cfg.prompt || '继续'}」→ 不重發`;
   return out;
 }
 
