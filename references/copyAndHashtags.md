@@ -5,7 +5,7 @@
 > 硬性規則（用戶 2026-12-24 指定）：
 > 1. **先上網搜尋熱門文案和對應的 Hashtag，再決定用哪個**——不得憑空寫「熱門」、不得跳過調研直接寫稿；候選與選用決定要寫入 `copyResearch.json` 並經 `makeCopyHashtags.py --stage research` 驗證。
 > 2. **Hashtag 上限 5 個；必須剛好 5 個 = 3 個蹭熱度（要符合該影片，且從調研候選中選出）＋ 2 個自建 Hashtag（品牌／店鋪／產品）**。多一個、少一個、名額錯、重複、用未調研的 trending tag、未完成調研，`makeCopyHashtags.py` 都會報錯（exit 2）。
-> 3. **所有 T-009 完成後，必須把文案＋Hashtag 清單以 Markdown 格式直接貼在對話回覆正文**（`**標題：**`、`**正文：**` 全文、`**Hashtag：**` 5 個 `#` 空格分隔；有繁簡雙版就兩版都列），唔可以只發 `caption.md`／`hashtags.json` 附件或只寫摘要。（用戶 2026-12-31 定，見 r47）
+> 3. **所有 T-009 完成後，必須把文案＋Hashtag 清單以「外星人 60s v2」對話形式直接貼在回覆正文**：`**繁體版**` 下面一個 ```text 代碼塊（標題／空行／正文全文／空行／5 個 `#` 空格分隔 Hashtag），再 `**簡體版**` 下面一個同樣 ```text 代碼塊；唔用「標題：／正文：／Hashtag：」標籤；唔可以只發 `caption.md`／`hashtags.json` 附件或只寫摘要。（用戶 2026-12-31 定，見 r47）
 
 ## 1. 流程總覽（調研 Gate 不可跳）
 
@@ -406,4 +406,4 @@ py -3 skills\S-socialPublish\scripts\preparePublish.py `
 - [ ] `skills\S-socialPublish\scripts\preparePublish.py --title ... --description ... --tags "..."` 執行成功（沒有 `--copyBrief` 參數），各平台 `caption.txt` 末尾剛好 5 個 Hashtag。
 - [ ] 成片／BGM／封面改版後已重建發布包；若最終移除 BGM，所有平台文案／metadata／caption 已清除 BGM 曲名、作者、CC BY attribution 與素材來源，且指向新 `final_master.mp4` 的 hash。
 - [ ] 交付時在報告列出：調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）、最終標題、正文、5 個 hashtag（標角色／理由／熱度證據）、平台與語言版本。
-- [ ] **交付回覆正文已直接以 Markdown 格式貼出完整文案（`**標題：**`＋`**正文：**` 全文）與 `**Hashtag：**` 5 個一行清單；繁簡雙版兩版都齊、逐字與 `copyBrief.json` 一致；不是只發 `caption.md`／`hashtags.json` 附件或寫「詳見附件」。** 所有 T-009 專案（含修改後重交付）都必須這樣做。
+- [ ] **交付回覆正文已按外星人 60s v2 格式直接貼出：`**繁體版**`＋```text 代碼塊、`**簡體版**`＋```text 代碼塊；每塊內依序是標題、空行、正文全文、空行、5 個 `#` Hashtag 一行，逐字與 `copyBrief.json` 一致；唔用欄位標籤，不是只發 `caption.md`／`hashtags.json` 附件或寫「詳見附件」。** 所有 T-009 專案（含修改後重交付）都必須這樣做。
