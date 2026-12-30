@@ -358,14 +358,19 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     if (attempts >= maxAttempts) {
       log(`✗ ${branch}／${STAGE_LABEL[x.stage]}：已試 ${attempts} 次仍未全 PASS（未審：${x.pending.join('、')}）→ 交回原對話`);
       branchLog(branch, `自動審計重試耗盡（${attempts} 次），未審：${x.pending.join('、')}，交回原對話處理`);
-      if (!DRY) { pingContinue(branch, true); local[x.stage] = { ...local[x.stage], status: 'gaveUp', at: new Date().toISOString() }; saveState(st); }
+      if (!DRY) {
+        markAuditStale(branch, x.stage);
+        pingContinue(branch, true);
+        local[x.stage] = { ...local[x.stage], status: 'gaveUp', at: new Date().toISOString() };
+        saveState(st);
+      }
       continue;
     }
     const task = { id: `af${Date.now().toString(36)}`, stage: x.stage, codes: x.pending };
-    log(`→ ${branch}／${STAGE_LABEL[x.stage]}：${x.pending.length} 鏡待審（${x.pending.join('、')}）→ 起審計代理 ${task.id}（第 ${attempts + 1} 次）`);
+    log(`→ ${branch}／${STAGE_LABEL[x.stage]}：${x.pending.length} 鏡待審（${x.pending.join('、')}）→ 起審計會話 ${task.id}（第 ${attempts + 1} 次）`);
     const res = spawnAuditAgent(branch, x.stage, x.pending, task);
     if (res) {
-      local[x.stage] = { sig, status: 'spawned', at: res.spawnedAt || new Date().toISOString(), attempts: attempts + 1, taskId: task.id, codes: x.pending };
+      local[x.stage] = { sig, status: 'spawned', at: res.spawnedAt || new Date().toISOString(), attempts: attempts + 1, taskId: task.id, codes: x.pending, auditConv: res.auditConv || null };
       if (!DRY) saveState(st);
     }
   }
