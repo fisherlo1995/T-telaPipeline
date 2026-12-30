@@ -204,6 +204,7 @@ function evaluateStage(branch, state, stage) {
         latestShotMs = Math.max(latestShotMs, st.mtimeMs, Date.parse(info.finishedAt || '') || 0);
       } catch {}
       sigParts.push([it.code, info.jobId || '', info.frames ?? '', info.finishedAt || ''].join('|'));
+      sumFrames += Number(info.frames) || 0;
       try { if (lib?.shotAuditPassed?.(branch, it.code, stage)) pass += 1; } catch {}
     }
   }
@@ -221,7 +222,11 @@ function evaluateStage(branch, state, stage) {
   const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}`;
   const ds = readJson(join(stageDir(branch), 'deliveryState.json'));
   const rec = ds?.deliveries?.[stage];
-  if (rec && rec.sha256 === sha) {
+  // 2026-12-31 修（用戶「成片都交咗仲發继续」）：shotConcat 拼接非確定性，同一個鏡頭集重拼一次
+  // master sha 就變；舊判定「rec.sha256 === sha」一旦唔等就當未交付 → 又發一次「继续」＋再交付一次副本。
+  // 改為：sha 相同**或**交付記錄的總幀數＝本階段鏡頭幀數總和（同一批鏡、同一時長）即算已交付。
+  const recFramesOk = !!(rec && Number(rec.frames) && sumFrames && Number(rec.frames) === sumFrames);
+  if (rec && (rec.sha256 === sha || recFramesOk)) {
     return { ...base, complete: true, delivered: true, stage, master, sha, masterMtime, signature: sig };
   }
   return { ...base, complete: true, delivered: false, stage, master, sha, masterMtime, signature: sig };
