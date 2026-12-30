@@ -98,7 +98,7 @@
 | GATE-5 流程污染 | shotQueue 重跑會覆蓋手改 shotQueue.json；共用 TELA 隊列；隱藏視窗；外部項目 job 不得干擾 | 操作順序錯 | 手改 JSON 必在 shotQueue 退出後；共用隊列只排隊不 cancel 他項目；Windows 用 `launchHidden.vbs` 隱藏啟動；每步 pull→sync；只改本 skill repo 目錄；改技能後跑 `syncAllSkills.mjs --once` 鏡像兩處 skills；`telaQueueGuard.mjs` 必 PASS |
 | GATE-6 一采一改 lineage | 單鏡重抽清錯下游 | 沒記 lineage | 單鏡一采重抽只清該鏡 second／upscale，其他鏡保留；只有整段重跑才清全片；`--firstFrame` 只用上一鏡尾幀軟錨，禁 `--lastFrame` 下一鏡首幀；正式合成不加 `--skipAuditGate`（只有 Step 1Z 准用） |
 
-### G2. 自動化鏈路故障（r47 沉澱，2026-12-31；不是 prompt 能解，全在腳本層）
+### G2. 自動化鏈路故障（r47–r48 沉澱，2026-12-31；不是 prompt 能解，全在腳本層）
 
 > 來源＝g15／外星人／漁兵衛／爆炸四項目同時「審計完成但一直卡、繼續通知亂發、審計會話刪唔到」。五個病徵五個真死因，已全部改腳本。
 
@@ -114,7 +114,10 @@
 | AUTO-7 原對話「講咗發副本但收唔到」 | 原對話回「這是第 5 版帶鏡號副本…」但對話裡**冇任何媒體段**，用戶以為卡住 | **豆包 CLI 只能發純文字，發唔到 RichMediaCard 媒體卡**；舊「继续」文案叫原對話「把副本發給我」，佢只可能講一句就當交咗 | `promptForStage()`／`promptStall()` 文案改死：明確寫「本對話只能用文字、發不出媒體卡片；帶鏡號副本由『進度／項目處理』控制台對話以卡片交付，不要假裝已發」，並要求原對話只回 Gate 結論 |
 | AUTO-8 成片後仍重複發「继续」＋重複交付 | 專案已出 T-009 成片，仲每輪發「继续」、再交付一次副本 | ①`shotConcat` 拼接非確定性，同一鏡頭集重拼一次 master sha 就變 → `deliveryState.sha256===sha` 判定失效，當成「未交付」②專案冇終態概念 | `evaluateStage()` 交付判定改「sha 相同**或** 交付記錄總幀數＝本階段鏡頭幀數總和」；`decide()` 加專案終態閘：T-009 final 已交付即永不再自動發（要發用 `--force`） |
 
-> 鐵則：**任何「等自動化」的判斷，只信磁碟上的客觀產物（findings、integrity、母版 mtime／sha、deliveryState），唔信「有沒有進程」「有沒有 spawn」**；進程在 ≠ 在做，進程冇 ≠ 已完成。另外，**媒體交付只可以由控制台會話發**（CLI 無媒體能力），自動通知只負責叫原對話做 Gate 結論。
+| AUTO-9 未生成完就發「继续」 | 原對話 06:0x 明明講「shotQueue 進程監控中、二采完成後第一時間通知」，06:12 就收到「继续：二采全部鏡頭已出片，但有 30 鏡未審」 | ①`activeTelaProcesses()` **只查本地 node 進程**，但 job 提交後本地 shotQueue 進程就退出、生成在 TELA server 側繼續跑幾個鐘（漁兵衛 `36b75b92` 30 鏡 running 74%），「本地無進程」被當成「沒在生成」②整段 `--force` 重跑**唔會把新 jobId 回寫 shotQueue**（該分支 11 個 jobId 全部係舊 job），連靠 jobId 歸屬都對唔上 ③磁碟仲留住上一個已判作廢的階段片段（a030d705 一采複本）＋舊 done 記錄 → `evaluateStall()` 得出「30/30 已出片」 | `evaluateStall()` 在「無本地進程」之後**必再查 TELA 佇列**：新增 `telaActiveJobs(branch)` 讀 `data\jobs.json`（mtime 緩存），以①shotQueue 內 jobId②**提示詞指紋**（job 首鏡 prompt 頭 3000 字含本分支 `<階段>/telaAssets/prompts/*.txt` 前 60 字，實測 30/30 命中）雙判據認領歸屬，命中 running／queued／processing → 判「仍在生成，不發」。另新增 `continueWatch.mjs jobs` 診斷指令（逐分支印本地進程＋TELA 佇列＋判定） |
+| AUTO-10 `autoAudit.hold` 只有半邊生效 | 二采片已判作廢、`autoAudit.hold` 寫明「重跑完成前唔審唔拼唔發繼續」，照樣被催「請續做 T-008 審計」 | 暫封檔 `T-007\autoAudit.hold`（`{stage|all, until, why}`）**只有 `autoFinish` 讀**，`continueWatch` 完全唔知，於是自動通知照發一個明知作廢的階段 | `decide()` 開頭同時讀 `autoAudit.hold` 建 `holdStagesAuto`（未過期才生效）：被 hold 的階段**唔會**出現在「母版已完成未發」候選，`evaluateStall()` 命中該階段時直接記「被 autoAudit.hold 封住（why）→ 本輪不發」 |
+
+> 鐵則：**任何「等自動化」的判斷，只信磁碟上的客觀產物（findings、integrity、母版 mtime／sha、deliveryState），唔信「有沒有進程」「有沒有 spawn」**；進程在 ≠ 在做，進程冇 ≠ 已完成。**「有沒有在生成」一定要問 TELA 佇列（`data\jobs.json` 的 running／queued），單看本地進程永遠會誤判**。另外，**媒體交付只可以由控制台會話發**（CLI 無媒體能力），自動通知只負責叫原對話做 Gate 結論。**暫封（hold）必須兩邊都讀**：`autoFinish` 封住唔審唔拼，`continueWatch` 亦唔可以催。
 
 ### H. 跨項目新增（r45：G-15s 劇審版 v1–v5／Alien 60s、60sV2／fullPowerCharger）
 
