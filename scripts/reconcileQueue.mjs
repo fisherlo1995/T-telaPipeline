@@ -311,6 +311,44 @@ async function main() {
     };
   }
 
+  // ── 規則 4：auditFindings.json 已落檔 → 回寫 items[].stages[stage].audit ────────────
+  // 2026-12-31 用戶追問「FX4 唔係已經審計完成咩」查出的缺口：reap 只落 findings 檔，
+  // shotQueue 的 audit 永遠停在 pending → 進度／Gate 顯示「待審」、母版與「繼續」判定看不到結論。
+  // 鐵律：結論必須「對得住當前這條片」（findings mtime 不早於片 mtime），否則當舊結論跳過。
+  for (const item of state.items) {
+    for (const stage of ['first', 'second', 'upscale']) {
+      const s = item.stages?.[stage];
+      if (!s || s.status !== 'done' || !s.file) continue;
+      if (s.audit?.status === 'done') continue;
+      const fdir = auditDirFor(item.code, stage);
+      const findings = join(fdir, 'auditFindings.json');
+      if (!existsSync(findings)) continue;
+      const fMs = mtimeMs(findings);
+      const vMs = mtimeMs(s.file);
+      if (vMs && fMs + 1000 < vMs) {
+        log(`${item.code}：${stage} findings 早於成片（疑舊結論），不回寫`);
+        continue;
+      }
+      let data = null;
+      try { data = JSON.parse(readFileSync(findings, 'utf8')); } catch { continue; }
+      const verdict = String(data?.verdict || '');
+      const failed = /FAIL/i.test(verdict);
+      const passed = /PASS/i.test(verdict) && !failed;
+      if (!passed && !failed) continue;
+      changes.push(`${item.code} ${stage} 審計（findings ${verdict}）→ audit=${passed ? 'done' : 'failed'}`);
+      if (!DRY) {
+        s.audit = {
+          ...(s.audit || {}),
+          status: passed ? 'done' : 'failed',
+          verdict,
+          dir: fdir,
+          finishedAt: new Date(fMs).toISOString(),
+          source: 'findings',
+        };
+      }
+    }
+  }
+
   if (changes.length) {
     state.updatedAt = new Date().toISOString();
     if (!DRY) writeJsonAtomic(QUEUE_FILE, state);
