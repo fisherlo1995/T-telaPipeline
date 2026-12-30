@@ -65,6 +65,7 @@ const LOG_FILE = join(STATE_DIR, 'autoFinish.log');
 const REGISTRY_FILE = join(TELA_HOME, 'state', 'continueWatch', 'registry.json');
 const CONCAT = join(here, 'shotConcat.mjs');
 const CONTINUE = join(here, 'continueWatch.mjs');
+const AUDIT_SESSION = join(here, 'auditSession.mjs');
 const LAUNCH_VBS = join(here, 'launchHidden.vbs');
 
 const CLI_ENTRY_CANDIDATES = [
