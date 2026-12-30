@@ -455,6 +455,9 @@ function cmdRegister() {
     title: args.title !== undefined ? String(args.title) : (prev.title || branch.split(/[\\/]/).pop()),
     conversationId: conv,
     prompt: args.prompt !== undefined ? String(args.prompt) : (prev.prompt || '继续'),
+    promptStage: args['prompt-stage'] !== undefined ? String(args['prompt-stage']) : prev.promptStage,
+    promptScript: args['prompt-script'] !== undefined ? String(args['prompt-script']) : prev.promptScript,
+    promptStall: args['prompt-stall'] !== undefined ? String(args['prompt-stall']) : prev.promptStall,
     intervalHours: args.interval !== undefined ? Number(args.interval) : args.hours !== undefined ? Number(args.hours) : (prev.intervalHours ?? 1),
     quietSeconds: args.quiet !== undefined ? Number(args.quiet) : (prev.quietSeconds ?? 180),
     stallQuietSeconds: args['stall-quiet'] !== undefined ? Number(args['stall-quiet']) : (prev.stallQuietSeconds ?? 900),
@@ -505,13 +508,14 @@ function printBranchStatus(branch, cfg) {
   console.log(`\n${cfg.title || ''}（對話 ${cfg.conversationId}）${cfg.enabled ? '' : ' [disabled]'}`);
   console.log(`  分支：${branch}`);
   console.log(`  startedAt：${cfg.startedAt}（已 ${elapsedMin} 分鐘｜每分鐘檢查；母版未完成→不發；一采／二采／超分母版及完整成片各自完成後發一次「${cfg.prompt}」）`);
-  for (const s of STAGES_WATCH) {
+  for (const s of ['first', 'second', 'upscale', 'script', 'final']) {
     const x = ev.stages[s];
     if (!x) continue;
+    if (s === 'script' && x.skipped) { console.log(`  [${stageLabel(s)}] ${x.reason}`); continue; }
     const tag = x.complete ? (x.delivered ? '已完成·已交付' : '已完成·未交付') : `未完成（${x.reason || ''}）`;
-    console.log(`  [${stageLabel(s)} ${s}] done ${x.done ?? 0}/${x.total ?? 0}｜PASS ${x.pass ?? 0}/${x.total ?? 0}｜${tag}`);
+    console.log(`  [${stageLabel(s)} ${s}] done ${x.done ?? 0}/${x.total ?? 0}｜PASS ${x.pass ?? x.done ?? 0}/${x.total ?? 0}｜${tag}`);
   }
-  console.log(`  母版完成：${ev.masterComplete ? (ev.masterCompleteStages || []).map((x) => stageLabel(x.stage)).join('／') : '尚未完成'}｜判斷：${d.action === 'send' ? `→ 會發「继续」（${stageLabel(d.candidate?.stage)} ${d.candidate?.signature}）` : '不發'}｜${d.reason}`);
+  console.log(`  母版完成：${ev.masterComplete ? (ev.masterCompleteStages || []).map((x) => stageLabel(x.stage)).join('／') : '尚未完成'}｜判斷：${d.action === 'send' ? `→ 會發「${String(d.prompt || '').slice(0, 30)}…」（${stageLabel(d.candidate?.stage)} ${d.candidate?.signature}）` : '不發'}｜${d.reason}`);
   const sent = cfg.sent || [];
   if (sent.length) {
     const last = sent[sent.length - 1];
