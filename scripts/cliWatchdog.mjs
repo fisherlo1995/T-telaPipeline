@@ -65,3 +65,31 @@ export function reapHungCli({ minAgeMinutes = 10, maxCpuSeconds = 8, resumeOnly 
   }
   return killed;
 }
+
+// ── CLI ─────────────────────────────────────────────────────────────────
+function main() {
+  const a = process.argv.slice(2);
+  const cmd = a[0] || 'scan';
+  const pick = (k, d) => {
+    const i = a.indexOf(k);
+    return i >= 0 && a[i + 1] && !a[i + 1].startsWith('--') ? a[i + 1] : d;
+  };
+  if (cmd !== 'scan') {
+    console.error('用法：node cliWatchdog.mjs scan [--minAge 10] [--maxCpu 8] [--resumeOnly] [--dry-run]');
+    process.exit(2);
+  }
+  const opts = {
+    minAgeMinutes: Number(pick('--minAge', 10)),
+    maxCpuSeconds: Number(pick('--maxCpu', 8)),
+    resumeOnly: a.includes('--resumeOnly'),
+    dryRun: a.includes('--dry-run'),
+  };
+  const rows = reapHungCli(opts);
+  if (!rows.length) { console.log('無卡死 CLI 進程'); return; }
+  for (const h of rows) {
+    const tag = h.isResume ? `通知原對話 ${h.conv || '?'}` : '任務會話';
+    console.log(`${h.dryRun ? '（dry-run）' : h.killed ? '✓ 已殺' : '✗ 殺失敗'} PID ${h.pid}｜${tag}｜存活 ${h.ageMin} 分｜CPU ${h.cpuSec} 秒｜${h.argv}`);
+  }
+}
+
+if (process.argv[1] && /cliWatchdog\.mjs$/i.test(process.argv[1].replace(/\\/g, '/'))) main();
