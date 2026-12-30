@@ -213,7 +213,12 @@ function cmdSpawn() {
   st.tasks[task] = {
     taskId: task, branch, stage, codes, originConv: conv || null,
     auditConv: sid, title, spawnedAt: new Date().toISOString(),
-    status: 'running', attempts: 1, bgCmd, deletedAt: null, result: null,
+    // 2026-12-31 修（用戶追問「漁兵衛二采完成後為何卡住」）：實測 doubao CLI 係單實例——
+    // 前一個審計 turn 未結束時，spawn 只會回「未抓到」會話（A2／A5／A6 全部咁），
+    // 但仍寫成 status='running'，於是 10 分鐘內佔住硬閘、之後又被當孤兒，狀態全亂。
+    // 抓唔到會話就記 unbound，唔佔硬閘，reap 亦可即時清。
+    status: sid ? 'running' : 'unbound', attempts: 1, bgCmd, deletedAt: null, result: null,
+    unboundWhy: sid ? null : 'spawn 後 3 分鐘內抓唔到審計會話（多為 CLI 單實例忙／前一 turn 未收手）',
   };
   saveState(st);
   log(`spawn task=${task} branch=${baseName(branch)} stage=${stage} codes=${codes.join(',')} auditConv=${sid || '未抓到'} originConv=${conv || '-'}`);
