@@ -189,28 +189,48 @@ function latestActivityMs(branch) {
 }
 
 // ── 階段完成判定 ─────────────────────────────────────────────────────────
+// 2026-12-31 r48（用戶：「真的生成，完成時才發送」）：`status==='done'` 唔夠——作廢片會留在同一路徑、
+// 舊 done 記錄亦會殘留。額外用兩個客觀事實交叉核對：
+//   ①該鏡 jobId 對應的 job 已經 completed，且片段 mtime 唔早於 job 完成時間（容 10 分鐘）
+//   ②狀態唔係 voided（作廢標注，見 scripts/stageState.mjs）
+// 任何一項唔過就當「未真正出片」，唔計入 done，亦唔會發「继续」。
+const STALE_TOLERANCE_MS = 10 * 60 * 1000;
+function shotReallyProduced(info, jobIdx) {
+  if (!info || info.status !== 'done' || !info.file || !existsSync(info.file)) return { ok: false, why: info?.status === 'voided' ? '已標作廢' : '未 done 或檔案不存在' };
+  let mtime = 0;
+  try { mtime = statSync(info.file).mtimeMs; } catch { return { ok: false, why: '檔案讀不到' }; }
+  const jobId = String(info.jobId || info.segmentJobId || '').replace(/-/g, '').toLowerCase().slice(0, 8);
+  if (!jobId) return { ok: true, mtime };
+  const job = jobIdx.get(jobId);
+  if (!job) return { ok: true, mtime };                       // 舊資料無 job 記錄，唔強判
+  if (job.status !== 'completed') return { ok: false, why: `job ${jobId} ${job.status}` };
+  if (job.finishedAt && mtime + STALE_TOLERANCE_MS < job.finishedAt) {
+    return { ok: false, why: `片段早於 job ${jobId} 完成時間（疑舊片）` };
+  }
+  return { ok: true, mtime };
+}
+
 function evaluateStage(branch, state, stage) {
   const items = state.items || [];
   const total = items.length;
   if (!total) return { complete: false, stage, total: 0, reason: 'shotQueue 無鏡頭' };
+  const jobIdx = telaJobIndex();
   let done = 0, pass = 0, latestShotMs = 0, sumFrames = 0;
   const sigParts = [];
   for (const it of items) {
     const info = it.stages?.[stage] || {};
     const f = info.file;
-    if (info.status === 'done' && f && existsSync(f)) {
+    const real = shotReallyProduced(info, jobIdx);
+    if (real.ok && f && existsSync(f)) {
       done += 1;
-      try {
-        const st = statSync(f);
-        latestShotMs = Math.max(latestShotMs, st.mtimeMs, Date.parse(info.finishedAt || '') || 0);
-      } catch {}
+      latestShotMs = Math.max(latestShotMs, real.mtime || 0, Date.parse(info.finishedAt || '') || 0);
       sigParts.push([it.code, info.jobId || '', info.frames ?? '', info.finishedAt || ''].join('|'));
       sumFrames += Number(info.frames) || 0;
       try { if (lib?.shotAuditPassed?.(branch, it.code, stage)) pass += 1; } catch {}
     }
   }
   const base = { stage, total, done, pass };
-  if (done !== total) return { ...base, complete: false, reason: `鏡頭 ${done}/${total} done` };
+  if (done !== total) return { ...base, complete: false, reason: `鏡頭 ${done}/${total} 真正出片` };
   const master = join(stageDir(branch), `master_${stage}.mp4`);
   if (!existsSync(master)) return { ...base, complete: false, reason: '母版未重拼（master 不存在）' };
   let masterMtime = 0, sha = '';
