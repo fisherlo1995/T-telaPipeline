@@ -359,14 +359,15 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 ### 5.3 證據包＋硬檢命令（2026-12-30）
 ```powershell
 # 1) 抽出每鏡首／中／尾格 + 寫白模審計填寫模板（verdict 初始 PENDING；自動寫入 qa/audit/whiteboxAudit.addon.template.json）
+#    模板已自動填好找到的 scriptFiles／storyboardFiles／blockingLockFiles；審計者必須先完整 Read 全部劇本＋全部分鏡＋站位鎖，填 auditBasis 三份摘要及 readFullScript／readFullStoryboard=true，未讀完不得審！
 node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxVideoAudit.mjs" --folder "<branch>"
 # 產物：<whitebox>/qa/audit/<code>_f0001.jpg｜<code>_f<mid>.jpg｜<code>_f<last>.jpg
 #       <whitebox>/qa/audit/whiteboxAudit.addon.template.json
-# 2) 逐張 Read 審計後，把 blockingAudit／transitionAudit 貼入 whiteboxAudit.json，再硬檢：
+# 2) 逐張 Read 審計後，把 auditBasis／blockingAudit／transitionAudit 三段貼入 whiteboxAudit.json，再硬檢：
 node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\storyboardCoverageCheck.mjs" --folder "<branch>" --stage first --scope whitebox
 # 必須 exit 0；FAIL → 不得一采（shotQueue --stage first 會拒生成）
 ```
-- `storyboardCoverageCheck.mjs` 已硬檢：`blockingAudit`／`transitionAudit` 缺段、status 非 PASS、逐鏡漏／PENDING／FAIL、必要文字欄空白、flags 非 true、證據檔不存在、轉接漏 pair → `overall=FAIL`、exit 1。`shotQueue.mjs --stage first`、`auditIntegrityCheck.mjs`、`shotConcat`、`gate` 全部共用此檢查；**白模審計未 PASS 不得送 `<Video 1>`，亦不得用錯站位白模 clip 做二采 canvas 源**。
+- `storyboardCoverageCheck.mjs` 已硬檢：`auditBasis` 缺段／劇本或分鏡或站位鎖檔不存在／`readFullScript` 或 `readFullStoryboard` 非 true／閱讀摘要空白、`blockingAudit`／`transitionAudit` 缺段、status 非 PASS、逐鏡漏／PENDING／FAIL、`sceneVerdict`／`characterVerdict` 非 PASS、必要文字欄空白、flags 非 true、證據檔不存在、轉接漏 pair → `overall=FAIL`、exit 1。`shotQueue.mjs --stage first`、`auditIntegrityCheck.mjs`、`shotConcat`、`gate` 全部共用此檢查；**白模審計未 PASS 不得送 `<Video 1>`，亦不得用錯站位白模 clip 做二采 canvas 源**。
 
 ---
 
