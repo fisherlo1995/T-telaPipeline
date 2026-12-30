@@ -317,7 +317,17 @@ async function main() {
   // 2026-12-31 r48：g15 草船借箭 Gate 1 通過後提交了整段二采 job `fd560707`（32 鏡），
   // 但 `segmentStages.A.second` 只有 `status:'running'`、`jobId:null` —— 提交進程交完 job 就退出，
   // job 完成時冇人切鏡回寫，二采會永遠「生成中」。與規則 3（段超分）同構，只係對象換成 second。
+  // 安全閘：**被判作廢的那個 job 永遠唔准切分**（漁兵衛 a030d705 就係咁——佢啲片其實係一采複本，
+  // 一唔小心就會把 30 個作廢鏡重新標成 done，即係原地復活舊 bug）。
   {
+    const voidedJobIds = new Set();
+    const addVoid = (v) => { const s = String(v || '').replace(/-/g, '').toLowerCase(); if (s) voidedJobIds.add(s.slice(0, 8)); };
+    for (const it of state.items) {
+      for (const st of Object.values(it.stages || {})) {
+        if (!st || st.status !== 'voided') continue;
+        addVoid(st.voided?.jobId); addVoid(st.jobId);
+      }
+    }
     const segs2 = state.segmentStages || {};
     for (const segId of Object.keys(segs2)) {
       const segItems = state.items.filter((it) => it.segmentId === segId);
@@ -332,6 +342,7 @@ async function main() {
           && !/upscale/i.test(String(j.request?.mode || ''))
           && (j.request?.shots || []).length === segItems.length)
         .filter((j) => {
+          if (voidedJobIds.has(String(j.id).replace(/-/g, '').toLowerCase().slice(0, 8))) return false;
           // 一采 job 的提示詞同二采一樣，只能靠「job 建立時間晚於該段一采完成」來排除一采 job
           const created = Date.parse(j.createdAt || j.startedAt || '') || 0;
           return !firstDoneMs || created > firstDoneMs - 60000;
