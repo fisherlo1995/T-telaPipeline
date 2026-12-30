@@ -117,6 +117,22 @@ function listSessions(limit = 30) {
 function loadState() { const s = readJson(STATE_FILE) || {}; s.tasks = s.tasks || {}; return s; }
 function saveState(s) { writeJsonAtomic(STATE_FILE, s); }
 function baseName(branch) { return basename(normBranchPath(branch)) || String(branch); }
+function shortName(branch) {
+  const b = baseName(branch).replace(/[^A-Za-z0-9]/g, '');
+  if (/g15/i.test(b)) return 'g15';
+  if (/alien/i.test(b)) return 'alien';
+  if (/^douyin/i.test(b) && /7720481/.test(b)) return 'boom';
+  if (/^douyin/i.test(b)) return 'fish';
+  return b.slice(0, 5) || 'br';
+}
+function stageShort(s) { return s === 'second' ? '2' : s === 'upscale' ? 'up' : 'f'; }
+function makeTitle(branch, stage, codes) {
+  const head = `${PREFIX} ${shortName(branch)} ${stageShort(stage)}`;
+  const room = TITLE_MAX - head.length - 1;
+  const list = (codes || []).join(',');
+  const tail = list.length <= room ? list : list.slice(0, Math.max(0, room));
+  return `${head} ${tail}`.slice(0, TITLE_MAX).trim();
+}
 function normBranchPath(b) { return String(b || '').replace(/\//g, '\\').replace(/\\+$/, ''); }
 function convForBranch(branch) {
   const reg = readJson(REGISTRY_FILE) || {};
@@ -166,7 +182,7 @@ function cmdSpawn() {
     if (fresh.length) { session = fresh.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0]; break; }
   }
   const sid = session ? String(session.session_id) : null;
-  const title = `${PREFIX} ${baseName(branch)} ${stage} ${codes.join(',')} ${task}`;
+  const title = makeTitle(branch, stage, codes);
   if (sid) {
     const rr = runCli(['rename', sid, title], 60000);
     if (rr.code !== 0) log(`⚠ rename 失敗（${sid}）：${rr.out.split(/\r?\n/).slice(-1)[0]}`);
