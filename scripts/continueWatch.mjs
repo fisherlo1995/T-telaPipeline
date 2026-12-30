@@ -450,7 +450,7 @@ function decide(branch, cfg, ev, opts = {}) {
   const completed = ['first', 'second', 'upscale', 'script', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
   const cur = STAGES_WATCH.map((s) => ev.stages[s]).find((x) => x && !x.complete) || null;
   // 優先：母版（或 G 劇本審計版）已完成但未發過 → 發「继续」交付
-  const pending = completed.find((x) => !sentHas(x.signature));
+  const pending = completed.find((x) => !sentHas(x.signature) && !holdStagesAuto.has(x.stage));
   if (pending) {
     // 節流：同一階段兩次「继续」最少隔 minGapMinutes（預設 10 分鐘），免鏡頭指紋抖動時連環催。
     const sameStage = sentListRef.filter((s) => s.stage === pending.stage && s.status !== 'dry-run');
@@ -485,6 +485,11 @@ function decide(branch, cfg, ev, opts = {}) {
   for (const st of STAGES_WATCH) {
     const s = evaluateStall(branch, state, st, cfg);
     if (!s.stalled) continue;
+    if (holdStagesAuto.has(st)) {
+      out.action = 'none';
+      out.reason = `缺口仍在但 ${stageLabel(st)} 被 autoAudit.hold 封住（${autoHoldWhy}）→ 本輪不發`;
+      return out;
+    }
     if (sentHas(s.signature)) {
       out.action = 'none';
       out.reason = `缺口已發過（${s.signature}）→ 不重發：${s.reason}`;
