@@ -313,6 +313,94 @@ async function main() {
     }
   }
 
+  // ── 規則 2c：段二采整段 job 已完成但 segmentStages 冇回寫（jobId 仍 null）→ 按 frames 切回各鏡 ──
+  // 2026-12-31 r48：g15 草船借箭 Gate 1 通過後提交了整段二采 job `fd560707`（32 鏡），
+  // 但 `segmentStages.A.second` 只有 `status:'running'`、`jobId:null` —— 提交進程交完 job 就退出，
+  // job 完成時冇人切鏡回寫，二采會永遠「生成中」。與規則 3（段超分）同構，只係對象換成 second。
+  {
+    const segs2 = state.segmentStages || {};
+    for (const segId of Object.keys(segs2)) {
+      const segItems = state.items.filter((it) => it.segmentId === segId);
+      if (segItems.length < 2) continue;
+      const segStage = segs2[segId]?.second || {};
+      if (String(segStage.status) === 'done' && segStage.jobId) continue;   // 已回寫，逐鏡交規則 2 處理
+      const pending = segItems.filter((it) => it.stages?.second?.status !== 'done');
+      if (!pending.length) continue;
+      const firstDoneMs = Math.max(0, ...segItems.map((it) => Date.parse(it.stages?.first?.finishedAt || '') || 0));
+      const cand = jobs
+        .filter((j) => String(j.status) === 'completed'
+          && !/upscale/i.test(String(j.request?.mode || ''))
+          && (j.request?.shots || []).length === segItems.length)
+        .filter((j) => {
+          // 一采 job 的提示詞同二采一樣，只能靠「job 建立時間晚於該段一采完成」來排除一采 job
+          const created = Date.parse(j.createdAt || j.startedAt || '') || 0;
+          return !firstDoneMs || created > firstDoneMs - 60000;
+        })
+        .sort((a, b) => (Date.parse(a.createdAt || '') || 0) - (Date.parse(b.createdAt || '') || 0));
+      for (const job of cand) {
+        const out = join(VIDEO_DIR, `${job.id}.mp4`);
+        if (!existsSync(out)) continue;
+        const hits = segItems.filter((it) => {
+          const k = promptIdx.get(it.code);
+          if (!k) return false;
+          return (job.request.shots || []).some((sh) => {
+            const key = promptKey(sh.prompt);
+            return key && (key.includes(k.slice(0, 120)) || k.includes(key.slice(0, 120)));
+          });
+        }).length;
+        if (hits < Math.ceil(segItems.length / 2)) {
+          log(`段 ${segId}：job ${String(job.id).slice(0, 8)} 提示詞只對上 ${hits}/${segItems.length} 鏡，跳過`);
+          continue;
+        }
+        const actual = probeFrameCount(out);
+        const totalFrames2 = segItems.reduce((s, it) => s + Number(it.frames), 0);
+        const fitted = fitFrames(segItems, actual);
+        if (!fitted) { log(`段 ${segId}：二采輸出 ${actual} 幀 ≠ 段合計 ${totalFrames2} 幀（超出容差），拒絕切分`); continue; }
+        changes.push(`段 ${segId} 二采（job ${String(job.id).slice(0, 8)}）→ 切分 ${pending.map((it) => it.code).join(',')}`);
+        if (!DRY) {
+          const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_${segId}_second_${Date.now()}`);
+          mkdirSync(tmpDir, { recursive: true });
+          const tmpFiles = segItems.map((it) => join(tmpDir, `${it.code}_second.mp4`));
+          try {
+            splitVideoByFrames(out, fitted, tmpFiles);
+          } catch (e) {
+            log(`段 ${segId} 二采切分失敗：${e.message}`);
+            continue;
+          }
+          const pendingCodes = new Set(pending.map((it) => it.code));
+          segItems.forEach((it, i) => {
+            if (!pendingCodes.has(it.code)) return;
+            const dst = expectedFile(it.code, 'second');
+            copyFileSync(tmpFiles[i], dst);
+            const frames = probeFrameCount(dst);
+            markDone(it, 'second', {
+              file: dst,
+              frames: Number.isFinite(frames) ? frames : Number(it.frames),
+              jobId: null,
+              segmentJobId: job.id,
+              origin: 'segmentJob',
+              why: '整段二采已完成未切鏡',
+              reconciled: 'segmentSecondJob',
+            });
+          });
+          const segCopy = join(VIDEO_DIR, 'segments', `${segId}_second.mp4`);
+          if (!existsSync(segCopy)) copyFileSync(out, segCopy);
+          segs2[segId].second = {
+            ...(segs2[segId].second || {}),
+            status: 'done',
+            jobId: job.id,
+            file: segCopy,
+            frames: Number.isFinite(actual) ? actual : totalFrames2,
+            origin: 'segmentJob',
+            shotCodes: segItems.map((it) => it.code),
+            finishedAt: new Date().toISOString(),
+          };
+        }
+        break;
+      }
+    }
+  }
+
   // ── 規則 3：整段超分 job 已完成 → 按 frames 切回各鏡 ─────────────────────────
   const segments = state.segmentStages || {};
   for (const segId of Object.keys(segments)) {
