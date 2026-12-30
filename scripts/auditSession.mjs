@@ -424,6 +424,8 @@ function cmdReap() {
   const live = listSessions(30);
   const byId = new Map(live.map((s) => [String(s.session_id), s]));
   const quietSec = Number(args.quiet) || 120;
+  const stallMin = Number(args['stall-min']) || 20;   // 單鏡審計正常 <10 分鐘；20 分鐘零落檔＝卡住
+  const maxAttempts = Number(args['max-attempts']) || 3;
   let acted = 0;
   for (const rec of Object.values(st.tasks)) {
     if (rec.status === 'deleted') continue;
