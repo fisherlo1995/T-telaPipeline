@@ -364,6 +364,30 @@ function activeTelaProcesses(branch) {
 const TELA_JOBS_FILE = join(TELA_HOME, 'data', 'jobs.json');
 const ACTIVE_JOB_STATES = new Set(['running', 'queued', 'processing', 'pending']);
 let _jobsCache = { mtime: 0, list: [] };
+
+// 歸屬判據二：提示詞指紋。整段 --force 重跑往往唔會把 jobId 回寫 shotQueue（漁兵衛 36b75b92 就係咁，
+// shotQueue 只有 11 個舊 jobId，冇正在跑嗰個），所以淨靠 jobId 會漏。改為「job 首鏡 prompt 頭段」
+// 對得上本分支任一 `<階段>/telaAssets/prompts/*.txt` 的前 60 字即算本分支（實測漁兵衛 30/30 命中）。
+function branchPromptFingerprints(branch) {
+  const fps = [];
+  let dirs = [];
+  try { dirs = readdirSync(branch, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { return fps; }
+  for (const d of dirs) {
+    const p = join(branch, d, 'telaAssets', 'prompts');
+    if (!existsSync(p)) continue;
+    let files = [];
+    try { files = readdirSync(p); } catch { continue; }
+    for (const f of files) {
+      if (!f.toLowerCase().endsWith('.txt')) continue;
+      try {
+        const t = readFileSync(join(p, f), 'utf8').replace(/\s+/g, ' ').trim();
+        if (t.length >= 40) fps.push(t.slice(0, 60));
+      } catch {}
+    }
+  }
+  return fps;
+}
+
 function telaActiveJobs(branch) {
   const state = readJson(join(stageDir(branch), 'shotQueue.json')) || {};
   const ids = new Set();
@@ -377,7 +401,6 @@ function telaActiveJobs(branch) {
     const id = v && v.jobId ? String(v.jobId).replace(/-/g, '').toLowerCase() : '';
     if (id) ids.add(id.slice(0, 8));
   }
-  if (!ids.size) return [];
   let st;
   try { st = statSync(TELA_JOBS_FILE); } catch { return []; }
   if (st.mtimeMs !== _jobsCache.mtime) {
@@ -392,10 +415,18 @@ function telaActiveJobs(branch) {
           status: j.status,
           progress: j.progress,
           shots: j.request?.shots?.length || 0,
+          head: String(j.request?.shots?.[0]?.prompt || '').replace(/\s+/g, ' ').slice(0, 3000),
         })),
     };
   }
-  return _jobsCache.list.filter((j) => ids.has(j.id.slice(0, 8)));
+  const active = _jobsCache.list;
+  if (!active.length) return [];
+  const fps = branchPromptFingerprints(branch);
+  return active.filter((j) => {
+    if (ids.size && ids.has(j.id.slice(0, 8))) return true;
+    if (fps.length && j.head && fps.some((fp) => j.head.includes(fp))) return true;
+    return false;
+  });
 }
 
 function decide(branch, cfg, ev, opts = {}) {
