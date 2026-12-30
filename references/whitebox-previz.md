@@ -276,7 +276,77 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 5. **角色可讀**：同一角色全片同色；人台面向（頭部十字線／鼻楔）在首格清晰可辨；手腳／關節球唔可以被場景或道具遮到讀唔清；男女體型與 `build` 一致；不出現角色被鏡頭誤遮擋而無法辨認朝向。
 6. **特效讀得清**：爆炸鏡粉霧在起爆格出現、grow 4–8 幀內覆蓋主體；延續鏡首幀即有殘霧、被炸角色不在畫。
 7. **沒有禁項**：無 360°／equirect、無鏡像、無文字、無貼圖。
-8. 審計 PASS 才把白模交給下游（R-005／G-004／T-007）；FAIL → 改 `previz.json` 對應鏡 → `--shots <code> --resume` 重渲染 → 重審。
+8. **站位／鏡頭轉接審計（2026-12-30 用戶定；硬閘）**：由 §5.1 `blockingAudit`＋§5.2 `transitionAudit` 兩段組成，必須寫入同一份 `whiteboxAudit.json` 且兩段 `status:"PASS"`、逐鏡／逐相鄰鏡全部 PASS；缺一即白模審計 FAIL。審計 PASS 才把白模交給下游（R-005／G-004／T-007）；FAIL → 改 `previz.json` 對應鏡／站位／機位 → `--shots <code> --resume` 重渲染 → 重抽證據 → 重審。
+
+### 5.1 `blockingAudit`（逐鏡站位／朝向／左右錨點；必填）
+
+背景：`alienScience60sV2` 二采 A6／B2／B4／B6／B12 被用戶退回「外星人 C01 站位應似 A2／A4」；根因是舊白模 clip 本身畫錯站位（C01 被放床頭櫃左邊面向鏡頭），舊 prompt 又寫錯左右，TELA 跟白模錯位、二采 canvas 精修更把錯位鎖實。故**白模 clip 要逐鏡驗站位，不能只驗幀數／畫幅**。
+
+`blockingAudit` schema：
+```jsonc
+"blockingAudit": {
+  "schema": "whitebox-blocking-audit.v1",
+  "status": "PASS",                         // 必須 PASS；PENDING／FAIL 即擋生成
+  "referenceDocs": ["T-006/telaAssets/SCENE_BLOCKING_LOCK.md"],
+  "shots": [
+    {
+      "code": "B2", "shotId": "S05",
+      "cameraSide": "reverse_A / OTS_A（CAM_B，床頭牆一側反打）",   // 機位名稱／方向；反打要寫明 A/B
+      "positionOnScreen": "C01 站畫面右側、床頭櫃右邊（畫面中右），床不入畫",
+      "facing": "C01 面向畫面左（望向畫左床／C02 位置）",
+      "leftRightCheck": "木床頭櫃左中／壁燈左中／牆插左中／百葉窗右後（反打 A 錨圖）",
+      "anchorMatch": true,                  // 對得上 canonical 錨圖／站位鎖
+      "notMirrored": true,                  // 必須 true；反打／OTS 不可左右鏡像
+      "verdict": "PASS",                    // PASS／FAIL；缺或非 PASS 即 FAIL
+      "evidenceFrames": ["qa/audit/B2_f0001.jpg", "qa/audit/B2_f0028.jpg", "qa/audit/B2_f0056.jpg"],
+      "notes": "首／中／尾格 C01 均在畫面右側面向左；木櫃在左中；無鏡像。"
+    }
+  ]
+}
+```
+核對規則（每鏡都要，不可抽樣）：
+- **對照真值**：`previz.json` 的 `cast[].p/face`、`sets` 世界座標、`SCENE_BLOCKING_LOCK.md`／Space Map、本鏡 canonical 錨圖（如 `SC01_BLOCKING_OTS_A_V7.PNG`）；不得只拿 storyboard 文字自證。
+- **反打／OTS 分開核左右**：主視角與反打 A／反打 B 的左右、遮擋、前景道具是不同畫面；反打必須按反打錨圖逐項核（例 SC01 反打 A＝木床頭櫃／壁燈／牆插在左中、百葉窗在右後、C01 在床頭櫃實際右側＝畫面右側面向左，床不入畫）。不得把主視角「櫃在右、床在左」套到反打鏡。
+- **書面欄位不可留空**：`cameraSide`、`positionOnScreen`、`facing`、`leftRightCheck`、`notes` 全部非空；`anchorMatch:true`、`notMirrored:true`、`verdict:"PASS"`；`evidenceFrames` ≥2 張（首／中／尾格）且檔案存在。
+- **FAIL 處理**：改 `previz.json` 該鏡 `cast[].p/face`（或 `anim`）、`camera.keys`／反打機位、`sets` 擺位 → `whiteboxPreviz.mjs --shots <code> --resume` 重渲該鏡 → 重抽證據 → 重寫 `blockingAudit` → PASS 才可入 `<Video 1>`。
+
+### 5.2 `transitionAudit`（逐相鄰鏡轉接／軸線／視線／動作；必填）
+
+核相鄰鏡（spec 順序第 i → i+1，共 N−1 對；N=1 時 `transitions:[]` 且 status PASS）：
+```jsonc
+"transitionAudit": {
+  "schema": "whitebox-transition-audit.v1",
+  "status": "PASS",
+  "transitions": [
+    {
+      "from": "A6", "to": "A7",
+      "sameAxis": true,                    // 同一 180° 軸線／未跳軸
+      "screenDirectionMatch": true,        // 角色移動／視線螢幕方向接得上
+      "gazeMatch": true,                   // 前一鏡尾與後一鏡首的視線／面向接得上
+      "positionContinuity": true,          // 站位／座位／高度／道具位置無瞬移
+      "actionContinuity": true,            // 動作階段（如手勢、插電、轉身）接得上
+      "noUnintendedMirror": true,          // 無非設計的左右鏡像／反轉
+      "verdict": "PASS",
+      "evidenceFrames": ["qa/audit/A6_f0073.jpg", "qa/audit/A7_f0001.jpg"],
+      "notes": "A6 尾 C01 面向左伸手；A7 首同向承接，未跳軸。"
+    }
+  ]
+}
+```
+- 每對必有兩格證據：前一鏡尾格＋後一鏡首格；任何必填 flag 非 `true`、缺 pair、verdict 非 PASS、notes 空、證據檔不存在 → FAIL。
+- 轉接 FAIL 不准只改 T-007 prompt 補救；先修白模該鏡／機位／站位／動作，重渲重審 PASS。
+
+### 5.3 證據包＋硬檢命令（2026-12-30）
+```powershell
+# 1) 抽出每鏡首／中／尾格 + 寫白模審計填寫模板（verdict 初始 PENDING；自動寫入 qa/audit/whiteboxAudit.addon.template.json）
+node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxVideoAudit.mjs" --folder "<branch>"
+# 產物：<whitebox>/qa/audit/<code>_f0001.jpg｜<code>_f<mid>.jpg｜<code>_f<last>.jpg
+#       <whitebox>/qa/audit/whiteboxAudit.addon.template.json
+# 2) 逐張 Read 審計後，把 blockingAudit／transitionAudit 貼入 whiteboxAudit.json，再硬檢：
+node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\storyboardCoverageCheck.mjs" --folder "<branch>" --stage first --scope whitebox
+# 必須 exit 0；FAIL → 不得一采（shotQueue --stage first 會拒生成）
+```
+- `storyboardCoverageCheck.mjs` 已硬檢：`blockingAudit`／`transitionAudit` 缺段、status 非 PASS、逐鏡漏／PENDING／FAIL、必要文字欄空白、flags 非 true、證據檔不存在、轉接漏 pair → `overall=FAIL`、exit 1。`shotQueue.mjs --stage first`、`auditIntegrityCheck.mjs`、`shotConcat`、`gate` 全部共用此檢查；**白模審計未 PASS 不得送 `<Video 1>`，亦不得用錯站位白模 clip 做二采 canvas 源**。
 
 ---
 
