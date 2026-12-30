@@ -345,7 +345,7 @@ function activeTelaProcesses(branch) {
   } catch { return []; }
 }
 
-function decide(branch, cfg, ev) {
+function decide(branch, cfg, ev, opts = {}) {
   const now = nowMs();
   const out = { at: new Date(now).toISOString(), branch, action: 'none', reason: '' };
   if (!cfg.enabled) { out.reason = 'disabled'; return out; }
@@ -361,7 +361,7 @@ function decide(branch, cfg, ev) {
   // 專案級終態——T-009 完整成片已交付（deliveryState.final 的 sha 對得上 final_master）之後，
   // 除 --force 外一律唔再自動發「继续」；唔想再靠人手寫 continueHold.json 才靜得落。
   const finalEv = ev.stages?.final;
-  if (!args.force && finalEv && finalEv.complete && finalEv.delivered) {
+  if (!opts.force && finalEv && finalEv.complete && finalEv.delivered) {
     out.reason = '專案已完成（T-009 完整成片已交付）→ 終態，不再自動發「继续」（要發用 --force）';
     return out;
   }
@@ -630,7 +630,7 @@ function cmdTouch() {
 function printBranchStatus(branch, cfg) {
   const now = nowMs();
   const ev = evaluateBranch(branch, cfg);
-  const d = decide(branch, cfg, ev);
+  const d = decide(branch, cfg, ev, { force });
   const elapsedMin = Math.round((now - (Date.parse(cfg.startedAt || '') || now)) / 60000);
   console.log(`\n${cfg.title || ''}（對話 ${cfg.conversationId}）${cfg.enabled ? '' : ' [disabled]'}`);
   console.log(`  分支：${branch}`);
@@ -712,7 +712,7 @@ function cmdRun() {
         logWatch(`[${nowIso()}] ${cfg.title || branch}｜發送核對更新：${tailS}`);
       }
       const ev = evaluateBranch(branch, cfg);
-      const d = decide(branch, cfg, ev);
+      const d = decide(branch, cfg, ev, { force });
       let entry = null;
       if (d.action === 'send') {
         const unsettled = !dry ? lastSendUnsettled(cfg) : null;
