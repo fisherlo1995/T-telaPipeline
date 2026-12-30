@@ -1373,15 +1373,19 @@ def main() -> int:
         print(f"[T-009] QA FAIL：共 {len(errors)} 項錯誤；請修正 copyResearch.json／copyDraft.json 後重跑 finalize", file=sys.stderr)
         return 2
     print("[T-009] QA PASS：網上調研完成＋5 個 Hashtag（3 蹭熱度＋2 品牌／店鋪／產品）")
-    print("[T-009] 對話交付文字（所有 T-009 完成後，必須把以下文案＋Hashtag 清單以 Markdown 格式直接貼在回覆正文，不可只發附件）：")
+    print("[T-009] 對話交付文字（所有 T-009 完成後，必須把以下文案＋Hashtag 清單直接貼在回覆正文，格式照外星人 60s v2 對話，不可只發附件）：")
     for v in result["variants"]:
         hashtags_line = " ".join("#" + t for t in v["hashtags"]["all"])
+        lang_label = "繁體版" if v["language"].lower().startswith("zh-hant") else ("簡體版" if v["language"].lower().startswith("zh-hans") else v["language"])
         print("")
-        print(f"## {v['language']}")
-        print(f"**標題：** {v['title']}")
-        print("**正文：**")
+        print(f"**{lang_label}**")
+        print("```text")
+        print(v["title"])
+        print("")
         print(v["caption"])
-        print(f"**Hashtag：** {hashtags_line}")
+        print("")
+        print(hashtags_line)
+        print("```")
     return 0
 
 
