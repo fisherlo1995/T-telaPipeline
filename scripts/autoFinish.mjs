@@ -314,6 +314,17 @@ function markAuditStale(branch, stage) {
 function evaluateBranch(branch) {
   const qf = join(branch, 'T-007', 'shotQueue.json');
   const state = readJson(qf);
+  // 2026-12-31 修（用戶「修正」）：階段片如果已經判定作廢／等重跑（例如漁兵衛第二批二采
+  // 實際係一采複本 928×544，原對話已排整段 --force 重跑），唔可以再審呢批廢片。
+  // 用 T-007\autoAudit.hold（{stage|all, until, why}）暫封，過期自動失效，唔會永久卡死。
+  const hold = readJson(join(branch, 'T-007', 'autoAudit.hold'));
+  const holdStages = new Set();
+  if (hold) {
+    const until = Date.parse(hold.until || '') || 0;
+    if (!until || Date.now() < until) {
+      for (const s of (hold.all ? STAGES : (hold.stage ? [hold.stage] : []))) holdStages.add(s);
+    }
+  }
   if (!state || !Array.isArray(state.items) || !state.items.length) return [];
   const out = [];
   for (const stage of STAGES) {
