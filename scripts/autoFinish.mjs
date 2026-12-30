@@ -144,7 +144,16 @@ function nodeProcs() {
 }
 function activeGeneration(branch) {
   const key = normPath(branch).replace(/\\+$/, '');
-  return nodeProcs().filter((x) => /shotQueue|telaGenerate|secondBatch/.test(x.cmd) && normPath(x.cmd).includes(key));
+  // 2026-12-31 修（用戶「唔可以卡住」）：`shotQueue.mjs --stage X --auto` 係「段流程驅動器」，唔係生成器；
+  // 佢落片之後仍可能因為 keep-alive socket 留低（僵屍 watcher，實測 3.5 小時 CPU 只 0.42s），
+  // 一旦計入「仍有生成進程」，同段已出片鏡就永遠審唔到、母版永遠唔識拼、原對話永遠收唔到「继续」。
+  // 真正嘅生成器淨係 telaGenerate／secondBatch（GPU 抽卡）；shotQueue 只計非 --auto 嘅單鏡重抽。
+  return nodeProcs().filter((x) => {
+    if (!normPath(x.cmd).includes(key)) return false;
+    if (/telaGenerate|secondBatch/.test(x.cmd)) return true;
+    if (/shotQueue/.test(x.cmd)) return !/--auto\b/.test(x.cmd);
+    return false;
+  });
 }
 function activeAuditAgent(branch) {
   const key = normPath(branch).replace(/\\+$/, '');
