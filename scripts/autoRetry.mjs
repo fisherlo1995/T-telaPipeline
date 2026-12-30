@@ -139,11 +139,11 @@ function scan() {
   for (const branch of branches) {
     const queue = readJson(path.join(branch, 'T-007', 'shotQueue.json'));
     if (!queue) continue;
-    const procs = activeProcesses(branch);
-    if (procs.length) { continue; }
     for (const stage of STAGES) {
       const { failed, busy } = failedCodes(queue, stage);
       if (busy || !failed.length) continue;
+      const procs = activeProcesses(branch);
+      if (procs.length) { log(`· ${branch}／${STAGE_LABEL[stage]}：${failed.length} 鏡 failed，但仍有生成進程（${procs.map((p) => p.pid).join(',')}）→ 等`); continue; }
       const newest = newestFailureAt(failed);
       const ageSec = newest ? Math.round((Date.now() - newest) / 1000) : Infinity;
       if (ageSec < QUIET_SEC) { log(`· ${branch}／${STAGE_LABEL[stage]}：${failed.length} 鏡 failed，${ageSec}s 前剛失敗 → 等（門檻 ${QUIET_SEC}s）`); continue; }
