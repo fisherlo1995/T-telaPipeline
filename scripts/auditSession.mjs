@@ -326,6 +326,46 @@ function cmdNotify() {
   log(r.error ? `✗ 回報原對話失敗：${r.error.message}` : `→ 已回報原對話 ${conv}`);
 }
 
+// ── reap（審計已落檔即刪，唔靠母版合併做觸發）──────────────────────────────
+// 2026-12-30 補：舊版只在「母版合併成功／全 PASS」時才關會話，令 FAIL 結論或
+// 「已審完但等重抽」的會話長期留在列表。reap 逐條檢查在跑會話：
+//   該會話負責的每個鏡都有「新過 spawn 時間」的 auditFindings.json → 當作已落檔 → 刪（busy 則標 [STALE]）。
+function cmdReap() {
+  const st = loadState();
+  const live = listSessions(30);
+  const byId = new Map(live.map((s) => [String(s.session_id), s]));
+  const quietSec = Number(args.quiet) || 120;
+  let acted = 0;
+  for (const rec of Object.values(st.tasks)) {
+    if (rec.status !== 'running') continue;
+    const codes = Array.isArray(rec.codes) ? rec.codes : [];
+    if (!codes.length || !rec.branch) continue;
+    const spawnMs = Date.parse(rec.spawnedAt || '') || 0;
+    let landed = 0, newest = 0;
+    for (const c of codes) {
+      const f = join(rec.branch, 'T-008', 'shots', c, 'auditFindings.json');
+      try {
+        if (existsSync(f)) {
+          const m = statSync(f).mtimeMs;
+          if (m > spawnMs) { landed += 1; newest = Math.max(newest, m); }
+        }
+      } catch {}
+    }
+    if (landed < codes.length) { log(`· ${rec.taskId}：落檔 ${landed}/${codes.length}（${codes.join(',')}）→ 保留`); continue; }
+    // 剛寫完唔即刻刪，等 quiet 秒確認 agent 真係收手（避免刪走仍在寫第二輪的會話）
+    const sinceWrite = (Date.now() - newest) / 1000;
+    const liveRec = byId.get(String(rec.auditConv || ''));
+    const sinceTouch = liveRec ? (Date.now() - Date.parse(liveRec.updated_at || '')) / 1000 : 9999;
+    if (sinceWrite < quietSec || sinceTouch < quietSec) {
+      log(`· ${rec.taskId}：已落檔但仍在動（寫入 ${Math.round(sinceWrite)}s／會話 ${Math.round(sinceTouch)}s 前）→ 稍後再收`);
+      continue;
+    }
+    deleteOne(st, rec, '審計已落檔');
+    acted += 1;
+  }
+  log(`reap 完成，處理 ${acted} 條`);
+}
+
 // ── prune ────────────────────────────────────────────────────────────────
 function cmdPrune() {
   const staleHours = Number(args.staleHours) || 24;
@@ -382,6 +422,7 @@ switch (cmd) {
   case 'adopt': cmdAdopt(); break;
   case 'delete': cmdDelete(); break;
   case 'stale': cmdStale(); break;
+  case 'reap': cmdReap(); break;
   case 'notify': cmdNotify(); break;
   case 'prune': cmdPrune(); break;
   case 'list': cmdList(); break;
