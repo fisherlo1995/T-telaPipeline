@@ -192,7 +192,7 @@ function evaluateStage(branch, state, stage) {
   const items = state.items || [];
   const total = items.length;
   if (!total) return { complete: false, stage, total: 0, reason: 'shotQueue 無鏡頭' };
-  let done = 0, pass = 0, latestShotMs = 0;
+  let done = 0, pass = 0, latestShotMs = 0, sumFrames = 0;
   const sigParts = [];
   for (const it of items) {
     const info = it.stages?.[stage] || {};
