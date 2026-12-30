@@ -260,7 +260,8 @@ function evaluateStall(branch, state, stage, cfg) {
   }
   const active = activeTelaProcesses(branch);
   if (active.length) return { stalled: false, reason: `缺口仍在但仍有生成進程（pid ${active.map((x) => x.pid).join(',')}）→ 不發` };
-  const sig = `stall-${stage}-${createHash('sha256').update(`${pendingAudit.join(',')}|${Math.round(latestShotMs)}|${Math.round(masterMtime)}`).digest('hex').slice(0, 10)}`;
+  // 2026-12-31：stall 簽名同樣唔再含母版 mtime（每重拼一次就變 → 會重複催）。
+  const sig = `stall-${stage}-${createHash('sha256').update(`${pendingAudit.join(',')}|${Math.round(latestShotMs)}`).digest('hex').slice(0, 10)}`;
   const parts = [];
   if (pendingAudit.length) parts.push(`${pendingAudit.length} 鏡未審計（${pendingAudit.join('、')}）`);
   if (masterStale) parts.push(masterExists ? '母版早於最後鏡頭（未重拼）' : '母版不存在（未重拼）');
