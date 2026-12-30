@@ -457,16 +457,24 @@ function cmdReap() {
     const liveRec0 = byId.get(String(rec.auditConv || ''));
     const sinceTouch0 = liveRec0 ? (Date.now() - Date.parse(liveRec0.updated_at || '')) / 1000 : 9999;
     const ageMin = spawnMs ? (Date.now() - spawnMs) / 60000 : 0;
-    // 卡死會話：起咗好久、完全冇落檔、會話亦冇任何活動 → 殺進程刪會話，標 failed 讓 autoFinish 重開
-    const hungQuiet = Number(args.hungQuiet) || 900;
-    if (landed < codes.length && ageMin * 60 > Math.max(hungQuiet, 1800) && sinceTouch0 > hungQuiet) {
-      log(`⚠ ${rec.taskId}：開咗 ${Math.round(ageMin)} 分鐘、落檔 ${landed}/${codes.length}、會話 ${Math.round(sinceTouch0)}s 冇活動 → 判卡死`);
-      const ok = deleteOne(st, rec, '審計會話卡住超時');
+    // 卡死／逾時會話（B 方案，2026-12-30）：單鏡審計 20 分鐘都零落檔 → 判卡住，殺進程＋刪會話，
+    // 標 failed 等 autoFinish 重開（一鏡一會話，重開代價細）；同一鏡最多重試 3 次，之後標 gaveup 停手並留 log。
+    if (landed < codes.length && ageMin >= stallMin) {
+      log(`⚠ ${rec.taskId}：開咗 ${Math.round(ageMin)} 分鐘仍落檔 ${landed}/${codes.length}（${codes.join(',')}）→ 判卡住`);
+      const ok = deleteOne(st, rec, '審計會話超時未動');
       if (ok) {
-        rec.status = 'failed';
-        rec.failedWhy = '審計會話卡住（長時間無落檔無活動），已殺進程並刪會話，等 autoFinish 重開';
+        const att = Number(rec.attempts || 1) + 1;
+        rec.attempts = att;
+        if (att > maxAttempts) {
+          rec.status = 'gaveup';
+          rec.failedWhy = `連續 ${maxAttempts} 次審計會話都卡住無落檔，已停手等人工介入（${codes.join(',')}）`;
+          log(`✗ ${rec.taskId}：重試 ${maxAttempts} 次仍卡住 → 標 gaveup（${codes.join(',')}），唔再自動重開`);
+        } else {
+          rec.status = 'failed';
+          rec.failedWhy = `審計會話 20 分鐘零落檔（第 ${att} 次），已殺進程刪會話，等 autoFinish 重開`;
+          log(`· ${rec.taskId}：已清走卡死會話，第 ${att} 次重試交 autoFinish`);
+        }
         saveState(st);
-        log(`· ${rec.taskId}：已清走卡死會話，標 failed 等重開`);
       }
       acted += 1;
       continue;
