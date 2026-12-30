@@ -877,5 +877,6 @@ switch (cmd) {
   case 'run': cmdRun(); break;
   case 'unregister': cmdUnregister(); break;
   case 'reset-sent': cmdResetSent(); break;
+  case 'jobs': cmdJobs(); break;
   default: console.error(`未知指令：${cmd}`); process.exit(1);
 }
