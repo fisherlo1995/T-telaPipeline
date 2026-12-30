@@ -318,6 +318,12 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     const partial = x.unfinished && needAudit;
     if (x.unfinished && !partial) continue;
     if (!needAudit && !x.masterStale) {
+      if (local[x.stage]?.auditConv) {
+        log(`→ ${branch}／${STAGE_LABEL[x.stage]}：審計全 PASS、母版 OK → 清審計會話`);
+        closeAuditSessions(branch, x.stage);
+        local[x.stage] = { ...(local[x.stage] || {}), status: 'merged', auditConv: null, at: new Date().toISOString() };
+        if (!DRY) saveState(st);
+      }
       if (local[x.stage]?.status === 'done') { delete local[x.stage]; }
       continue;
     }
@@ -325,7 +331,12 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     if (!needAudit && x.masterStale) {
       if (partial) continue;
       if (DRY) { log(`（dry-run）會合併 ${branch}／${STAGE_LABEL[x.stage]}（審計已全 PASS、母版過期）`); continue; }
-      if (concatMaster(branch, x.stage)) { pingContinue(branch); local[x.stage] = { status: 'merged', at: new Date().toISOString() }; saveState(st); }
+      if (concatMaster(branch, x.stage)) {
+        closeAuditSessions(branch, x.stage);
+        pingContinue(branch);
+        local[x.stage] = { status: 'merged', auditConv: null, at: new Date().toISOString() };
+        saveState(st);
+      }
       continue;
     }
     // 有待審鏡頭
