@@ -1,0 +1,346 @@
+#!/usr/bin/env node
+// auditSession.mjs — T-008 審計會話生命週期（2026-12-30 用戶定）
+//
+// 背景：舊做法由 autoFinish 用 `doubao -p ...` 起隱藏代理，但每審一輪就在用戶對話列表
+// 留一條「执行T-00x自动审核任务」會話；而 `doubao` CLI 本身支援 delete / rename / --list，
+// 所以改為：獨立新會話審計 → 結果落檔並機檢通過 → 即刪該會話 → 結果由原對話回報。
+//
+// 鐵律（用戶明確要求）：
+//   1. 先落檔、後刪會話：findings 不落檔就刪，證據會一併消失。
+//   2. 只刪標題以 `[TELA-AUDIT]` 開頭、且 taskId 在冊的會話；原對話與「進度」對話硬碼白名單。
+//   3. 崩潰／逾時會話改名 `[STALE]` 保留（預設 24 小時）再清，便於追因。
+//   4. 併發上限不設（用戶 2026-12-30 明示「並發上限不需要有」）。
+//
+// 用法：
+//   node auditSession.mjs spawn  --branch "<分支>" --stage first --codes A1,A2 --task afxxxx [--conv <原對話>] [--dry-run]
+//   node auditSession.mjs adopt  --task afxxxx --conv <審計會話ID> [--branch "<分支>"] [--stage first] [--codes A1]
+//   node auditSession.mjs list   [--live]
+//   node auditSession.mjs delete --task afxxxx | --branch "<分支>" [--stage first]
+//   node auditSession.mjs stale  --task afxxxx | --branch "<分支>" [--stage first]
+//   node auditSession.mjs notify --conv <原對話ID> --prompt "…" [--dry-run]
+//   node auditSession.mjs prune  [--staleHours 24] [--dry-run]
+// 輸出：state/auditSessions/sessions.json、state/auditSessions/auditSessions.log
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join, resolve, dirname, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const HOME_CANDIDATES = [process.env.TELA_PIPELINE_HOME, 'D:\\Los-TELA-WebUI-Windows', resolve(here, '..', '..', '..')].filter(Boolean);
+const TELA_HOME = HOME_CANDIDATES.find((p) => existsSync(join(p, 'skills'))) || resolve(here, '..', '..', '..');
+const STATE_DIR = join(TELA_HOME, 'state', 'auditSessions');
+const STATE_FILE = join(STATE_DIR, 'sessions.json');
+const LOG_FILE = join(STATE_DIR, 'auditSessions.log');
+const LAUNCH_VBS = join(here, 'launchHidden.vbs');
+const REGISTRY_FILE = join(TELA_HOME, 'state', 'continueWatch', 'registry.json');
+
+const PREFIX = '[TELA-AUDIT]';
+const STALE_PREFIX = '[STALE]';
+// 原項目對話 + 「進度」對話：永不刪
+const PROTECTED = new Set([
+  '38461683274433538', // 外星人 60s v2
+  '38461943495955202', // g15 草船借箭
+  '38461462417512450', // 漁兵衛 醫生救食物
+  '38461714732244994', // 爆炸
+  '38461886197001218', // 進度
+]);
+
+const CLI_CANDIDATES = [
+  process.env.DOUBAO_CLI_ENTRY,
+  join(dirname(process.execPath), 'node_modules', '@bytedance', 'doubao-cli', 'scripts', 'run.cjs'),
+  'C:\\Users\\USER\\AppData\\Local\\Doubao\\User Data\\sandbox_runtime\\bases\\443d029cf52a32ab98529bf54f395ce1\\node\\node_modules\\@bytedance\\doubao-cli\\scripts\\run.cjs',
+].filter(Boolean);
+
+const args = parseArgs(process.argv.slice(2));
+const cmd = args._cmd || 'list';
+const DRY = !!args['dry-run'];
+
+function parseArgs(argv) {
+  const out = { _: [] };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const key = a.slice(2);
+      const next = argv[i + 1];
+      if (next && !next.startsWith('--')) { out[key] = next; i += 1; } else { out[key] = true; }
+    } else if (!out._cmd) { out._cmd = a; } else { out._.push(a); }
+  }
+  return out;
+}
+function ensureDir(d) { if (!existsSync(d)) mkdirSync(d, { recursive: true }); }
+function readJson(f) { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }
+function writeJsonAtomic(f, v) {
+  ensureDir(dirname(f));
+  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmp, JSON.stringify(v, null, 2), 'utf8');
+  renameSync(tmp, f);
+}
+function log(line) {
+  ensureDir(STATE_DIR);
+  const s = `[${new Date().toISOString()}] ${line}`;
+  try { writeFileSync(LOG_FILE, `${s}\r\n`, { encoding: 'utf8', flag: 'a' }); } catch {}
+  console.log(s);
+}
+function sleep(ms) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} }
+function norm(p) { return String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase(); }
+function cliEntry() { return CLI_CANDIDATES.find((x) => existsSync(x)) || null; }
+
+function runCli(argv, timeoutMs = 120000) {
+  const entry = cliEntry();
+  if (!entry) throw new Error('找不到 doubao CLI 入口（@bytedance/doubao-cli/scripts/run.cjs）');
+  const r = spawnSync(process.execPath, [entry, ...argv], {
+    cwd: TELA_HOME, encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024,
+  });
+  const out = `${r.stdout || ''}\n${r.stderr || ''}`;
+  return { code: r.status, out };
+}
+function parseResult(out) {
+  const lines = out.split(/\r?\n/).filter((l) => l.trim().startsWith('{'));
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    try {
+      const j = JSON.parse(lines[i]);
+      if (j && (j.type === 'result' || j.result)) return j.result !== undefined ? j.result : j;
+    } catch {}
+  }
+  return null;
+}
+function listSessions(limit = 30) {
+  const r = runCli(['--list', '--limit', String(limit), '--output-format', 'json']);
+  const res = parseResult(r.out);
+  return Array.isArray(res?.sessions) ? res.sessions : [];
+}
+
+function loadState() { const s = readJson(STATE_FILE) || {}; s.tasks = s.tasks || {}; return s; }
+function saveState(s) { writeJsonAtomic(STATE_FILE, s); }
+function baseName(branch) { return basename(normBranchPath(branch)) || String(branch); }
+function normBranchPath(b) { return String(b || '').replace(/\//g, '\\').replace(/\\+$/, ''); }
+function convForBranch(branch) {
+  const reg = readJson(REGISTRY_FILE) || {};
+  const rec = reg[normBranchPath(branch)] || reg[String(branch)];
+  return rec?.conversationId ? String(rec.conversationId) : null;
+}
+
+// ── spawn ────────────────────────────────────────────────────────────────
+function cmdSpawn() {
+  const branch = resolve(String(args.branch || ''));
+  const stage = String(args.stage || 'first');
+  const codes = String(args.codes || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const task = String(args.task || `af${Date.now().toString(36)}`);
+  const conv = args.conv ? String(args.conv) : convForBranch(branch);
+  if (!existsSync(branch)) { console.error(`分支不存在：${branch}`); process.exit(2); }
+  if (!codes.length) { console.error('缺少 --codes'); process.exit(2); }
+  const taskFile = join(branch, 'T-007', 'autoAuditTask.md');
+  if (!existsSync(taskFile)) { console.error(`缺少任務書：${taskFile}（由 autoFinish 產生）`); process.exit(2); }
+  const bgDir = join(branch, 'T-007', 'bg');
+  ensureDir(bgDir);
+  const bgCmd = join(bgDir, `auto-audit-${stage}-${task}.cmd`);
+  const branchLogPath = join(branch, 'T-007', 'autoAudit.log');
+  const entry = cliEntry();
+  if (!entry) { console.error('找不到豆包 CLI 入口'); process.exit(2); }
+  const prompt = `Read and follow the task file "${taskFile}" exactly (T-008 shot audit). Full auto, no questions.`;
+  const cmdText = [
+    '@echo off',
+    'chcp 65001 >nul',
+    `cd /d "${TELA_HOME}"`,
+    `echo [auto-audit ${stage} ${codes.join(',')} ${task}] start %DATE% %TIME% >> "${branchLogPath}"`,
+    `"${process.execPath}" "${entry}" -p "${prompt.replace(/"/g, '')}" --output-format json --permission-mode always_allow -C "${TELA_HOME}" >> "${branchLogPath}" 2>&1`,
+    `echo [auto-audit ${stage} ${codes.join(',')} ${task}] exit=%ERRORLEVEL% %DATE% %TIME% >> "${branchLogPath}"`,
+    '',
+  ].join('\r\n');
+  writeFileSync(bgCmd, cmdText, 'utf8');
+
+  const before = new Set(listSessions(30).map((s) => String(s.session_id)));
+  if (DRY) { console.log(`AUDIT_SPAWNED ${JSON.stringify({ task, dryRun: true, bgCmd })}`); return; }
+  const r = spawnSync('wscript.exe', ['//B', '//Nologo', LAUNCH_VBS, bgCmd], { windowsHide: true, encoding: 'utf8' });
+  if (r.error) { console.error(`起審計會話失敗：${r.error.message}`); process.exit(1); }
+  // 抓新會話 ID：cwd 必須是本機 TELA_HOME，且不在 spawn 前快照內
+  let session = null;
+  for (let i = 0; i < 20; i += 1) {
+    sleep(2000);
+    const fresh = listSessions(30).filter((s) => !before.has(String(s.session_id))
+      && (!s.cwd || norm(s.cwd) === norm(TELA_HOME)));
+    if (fresh.length) { session = fresh.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0]; break; }
+  }
+  const sid = session ? String(session.session_id) : null;
+  const title = `${PREFIX} ${baseName(branch)} ${stage} ${codes.join(',')} ${task}`;
+  if (sid) {
+    const rr = runCli(['rename', sid, title], 60000);
+    if (rr.code !== 0) log(`⚠ rename 失敗（${sid}）：${rr.out.split(/\r?\n/).slice(-1)[0]}`);
+  }
+  const st = loadState();
+  st.tasks[task] = {
+    taskId: task, branch, stage, codes, originConv: conv || null,
+    auditConv: sid, title, spawnedAt: new Date().toISOString(),
+    status: 'running', attempts: 1, bgCmd, deletedAt: null, result: null,
+  };
+  saveState(st);
+  log(`spawn task=${task} branch=${baseName(branch)} stage=${stage} codes=${codes.join(',')} auditConv=${sid || '未抓到'} originConv=${conv || '-'}`);
+  console.log(`AUDIT_SPAWNED ${JSON.stringify({ task, auditConv: sid, title })}`);
+}
+
+// ── adopt（收編舊路徑起的會話）────────────────────────────────────────────
+function cmdAdopt() {
+  const task = String(args.task || '');
+  const sid = String(args.conv || '');
+  if (!task || !sid) { console.error('用法：adopt --task <id> --conv <會話ID>'); process.exit(2); }
+  const branch = args.branch ? resolve(String(args.branch)) : null;
+  const st = loadState();
+  st.tasks[task] = {
+    taskId: task, branch, stage: String(args.stage || 'first'),
+    codes: String(args.codes || '').split(',').filter(Boolean),
+    originConv: args.conv_origin ? String(args.conv_origin) : (branch ? convForBranch(branch) : null),
+    auditConv: sid, title: String(args.title || `${PREFIX} adopted ${task}`),
+    spawnedAt: new Date().toISOString(), status: 'running', attempts: 1, bgCmd: null, deletedAt: null, result: null,
+  };
+  saveState(st);
+  log(`adopt task=${task} auditConv=${sid}`);
+}
+
+// ── delete ───────────────────────────────────────────────────────────────
+function deleteOne(st, rec, why) {
+  const sid = String(rec.auditConv || '');
+  if (!sid) { log(`· ${rec.taskId}：無 auditConv，跳過`); return false; }
+  if (PROTECTED.has(sid)) { log(`✗ ${rec.taskId}：${sid} 在白名單，拒絕刪除`); return false; }
+  const live = listSessions(30).find((s) => String(s.session_id) === sid);
+  if (!live) { rec.status = 'deleted'; rec.deletedAt = rec.deletedAt || new Date().toISOString(); saveState(st); log(`· ${rec.taskId}：會話 ${sid} 已不存在`); return true; }
+  const title = String(live.title || '');
+  if (!title.startsWith(PREFIX) && !title.startsWith(STALE_PREFIX)) {
+    log(`✗ ${rec.taskId}：會話 ${sid} 標題「${title}」非 ${PREFIX} 起頭，拒絕刪除（防誤刪原對話）`);
+    return false;
+  }
+  if (DRY) { log(`（dry-run）會刪 ${sid}「${title}」（${why}）`); return true; }
+  const r = runCli(['delete', sid, '--yes'], 60000);
+  if (r.code !== 0) { log(`✗ ${rec.taskId}：刪 ${sid} 失敗：${r.out.split(/\r?\n/).slice(-1)[0]}`); return false; }
+  rec.status = 'deleted';
+  rec.deletedAt = new Date().toISOString();
+  rec.deletedWhy = why;
+  saveState(st);
+  log(`✓ 已刪審計會話 ${sid}（task=${rec.taskId}，${why}）`);
+  return true;
+}
+function cmdDelete() {
+  const st = loadState();
+  const task = args.task ? String(args.task) : null;
+  const branch = args.branch ? normBranchPath(resolve(String(args.branch))) : null;
+  const stage = args.stage ? String(args.stage) : null;
+  const targets = Object.values(st.tasks).filter((r) => {
+    if (task) return r.taskId === task;
+    if (r.status === 'deleted') return false;
+    if (branch && norm(r.branch) !== norm(branch)) return false;
+    if (stage && r.stage !== stage) return false;
+    return !!branch;
+  });
+  if (!targets.length) { log(`· 沒有符合條件的審計會話（task=${task || '-'} branch=${branch || '-'} stage=${stage || '-'}）`); return; }
+  for (const rec of targets) deleteOne(st, rec, task ? 'task 完成' : `${STAGE_LABEL_SAFE(stage)} 完成`);
+}
+function STAGE_LABEL_SAFE(s) { return s === 'second' ? '二采' : s === 'upscale' ? '超分' : '一采'; }
+
+// ── stale ────────────────────────────────────────────────────────────────
+function cmdStale() {
+  const st = loadState();
+  const task = args.task ? String(args.task) : null;
+  const branch = args.branch ? normBranchPath(resolve(String(args.branch))) : null;
+  const stage = args.stage ? String(args.stage) : null;
+  for (const rec of Object.values(st.tasks)) {
+    if (rec.status === 'deleted') continue;
+    if (task && rec.taskId !== task) continue;
+    if (!task && (!branch || norm(rec.branch) !== norm(branch))) continue;
+    if (stage && rec.stage !== stage) continue;
+    const sid = String(rec.auditConv || '');
+    if (!sid) continue;
+    const live = listSessions(30).find((s) => String(s.session_id) === sid);
+    if (!live) { rec.status = 'stale'; saveState(st); continue; }
+    const title = String(live.title || '');
+    if (title.startsWith(STALE_PREFIX)) { rec.status = 'stale'; saveState(st); continue; }
+    const newTitle = `${STALE_PREFIX}${title.replace(PREFIX, '').trim()}`;
+    if (DRY) { log(`（dry-run）會改名 ${sid} → ${newTitle}`); continue; }
+    const r = runCli(['rename', sid, newTitle], 60000);
+    rec.status = 'stale';
+    rec.staleAt = new Date().toISOString();
+    saveState(st);
+    log(r.code === 0 ? `⚠ 逾時會話已標 [STALE]：${sid}` : `✗ 標 [STALE] 失敗：${sid}`);
+  }
+}
+
+// ── notify（回原對話）────────────────────────────────────────────────────
+function cmdNotify() {
+  const conv = String(args.conv || '');
+  const prompt = String(args.prompt || '');
+  if (!conv || !prompt) { console.error('用法：notify --conv <對話ID> --prompt "…"'); process.exit(2); }
+  if (PROTECTED.has(conv) === false) log(`· 注意：${conv} 不在白名單（仍會發送）`);
+  const entry = cliEntry();
+  if (DRY) { log(`（dry-run）會回原對話 ${conv}：${prompt.slice(0, 80)}`); return; }
+  const tmp = join(STATE_DIR, `notify-${Date.now()}.cmd`);
+  const logPath = join(STATE_DIR, 'notify.log');
+  const text = [
+    '@echo off', 'chcp 65001 >nul', `cd /d "${TELA_HOME}"`,
+    `echo [notify ${conv}] start %DATE% %TIME% >> "${logPath}"`,
+    `"${process.execPath}" "${entry}" --resume ${conv} -p "${prompt.replace(/"/g, '')}" --output-format json --permission-mode always_allow -C "${TELA_HOME}" >> "${logPath}" 2>&1`,
+    `echo [notify ${conv}] exit=%ERRORLEVEL% %DATE% %TIME% >> "${logPath}"`,
+    '',
+  ].join('\r\n');
+  writeFileSync(tmp, text, 'utf8');
+  const r = spawnSync('wscript.exe', ['//B', '//Nologo', LAUNCH_VBS, tmp], { windowsHide: true, encoding: 'utf8' });
+  log(r.error ? `✗ 回報原對話失敗：${r.error.message}` : `→ 已回報原對話 ${conv}`);
+}
+
+// ── prune ────────────────────────────────────────────────────────────────
+function cmdPrune() {
+  const staleHours = Number(args.staleHours) || 24;
+  const st = loadState();
+  const sessions = listSessions(30);
+  const tracked = new Set(Object.values(st.tasks).map((r) => String(r.auditConv || '')).filter(Boolean));
+  const byId = new Map(Object.values(st.tasks).map((r) => [String(r.auditConv || ''), r]));
+  let n = 0;
+  for (const s of sessions) {
+    const sid = String(s.session_id);
+    const title = String(s.title || '');
+    if (PROTECTED.has(sid)) continue;
+    const isAudit = title.startsWith(PREFIX) || title.startsWith(STALE_PREFIX);
+    if (!isAudit) continue;
+    const rec = byId.get(sid);
+    const ageH = (Date.now() - Date.parse(s.updated_at || '')) / 3600000;
+    if (rec && rec.status === 'running' && ageH < staleHours && !title.startsWith(STALE_PREFIX)) continue;
+    if (!rec && !tracked.has(sid) && ageH < staleHours) continue; // 無紀錄、太新 → 唔動
+    if (DRY) { log(`（dry-run）會清 ${sid}「${title}」（${ageH.toFixed(1)}h）`); n += 1; continue; }
+    const r = runCli(['delete', sid, '--yes'], 60000);
+    if (r.code === 0) {
+      n += 1;
+      if (rec) { rec.status = 'deleted'; rec.deletedAt = new Date().toISOString(); rec.deletedWhy = 'prune'; saveState(st); }
+      log(`✓ prune 刪 ${sid}「${title}」（${ageH.toFixed(1)}h）`);
+    } else log(`✗ prune 刪 ${sid} 失敗`);
+  }
+  log(`prune 完成，共處理 ${n} 條`);
+}
+
+// ── list ─────────────────────────────────────────────────────────────────
+function cmdList() {
+  const st = loadState();
+  const live = listSessions(30);
+  const byId = new Map(live.map((s) => [String(s.session_id), s]));
+  console.log(`狀態檔：${STATE_FILE}`);
+  const rows = Object.values(st.tasks);
+  if (!rows.length) console.log('（未追蹤任何審計會話）');
+  for (const r of rows) {
+    const live0 = byId.get(String(r.auditConv || ''));
+    console.log(`${r.status.padEnd(8)} ${r.taskId} ${baseName(r.branch)} ${r.stage} ${(r.codes || []).join(',')} conv=${r.auditConv || '-'}${live0 ? ` live「${live0.title}」` : ' (已不在列表)'}`);
+  }
+  if (args.live) {
+    console.log('\n列表中含 [TELA-AUDIT]/[STALE] 的會話：');
+    for (const s of live) {
+      const t = String(s.title || '');
+      if (t.startsWith(PREFIX) || t.startsWith(STALE_PREFIX)) console.log(`  ${s.session_id}「${t}」${s.updated_at}`);
+    }
+  }
+}
+
+switch (cmd) {
+  case 'spawn': cmdSpawn(); break;
+  case 'adopt': cmdAdopt(); break;
+  case 'delete': cmdDelete(); break;
+  case 'stale': cmdStale(); break;
+  case 'notify': cmdNotify(); break;
+  case 'prune': cmdPrune(); break;
+  case 'list': cmdList(); break;
+  default: console.error(`未知指令：${cmd}`); process.exit(1);
+}
