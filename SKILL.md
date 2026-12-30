@@ -125,6 +125,8 @@ metadata:
     - **⑦ 母版拼接前必刷新完整性報告**：見鐵則 20 動作 B。`shotConcat` 的完整性硬閘判定改**大小寫不敏感且排除 FAIL**、sha 比較轉小寫，錯誤訊息必須帶 `overall／shot verdict／fails`，唔准再出現「overall=PASS 但話你 FAIL」的自相矛盾輸出。
     - **⑧ 媒體交付只准由控制台會話發**：豆包 CLI 只能發純文字，**發唔到 `RichMediaCard` 媒體卡**。所以「继续」文案一律寫明「本對話只能用文字，帶鏡號副本由『進度／項目處理』控制台對話以卡片交付，不要假裝已發」，原對話只回 Gate 結論（否則就會出現「講咗發副本、用戶收唔到、以為卡住」——草船借箭原對話連卡三輪就係咁）。
     - **⑨ 交付判定唔可以用母版 sha 相等**：`shotConcat` 拼接非確定性，同一鏡頭集重拼一次 sha 就變。`continueWatch.evaluateStage()` 改判「sha 相同**或** 交付記錄總幀數＝本階段鏡頭幀數總和」；`decide()` 加專案終態閘：**T-009 final 已交付即永不再自動發「继续」**（要發用 `--force`），唔再靠人手寫 `continueHold.json` 才靜得落。
+    - **⑩ 「有沒有在生成」一定要問 TELA 佇列，唔准只看本地進程**：`shotQueue` 進程提交整段 job 後就退出，生成在 server 側照跑幾個鐘（漁兵衛 `36b75b92` 30 鏡 running 74% 期間，`activeTelaProcesses()` 一個進程都見唔到 → 06:12 誤發「二采全部鏡頭已出片，但 30 鏡未審」）。`evaluateStall()` 在「無本地進程」之後**必再查 `telaActiveJobs(branch)`**：讀 `data\jobs.json`（mtime 緩存），以①shotQueue 內 jobId②**提示詞指紋**（job 首鏡 prompt 頭 3000 字含本分支 `<階段>/telaAssets/prompts/*.txt` 前 60 字；整段 `--force` 重跑唔會回寫 jobId，只靠 jobId 一定漏）雙判據認領歸屬，命中 running／queued／processing → **「仍在生成，不發」**。排查用 `node continueWatch.mjs jobs`。
+    - **⑪ 暫封（hold）必須兩邊都讀**：`T-007\autoAudit.hold`（`{stage|all, until, why}`）原本只有 `autoFinish` 讀，`continueWatch` 完全唔知 → 明知二采片判作廢待重跑，仍然催「請續做 T-008 審計」。現 `decide()` 開頭同時讀 hold 建 `holdStagesAuto`（未過期才生效）：被封階段**唔會**進「母版已完成未發」候選，`evaluateStall()` 命中時記「被 autoAudit.hold 封住（why）→ 本輪不發」。
 
 ## 三個人工 Gate 一覽
 
