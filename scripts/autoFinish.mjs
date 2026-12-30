@@ -6,7 +6,7 @@
 //
 // 每 2 分鐘（計劃任務 TELA-AutoFinish）掃一次已登記分支，對每個階段做：
 //   A. 該階段全部鏡頭已 done、有鏡頭未審計 PASS：
-//      1) 無 shotQueue／telaGenerate 進程、無審計代理在跑、內容檔靜止 ≥ quiet（預設 120s）；
+//      1) 無 shotQueue／telaGenerate 進程、無審計代理在跑、內容檔靜止 ≥ quiet（預設 600s）；
 //      2) 寫 <branch>\T-007\autoAuditTask.md（逐鏡審計任務書：讀 SKILL Step 2／audit-guide、
 //         逐張看 sheets、補跑 prepareAudit、寫 auditFindings.json＋report、跑 auditIntegrityCheck；
 //         **禁止**合併母版／禁止發訊息／禁止 approve／禁止重抽）；
