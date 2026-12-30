@@ -241,9 +241,10 @@ function spawnAuditAgentLegacy(branch, stage, codes, task) {
 }
 
 // 審計完成／母版已拼 → 刪除該階段審計會話；逾時 → 標 [STALE] 保留
-function closeAuditSessions(branch, stage) {
+function closeAuditSessions(branch, stage, taskId) {
   if (DRY) return;
-  const r = runNode(AUDIT_SESSION, ['delete', '--branch', branch, '--stage', stage], 180000);
+  const argv = taskId ? ['delete', '--task', String(taskId)] : ['delete', '--branch', branch, '--stage', stage];
+  const r = runNode(AUDIT_SESSION, argv, 180000);
   const last = (r.out || '').trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || '';
   if (last) log(`  ${last}`);
 }
@@ -354,6 +355,11 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
       if (age < 15 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：審計代理已於 ${rec.at} 啟動，等結果`); continue; }
     }
     if (rec.sig !== sig) { local[x.stage] = { attempts: 0 }; }
+    // 上一次審計已收口（片/待審集已變）且過了 10 分鐘 → 先刪那條舊審計會話，避免列表堆積
+    if (rec.auditConv && rec.sig && rec.sig !== sig) {
+      const ageOld = Date.now() - Date.parse(rec.at || '');
+      if (ageOld > 10 * 60 * 1000) { closeAuditSessions(branch, x.stage); local[x.stage] = { ...(local[x.stage] || {}), auditConv: null }; }
+    }
     const attempts = (local[x.stage].attempts || 0);
     if (attempts >= maxAttempts) {
       log(`✗ ${branch}／${STAGE_LABEL[x.stage]}：已試 ${attempts} 次仍未全 PASS（未審：${x.pending.join('、')}）→ 交回原對話`);
