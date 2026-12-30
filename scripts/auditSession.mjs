@@ -286,12 +286,16 @@ function deleteOne(st, rec, why) {
   let r = runCli(['delete', sid, '--yes'], 60000);
   let outText = String(r.out || '');
   if (r.code !== 0 && /busy|任务运行|任務運行/.test(outText)) {
-    // 殘留任務 → 先殺卡住的 CLI 進程，再試一次刪
-    const killed = killCliForRec(rec);
-    if (killed) {
-      sleep(3000);
-      r = runCli(['delete', sid, '--yes'], 60000);
-      outText = String(r.out || '');
+    // 殘留任務 → 只有「起咗超過 40 分鐘」才殺進程（未夠 40 分鐘的話，很可能係模型長思考中，
+    // 殺咗就白做一次審計；先標 [STALE]，每輪 reap 重試，夠鐘才強殺）。
+    const ageMin = (Date.now() - (Date.parse(rec.spawnedAt || '') || Date.now())) / 60000;
+    if (ageMin >= Number(args.killAfter) || 40) {
+      const killed = killCliForRec(rec);
+      if (killed) {
+        sleep(3000);
+        r = runCli(['delete', sid, '--yes'], 60000);
+        outText = String(r.out || '');
+      }
     }
   }
   if (r.code !== 0) {
