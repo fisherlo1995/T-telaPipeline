@@ -158,7 +158,7 @@ function cmdSpawn() {
   const conv = args.conv ? String(args.conv) : convForBranch(branch);
   if (!existsSync(branch)) { console.error(`分支不存在：${branch}`); process.exit(2); }
   if (!codes.length) { console.error('缺少 --codes'); process.exit(2); }
-  const taskFile = join(branch, 'T-007', 'autoAuditTask.md');
+  const taskFile = args['task-file'] ? resolve(String(args['task-file'])) : join(branch, 'T-007', 'autoAuditTask.md');
   if (!existsSync(taskFile)) { console.error(`缺少任務書：${taskFile}（由 autoFinish 產生）`); process.exit(2); }
   const bgDir = join(branch, 'T-007', 'bg');
   ensureDir(bgDir);
