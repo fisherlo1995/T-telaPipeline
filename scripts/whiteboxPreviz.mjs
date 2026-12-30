@@ -223,11 +223,51 @@ function validateSpec(spec) {
   };
   if (sets && typeof sets === 'object') {
     for (const [sn, sd] of Object.entries(sets)) {
-      for (const [ii, it] of ((sd && sd.items) || []).entries()) {
+      const items = (sd && sd.items) || [];
+      // 2026-12-31 座向防呆（r55 SC02 電腦桌／顯示器嵌入牆身）：模型／parts 幾何核對
+      const boxOf = (it) => {
+        if (!it || it.t === 'plane' || Array.isArray(it.parts)) return null;
+        const s = it.s;
+        if (!Array.isArray(s) || s.length < 2) return null;
+        const sx = Number(s[0]), sy = Number(s[1]), sz = Number(s[2] ?? 0.5);
+        if (![sx, sy, sz].every(Number.isFinite)) return null;
+        const p = Array.isArray(it.p) ? it.p : [0, 0, 0];
+        let rz = Number(it.rz || 0) * Math.PI / 180;
+        const swap = Math.abs(Math.sin(rz)) > Math.abs(Math.cos(rz));
+        const hx = (swap ? sy : sx) / 2, hy = (swap ? sx : sy) / 2;
+        const z0 = Number(p[2] ?? ((it.t || '').toLowerCase() === 'box' || it.model ? sz / 2 : 0));
+        const isModel = !!(it.model || String(it.t || '').toLowerCase() === 'model');
+        return { cx: Number(p[0]), cy: Number(p[1]), z0, z1: z0 + sz, hx, hy, sx, sy, sz, isModel, name: it.name || it.model || 'item' };
+      };
+      for (const [ii, it] of items.entries()) {
         checkParts(`sets.${sn}.items[${ii}]`, it);
         const t = String((it && it.t) || 'box').toLowerCase();
         if (!it.model && t !== 'model' && !Array.isArray(it.parts) && !['box', 'plane', 'cyl', 'sph'].includes(t)) {
           errors.push(`sets.${sn}.items[${ii}]: 未知 set item 類型 "${t}"（可用 box/plane/cyl/sph 或 model/parts）`);
+        }
+      }
+      // 逐件 model 核對：① 嵌入牆身／高盒體（如牆、衣櫃）② 懸空（底部無支撐）
+      for (const m of items.map(boxOf).filter((b) => b && b.isModel)) {
+        const mArea = 4 * m.hx * m.hy;
+        for (const o of items.map(boxOf).filter((b) => b && !b.isModel && b.sz >= 1.2)) {
+          const ox = Math.min(m.cx + m.hx, o.cx + o.hx) - Math.max(m.cx - m.hx, o.cx - o.hx);
+          const oy = Math.min(m.cy + m.hy, o.cy + o.hy) - Math.max(m.cy - m.hy, o.cy - o.hy);
+          const oz = Math.min(m.z1, o.z1) - Math.max(m.z0, o.z0);
+          if (ox > 0.02 && oy > 0.02 && oz > 0.1) {
+            const overlap = ox * oy;
+            if (overlap / Math.max(mArea, 1e-6) > 0.12 || Math.min(ox, oy) > 0.06) {
+              warnings.push(`sets.${sn}: model "${m.name}" 有 ${(overlap / mArea * 100).toFixed(0)}% 底面嵌入／穿入高盒體（${o.sx}×${o.sy}×${o.sz} @ ${o.cx},${o.cy} z${o.z0.toFixed(2)}–${o.z1.toFixed(2)}）——檢查是否貼錯牆／座向錯（例：電腦桌、顯示器埋牆）；先用 --clay 出圖當面核對再入 refs`);
+              break;
+            }
+          }
+        }
+        if (m.z0 > 0.06) {
+          const sup = items.map(boxOf).filter((b) => b && !b.isModel).some((b) => {
+            const ox = Math.min(m.cx + m.hx, b.cx + b.hx) - Math.max(m.cx - m.hx, b.cx - b.hx);
+            const oy = Math.min(m.cy + m.hy, b.cy + b.hy) - Math.max(m.cy - m.hy, b.cy - b.hy);
+            return ox > 0.02 && oy > 0.02 && Math.abs(b.z1 - m.z0) <= 0.06;
+          });
+          if (!sup) warnings.push(`sets.${sn}: model "${m.name}" 底部 z=${m.z0.toFixed(2)} 懸空（下面 6cm 內無支撐平面）——例：檯燈要放喺幾面高度（pz＝幾面 topZ）`);
         }
       }
     }
