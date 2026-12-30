@@ -1,0 +1,305 @@
+#!/usr/bin/env node
+// reconcileQueue.mjs — job 結果回寫修正（2026-12-30 用戶定「需要修正，不要卡住」）
+//
+// 解決兩類「job 已完成但 shotQueue 仍卡住」：
+//   1) 進程中途死掉（重開機／藍屏／代理超時）→ status=running 但 TELA 該 job 早已 completed，
+//      片段其實已落檔 → 永遠「生成中」、永不審計、母版永不重拼（漁兵衛 A1/A7/A20/A24、爆炸 A4/A5）。
+//   2) 整段超分 job 完成後未按 frames 切回各鏡 → 只有個別重跑的鏡入帳
+//      （外星人 A 段 830f9608 740f、B 段 a1090805 757f 已超分，但隊列只有 B12 done）。
+//
+// 鐵律：
+//   - 只翻「TELA 該 job 已 completed」的鏡；仍在 running／queued 的真任務一律不動。
+//   - 若某鏡正被一條排隊中／生成中的新 job 覆蓋（提示詞逐字比對命中），一律不動，避免審舊片。
+//   - 只寫 shotQueue.json（status / file / frames / audit:pending），審計仍由 autoFinish 起。
+//
+// 用法：
+//   node reconcileQueue.mjs --folder "<分支目錄>" [--dry-run] [--quiet]
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'node:fs';
+import { join, dirname, basename } from 'node:path';
+import http from 'node:http';
+import { splitVideoByFrames, probeFrameCount } from './shotPlanLib.mjs';
+
+const args = (() => {
+  const out = {};
+  const a = process.argv.slice(2);
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].startsWith('--')) {
+      const k = a[i].slice(2);
+      const n = a[i + 1];
+      if (n && !n.startsWith('--')) { out[k] = n; i += 1; } else out[k] = true;
+    }
+  }
+  return out;
+})();
+
+const QUIET = !!args.quiet;
+const DRY = !!args['dry-run'];
+const branch = String(args.folder || '').replace(/\/g, '\\').replace(/[\\/]+$/, '');
+if (!branch || !existsSync(branch)) { console.error('用法：node reconcileQueue.mjs --folder "<分支目錄>"'); process.exit(2); }
+
+const VIDEO_DIR = join(branch, 'T-007');
+const QUEUE_FILE = join(VIDEO_DIR, 'shotQueue.json');
+const TELA_HOME = process.env.TELA_PIPELINE_HOME || 'D:\\Los-TELA-WebUI-Windows';
+const LOG_FILE = join(TELA_HOME, 'state', 'reconcile', 'reconcile.log');
+const ACTIVE_FILE = join(TELA_HOME, 'state', 'reconcile', 'lastRun.json');
+
+function log(line) {
+  const s = `[${new Date().toISOString()}] [${basename(branch)}] ${line}`;
+  try {
+    mkdirSync(dirname(LOG_FILE), { recursive: true });
+    writeFileSync(LOG_FILE, `${s}\r\n`, { encoding: 'utf8', flag: 'a' });
+  } catch {}
+  if (!QUIET) console.log(s);
+}
+function readJson(f) { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }
+function writeJsonAtomic(f, v) {
+  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmp, JSON.stringify(v, null, 2), 'utf8');
+  renameSync(tmp, f);
+}
+function mtimeMs(f) { try { return statSync(f).mtimeMs; } catch { return 0; } }
+function norm(p) { return String(p || '').replace(/\//g, '\\'); }
+
+function expectedFile(code, stage) {
+  if (stage === 'first') return join(VIDEO_DIR, `${code}.mp4`);
+  return join(VIDEO_DIR, `${code}_${stage}.mp4`);
+}
+function auditDirFor(code, stage) {
+  const suffix = stage === 'first' ? '' : `_${stage}`;
+  return join(branch, 'T-008', 'shots', `${code}${suffix}`);
+}
+
+function httpGetJson(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: 8000 }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => { try { resolve(JSON.parse(body)); } catch { resolve(null); } });
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
+// ── 讀取提示詞檔（用於判斷某鏡是否正被新 job 覆蓋）────────────────────────────
+function normPrompt(s) {
+  return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function promptKey(s) {
+  return normPrompt(s).slice(0, 160);
+}
+function loadPromptIndex(items) {
+  const idx = new Map();
+  for (const item of items) {
+    const f = item.promptFile;
+    if (!f || !existsSync(f)) continue;
+    try {
+      const key = promptKey(readFileSync(f, 'utf8'));
+      if (key.length >= 40) idx.set(item.code, key);
+    } catch {}
+  }
+  return idx;
+}
+// 用 job 的 shots 提示詞逐字比對，判斷哪些鏡正被新 job 覆蓋
+function activeCodesFromJobs(items, activeJobs, promptIdx) {
+  const codes = new Set();
+  for (const job of activeJobs) {
+    const shots = Array.isArray(job.request?.shots) ? job.request.shots : [];
+    const flat = shots.length ? shots : [{ prompt: job.request?.prompt || '' }];
+    for (const sh of flat) {
+      const key = promptKey(sh.prompt);
+      if (key.length < 40) continue;
+      for (const item of items) {
+        const want = promptIdx.get(item.code);
+        if (!want || want.length < 40) continue;
+        const head = Math.min(120, want.length, key.length);
+        if (key.slice(0, head) === want.slice(0, head)) codes.add(item.code);
+      }
+    }
+  }
+  return codes;
+}
+
+function markDone(item, stage, info) {
+  const prev = item.stages[stage] || {};
+  const history = Array.isArray(prev.history) ? [...prev.history] : [];
+  if (prev.status === 'done' || prev.file || prev.jobId) {
+    history.push({
+      status: prev.status, file: prev.file, frames: prev.frames, jobId: prev.jobId,
+      retiredAt: new Date().toISOString(), reason: `回寫修正前舊狀態（${info.why}）`,
+    });
+  }
+  item.stages[stage] = {
+    status: 'done',
+    jobId: info.jobId || prev.jobId || null,
+    segmentJobId: info.segmentJobId || null,
+    origin: info.origin || 'reconcile',
+    file: info.file,
+    frames: info.frames,
+    sourceJobId: info.jobId || null,
+    audit: { status: 'pending', dir: auditDirFor(item.code, stage), finishedAt: null },
+    history,
+    finishedAt: new Date().toISOString(),
+    anchorFirst: null,
+    anchorLast: null,
+    ...(info.reconciled ? { reconciled: info.reconciled } : {}),
+  };
+}
+
+async function main() {
+  const state = readJson(QUEUE_FILE);
+  if (!state || !Array.isArray(state.items)) { log('找不到 shotQueue.json 或結構異常，跳過'); return; }
+  const api = await httpGetJson('http://127.0.0.1:3002/api/jobs');
+  if (!api || !Array.isArray(api.jobs)) { log('TELA /api/jobs 取不到，跳過（不冒改狀態風險）'); return; }
+
+  const jobs = api.jobs;
+  const byId = new Map(jobs.map((j) => [String(j.id), j]));
+  const activeJobs = jobs.filter((j) => ['running', 'queued', 'pending'].includes(String(j.status)));
+  const promptIdx = loadPromptIndex(state.items);
+  const activeCodes = activeCodesFromJobs(state.items, activeJobs, promptIdx);
+  const yesNo = (b) => (b ? '是' : '否');
+
+  const changes = [];
+
+  // ── 規則 1：逐鏡超分 job（upscaleInput = <code>_second.mp4）已完成 → 回寫 ──────────
+  const upscaleByCode = new Map();
+  for (const job of jobs) {
+    if (String(job.status) !== 'completed') continue;
+    const mode = String(job.request?.mode || '');
+    if (!/upscale/i.test(mode)) continue;
+    const input = basename(norm(job.request?.upscaleInput || '')).replace(/\.mp4$/i, '');
+    const m = input.match(/^(.+)_second$/i);
+    if (!m) continue;
+    const out = join(VIDEO_DIR, `${job.id}.mp4`);
+    if (!existsSync(out)) continue;
+    const code = m[1];
+    const prev = upscaleByCode.get(code);
+    if (!prev || mtimeMs(out) > mtimeMs(join(VIDEO_DIR, `${prev.id}.mp4`))) upscaleByCode.set(code, job);
+  }
+  for (const item of state.items) {
+    const cur = item.stages?.upscale;
+    if (!cur || cur.status === 'done') continue;
+    const job = upscaleByCode.get(item.code);
+    if (!job) continue;
+    if (activeCodes.has(item.code)) { log(`${item.code}：有新 job 覆蓋中，超分不回寫`); continue; }
+    const src = join(VIDEO_DIR, `${job.id}.mp4`);
+    const dst = expectedFile(item.code, 'upscale');
+    const frames = probeFrameCount(src);
+    if (!Number.isFinite(frames) || frames !== Number(item.frames)) {
+      log(`${item.code}：超分輸出 ${frames} 幀 ≠ 預期 ${item.frames} 幀，跳過（不覆蓋）`);
+      continue;
+    }
+    changes.push(`${item.code} 超分（逐鏡 job ${job.id.slice(0, 8)}）→ done`);
+    if (!DRY) {
+      copyFileSync(src, dst);
+      markDone(item, 'upscale', { file: dst, frames, jobId: job.id, origin: 'perShot', why: '逐鏡超分 job 已完成未回寫', reconciled: 'perShotUpscaleJob' });
+    }
+  }
+
+  // ── 規則 2：item.jobId 已完成 + 片段已落檔 → 補 done（進程中途死掉的殘留）────────
+  for (const item of state.items) {
+    for (const stage of ['first', 'second']) {
+      const cur = item.stages?.[stage];
+      if (!cur || cur.status === 'done') continue;
+      if (!['running', 'queued', 'failed', 'pending'].includes(String(cur.status))) continue;
+      const jobId = String(cur.jobId || cur.batchJobId || '');
+      if (!jobId) continue;
+      const job = byId.get(jobId);
+      if (!job || String(job.status) !== 'completed') continue;
+      if (activeCodes.has(item.code)) { log(`${item.code}：有新 job 覆蓋中，${stage} 不回寫`); continue; }
+      const finMs = Date.parse(job.finishedAt || job.updatedAt || '') || 0;
+      const target = cur.file && existsSync(cur.file) ? cur.file : expectedFile(item.code, stage);
+      if (!existsSync(target)) { log(`${item.code}：${stage} job 已完成但片段不存在（${basename(target)}），保留原狀態`); continue; }
+      const fm = mtimeMs(target);
+      if (finMs && fm < finMs - 600000) { log(`${item.code}：${stage} 片段比 job 完成時間早 10 分鐘以上，疑為舊片，跳過`); continue; }
+      const frames = probeFrameCount(target);
+      changes.push(`${item.code} ${stage}（job ${jobId.slice(0, 8)} 已完成）→ done`);
+      if (!DRY) markDone(item, stage, { file: target, frames: Number.isFinite(frames) ? frames : Number(item.frames), jobId, origin: cur.origin || 'reconcile', why: 'job 已完成但狀態卡住', reconciled: 'completedJob' });
+    }
+  }
+
+  // ── 規則 3：整段超分 job 已完成 → 按 frames 切回各鏡 ─────────────────────────
+  const segments = state.segmentStages || {};
+  for (const segId of Object.keys(segments)) {
+    const items = state.items.filter((it) => it.segmentId === segId);
+    if (!items.length) continue;
+    const pending = items.filter((it) => it.stages?.upscale?.status !== 'done');
+    if (!pending.length) continue;
+    // 只做「段二采全 done」的段（未過 Gate 2 不應超分）
+    if (items.some((it) => it.stages?.second?.status !== 'done')) continue;
+    const segSecond = join(VIDEO_DIR, 'segments', `${segId}_second.mp4`);
+    const segJob = jobs
+      .filter((j) => String(j.status) === 'completed' && /upscale/i.test(String(j.request?.mode || '')))
+      .filter((j) => basename(norm(j.request?.upscaleInput || '')) === `${segId}_second.mp4`)
+      .sort((a, b) => (Date.parse(b.finishedAt || '') || 0) - (Date.parse(a.finishedAt || '') || 0))[0];
+    if (!segJob) continue;
+    const jobOut = join(VIDEO_DIR, `${segJob.id}.mp4`);
+    if (!existsSync(jobOut)) { log(`段 ${segId}：超分 job ${segJob.id.slice(0, 8)} 輸出檔不存在，跳過`); continue; }
+    const totalFrames = items.reduce((s, it) => s + Number(it.frames), 0);
+    const actual = probeFrameCount(jobOut);
+    if (Number.isFinite(actual) && actual !== totalFrames) {
+      log(`段 ${segId}：超分輸出 ${actual} 幀 ≠ 段合計 ${totalFrames} 幀，拒絕切分`);
+      continue;
+    }
+    // 只切尚未 done 的鏡；已 done 的鏡（例如個別重跑）保持不動，但切分必須由頭累加
+    const pendingCodes = new Set(pending.map((it) => it.code));
+    const splitItems = items.filter((it) => pendingCodes.has(it.code));
+    if (!splitItems.length) continue;
+    changes.push(`段 ${segId} 超分（job ${segJob.id.slice(0, 8)}）→ 切分 ${splitItems.map((it) => it.code).join(',')}`);
+    if (DRY) continue;
+    const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_${segId}_upscale_${Date.now()}`);
+    mkdirSync(tmpDir, { recursive: true });
+    const tmpFiles = splitItems.map((it) => join(tmpDir, `${it.code}.mp4`));
+    try {
+      splitVideoByFrames(jobOut, splitItems, tmpFiles);
+    } catch (e) {
+      log(`段 ${segId} 切分失敗：${e.message}`);
+      continue;
+    }
+    splitItems.forEach((it, i) => {
+      const dst = expectedFile(it.code, 'upscale');
+      copyFileSync(tmpFiles[i], dst);
+      const frames = probeFrameCount(dst);
+      markDone(it, 'upscale', {
+        file: dst,
+        frames: Number.isFinite(frames) ? frames : Number(it.frames),
+        jobId: null,
+        segmentJobId: segJob.id,
+        origin: 'segmentJob',
+        why: '整段超分已完成未切鏡',
+        reconciled: 'segmentUpscaleJob',
+      });
+    });
+    const segCopy = join(VIDEO_DIR, 'segments', `${segId}_upscale.mp4`);
+    if (!existsSync(segCopy)) copyFileSync(jobOut, segCopy);
+    if (!segments[segId].upscale) segments[segId].upscale = {};
+    segments[segId].upscale = {
+      ...segments[segId].upscale,
+      status: 'done',
+      jobId: segJob.id,
+      file: segCopy,
+      frames: Number.isFinite(actual) ? actual : totalFrames,
+      origin: 'segmentJob',
+      shotCodes: items.map((it) => it.code),
+      finishedAt: new Date().toISOString(),
+    };
+  }
+
+  if (changes.length) {
+    state.updatedAt = new Date().toISOString();
+    if (!DRY) writeJsonAtomic(QUEUE_FILE, state);
+    log(`回寫 ${changes.length} 項${DRY ? '（dry-run，未寫檔）' : ''}：${changes.join('；')}`);
+  } else if (!QUIET) {
+    log('無需回寫');
+  }
+  if (!DRY) {
+    try {
+      mkdirSync(dirname(ACTIVE_FILE), { recursive: true });
+      writeFileSync(ACTIVE_FILE, JSON.stringify({ branch, at: new Date().toISOString(), changes }, null, 2), 'utf8');
+    } catch {}
+  }
+  console.log(`RECONCILE ${JSON.stringify({ branch: basename(branch), changes: changes.length })}`);
+}
+
+main().catch((e) => { log(`異常：${e.message}`); process.exitCode = 1; });
