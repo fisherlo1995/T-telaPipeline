@@ -28,7 +28,7 @@
 
 import {
   existsSync, mkdirSync, readFileSync, writeFileSync, statSync, appendFileSync,
-  readdirSync, renameSync, rmSync,
+  readdirSync, renameSync, rmSync, unlinkSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
