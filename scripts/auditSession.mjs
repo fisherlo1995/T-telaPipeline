@@ -461,6 +461,7 @@ function cmdReap() {
     // 標 failed 等 autoFinish 重開（一鏡一會話，重開代價細）；同一鏡最多重試 3 次，之後標 gaveup 停手並留 log。
     if (landed < codes.length && ageMin >= stallMin) {
       log(`⚠ ${rec.taskId}：開咗 ${Math.round(ageMin)} 分鐘仍落檔 ${landed}/${codes.length}（${codes.join(',')}）→ 判卡住`);
+      if (!DRY) killCliForRec(rec);   // 卡住的 CLI 唔殺，delete 永遠 busy
       const ok = deleteOne(st, rec, '審計會話超時未動');
       if (ok) {
         const att = Number(rec.attempts || 1) + 1;
