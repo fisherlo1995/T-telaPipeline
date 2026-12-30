@@ -491,6 +491,21 @@ function cmdScan() {
   const maxAttempts = Number(args.maxAttempts) || 2;
   const branches = args.folder ? [resolve(String(args.folder))] : registeredBranches();
   if (!branches.length) { log('[autoFinish] 沒有已登記分支'); return; }
+  // 2026-12-31 修：scan 內要逐鏡 spawn（一個 40–120 秒），一次可以行十幾分鐘；
+  // 計劃任務每 2 分鐘又起一個 → 多個 scan 疊住跑，會重複起審計。加單實例鎖。
+  const lockFile = join(TELA_HOME, 'state', 'autoFinish', 'scan.lock');
+  try {
+    if (existsSync(lockFile)) {
+      const lk = readJson(lockFile) || {};
+      const age = Date.now() - (Date.parse(lk.at || '') || 0);
+      let alive = false;
+      if (lk.pid) { try { process.kill(Number(lk.pid), 0); alive = true; } catch { alive = false; } }
+      if (alive && age < 45 * 60 * 1000) { log(`[autoFinish] 上一個 scan（pid ${lk.pid}，${Math.round(age / 60000)} 分鐘前）仍在跑 → 跳過本輪`); return; }
+    }
+    ensureDir(join(TELA_HOME, 'state', 'autoFinish'));
+    writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), 'utf8');
+  } catch (e) { log(`⚠ scan 鎖處理失敗（繼續跑）：${e.message}`); }
+  try {
   const st = loadState();
   for (const b of branches) {
     if (!existsSync(join(b, 'T-007'))) continue;
@@ -509,6 +524,9 @@ function cmdScan() {
     if (last) log(`  ${last}`);
   }
   if (!DRY) saveState(st);
+  } finally {
+    try { if (existsSync(lockFile)) { const lk = readJson(lockFile) || {}; if (Number(lk.pid) === process.pid) unlinkSync(lockFile); } } catch {}
+  }
 }
 
 function cmdStatus() {
