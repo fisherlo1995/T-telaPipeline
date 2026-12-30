@@ -353,6 +353,16 @@ function decide(branch, cfg, ev) {
   // 優先：母版（或 G 劇本審計版）已完成但未發過 → 發「继续」交付
   const pending = completed.find((x) => !sentList.some((s) => s.signature === x.signature));
   if (pending) {
+    // 節流：同一階段兩次「继续」最少隔 minGapMinutes（預設 10 分鐘），免鏡頭指紋抖動時連環催。
+    const sameStage = sentList.filter((s) => s.stage === pending.stage && s.status !== 'dry-run');
+    const lastAt = sameStage.reduce((m, s) => Math.max(m, Date.parse(s.at || '') || 0), 0);
+    const minGap = (Number(cfg.minGapMinutes) || 10) * 60 * 1000;
+    if (lastAt && now - lastAt < minGap) {
+      out.action = 'none';
+      out.candidate = { stage: pending.stage, signature: pending.signature, done: `${pending.done}/${pending.total}` };
+      out.reason = `同階段上次「继续」只隔 ${Math.round((now - lastAt) / 60000)} 分鐘（<${Math.round(minGap / 60000)}）→ 本輪不發`;
+      return out;
+    }
     const prompt = promptForStage(cfg, pending.stage);
     out.action = 'send';
     out.prompt = prompt;
