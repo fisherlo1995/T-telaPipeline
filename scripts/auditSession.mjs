@@ -337,8 +337,9 @@ function cmdPrune() {
     if (!isAudit) continue;
     const rec = byId.get(sid);
     const ageH = (Date.now() - Date.parse(s.updated_at || '')) / 3600000;
-    if (rec && rec.status === 'running' && ageH < staleHours && !title.startsWith(STALE_PREFIX)) continue;
-    if (!rec && !tracked.has(sid) && ageH < staleHours) continue; // 無紀錄、太新 → 唔動
+    // 一律要夠期（[STALE] 亦須保留 24 小時便於追因）
+    if (ageH < staleHours) continue;
+    if (rec && rec.status === 'running') continue;
     if (DRY) { log(`（dry-run）會清 ${sid}「${title}」（${ageH.toFixed(1)}h）`); n += 1; continue; }
     const r = runCli(['delete', sid, '--yes'], 60000);
     if (r.code === 0) {
