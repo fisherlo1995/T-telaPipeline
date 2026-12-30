@@ -144,7 +144,7 @@ metadata:
    # 同一對話之後每一輪（用戶回覆後再生成）：重算 1 小時計時
    node skills\T-telaPipeline\scripts\continueWatch.mjs touch --folder "<branch>"
    ```
-   會建立 `<branch>\T-007\continueWatch.json` 與該對話專屬腳本 `<branch>\T-007\continue-watch.cmd`。由登記起就開始監控，**不需要等 2 小時**；Windows 計劃任務 `TELA-ContinueWatch` 每 1 分鐘跑 `continueWatch.mjs run --all`：**母版未完成 → 不發任何訊息**；**一采／二采／超分母版或 T-009 完整成片一完成（第一次被發現）→ 用豆包 CLI 在原對話發一次「继续」**，同一母版只發一次（見鐵則 13）。
+   會建立 `<branch>\T-007\continueWatch.json` 與該對話專屬腳本 `<branch>\T-007\continue-watch.cmd`。由登記起就開始監控，**不需要等 2 小時**；Windows 計劃任務 `TELA-ContinueWatch` 每 1 分鐘跑 `continueWatch.mjs run --all`：**母版未完成 → 不發任何訊息**；**一采／二采／超分母版或 T-009 完整成片一完成（第一次被發現）→ 用豆包 CLI 在原對話發一次「继续」**，同一母版只發一次（見鐵則 13）；**重抽鏡出片後若有鏡頭未審計或母版未重拼、且該分支已無生成進程 → 亦發一次「继续」（空轉缺口觸發，見鐵則 13 第 5 點）**。
 6. **啟動 TELA 生成必須隱藏（v1.14.0 鐵則 14，必做）**：本輪任何 `shotQueue.mjs`／`telaGenerate.mjs`／Tela server／watchdog 的啟動，都要用 `T-telaPipeline\scripts\launchHidden.vbs` 經 `wscript.exe //B //Nologo` 隱藏背景啟動（做法見鐵則 14 與 `references\generate-guide.md`「執行方式」第 2 條），**任何時候都不得開可見命令行窗口**。
 
 ### Step 0.5 — T 入口生成前預檢與六雷區（必做，Step 1／Step 1Z 前）
