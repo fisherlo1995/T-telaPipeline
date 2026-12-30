@@ -232,7 +232,22 @@ function deleteOne(st, rec, why) {
   }
   if (DRY) { log(`（dry-run）會刪 ${sid}「${title}」（${why}）`); return true; }
   const r = runCli(['delete', sid, '--yes'], 60000);
-  if (r.code !== 0) { log(`✗ ${rec.taskId}：刪 ${sid} 失敗：${r.out.split(/\r?\n/).slice(-1)[0]}`); return false; }
+  const outText = String(r.out || '');
+  if (r.code !== 0) {
+    const busy = /busy|任务运行|任務運行/.test(outText);
+    if (busy) {
+      // 會話仍有任務殘留（多為前一次崩潰留下的孤兒任務）→ 標 [STALE]，等它自己結束後由 prune 清
+      const staleTitle = `${STALE_PREFIX}${title.replace(PREFIX, '').trim()}`.slice(0, TITLE_MAX + STALE_PREFIX.length).trim();
+      if (!title.startsWith(STALE_PREFIX)) runCli(['rename', sid, staleTitle], 60000);
+      rec.status = 'stale';
+      rec.staleAt = rec.staleAt || new Date().toISOString();
+      saveState(st);
+      log(`⚠ ${rec.taskId}：${sid} 仍有任務殘留，已標 [STALE] 待 prune`);
+      return false;
+    }
+    log(`✗ ${rec.taskId}：刪 ${sid} 失敗：${outText.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || `exit ${r.code}`}`);
+    return false;
+  }
   rec.status = 'deleted';
   rec.deletedAt = new Date().toISOString();
   rec.deletedWhy = why;
