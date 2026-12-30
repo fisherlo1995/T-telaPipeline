@@ -98,6 +98,21 @@
 | GATE-5 流程污染 | shotQueue 重跑會覆蓋手改 shotQueue.json；共用 TELA 隊列；隱藏視窗；外部項目 job 不得干擾 | 操作順序錯 | 手改 JSON 必在 shotQueue 退出後；共用隊列只排隊不 cancel 他項目；Windows 用 `launchHidden.vbs` 隱藏啟動；每步 pull→sync；只改本 skill repo 目錄；改技能後跑 `syncAllSkills.mjs --once` 鏡像兩處 skills；`telaQueueGuard.mjs` 必 PASS |
 | GATE-6 一采一改 lineage | 單鏡重抽清錯下游 | 沒記 lineage | 單鏡一采重抽只清該鏡 second／upscale，其他鏡保留；只有整段重跑才清全片；`--firstFrame` 只用上一鏡尾幀軟錨，禁 `--lastFrame` 下一鏡首幀；正式合成不加 `--skipAuditGate`（只有 Step 1Z 准用） |
 
+### G2. 自動化鏈路故障（r47 沉澱，2026-12-31；不是 prompt 能解，全在腳本層）
+
+> 來源＝g15／外星人／漁兵衛／爆炸四項目同時「審計完成但一直卡、繼續通知亂發、審計會話刪唔到」。五個病徵五個真死因，已全部改腳本。
+
+| ID | 病徵（用戶所見） | 真死因 | 已修（腳本行為） |
+|---|---|---|---|
+| AUTO-1 `auth_unavailable` 死 turn | 原對話一直「生成中」冇新訊息、之後每輪都變 `interrupted`、assistant 內容空白 | CLI 輸出 `auth_unavailable: 運行時與共享服務斷開連接，任務已停止` 即退出，但**服務端 turn 停在 in_progress**；CLI 冇 stop／cancel，卡 turn 只能等下一個 turn 頂掉 | `continueWatch.reconcileSent()` 見到 `auth_unavailable／任務已停止／運行時與共享服務` 即記 `failed`（附 why），使該簽名可重發；`auditSession` 起審計會話時 prompt 加收尾合約（寫完 findings 即輸出 3 行摘要並結束，不得再開工具） |
+| AUTO-2 看門狗誤殺 | 明明在跑卻被殺，之後又留死 turn | `cliWatchdog.findHungCli()` 單次採樣、`CPU < 20s` 即判卡死；模型長思考／等 SSE 時 CPU 一樣低 | 改**兩段採樣**（間隔約 25s），同一 pid 的 CPU 增量 ≤2 秒才判卡死；返回 `cpuDelta` 留證 |
+| AUTO-3 繼續通知亂發／重複發 | 成片都交付咗，仲不停收到「继续：一采已完成…」 | ①發送後**冇校驗結果**（spawn 成功就當已發）②判重集合認「所有 sent」→ `failed`／`stuck` 永遠唔會重發 ③同一簽名可無限重發 | `spawnContinue()` 發前寫 `SEND stage=… sig=…` 標記；`readTail()+reconcileSent()` 按標記切段判定 `done／failed／stuck`（20 分鐘無 `cli_task_finished` 記 stuck）；`lastSendUnsettled()` 上條未收尾（15 分鐘內）**唔疊發**；`sentKeys` 只認 `dryRun／無狀態／done／spawned`；`sendAttempts()` 同簽名 3 次仍失敗 → 停手等人工 |
+| AUTO-4 審計狀態唔回寫 | findings 早已 PASS，`shotQueue` 仍顯示「待審」、進度永遠唔動 | `reconcileQueue` 只寫 status／file／frames，`markDone()` 仲把 audit 重置 `pending`，**冇任何代碼把 findings 結論寫回 `stages[stage].audit`** | `reconcileQueue` 新增「規則 4」：`status==='done'` ＋ findings 存在 ＋ findings mtime 不早於片 mtime（容 1s）＋ verdict 含 PASS|FAIL → 寫 `audit={status,verdict,dir,finishedAt,source:'findings'}` |
+| AUTO-5 審計會話刪唔到、掛 `[STALE]` | 對話列表一堆 `[STALE]` 審計會話，reap 永遠刪唔到 | turn 卡住 → `doubao delete` 永遠 busy；舊邏輯一律標 `stale`，即使 findings 早已齊 | `auditSession.findingsAllDone(rec)` 按 branch／stage／codes 逐鏡查 findings；findings 齊時改標題 `[DONE]`、`status='done_orphan'`；`cmdReap()` 重試條件擴為 `stale || done_orphan`，turn 一收即刪 |
+| AUTO-6 審計全 PASS 但母版唔拼 | 四鏡審計 PASS、母版一直唔更新、又唔發繼續 | `concatMaster()` 直接跑 `shotConcat`，**唔先刷新** `T-008/auditIntegrity_<stage>.json`；findings 04:22 已 PASS，報告 04:23 才更新，04:20 拼母版拿到舊報告 → 判 A27／A28 FAIL | `concatMaster()` 先跑 `auditIntegrityCheck.mjs --folder --stage` 刷新報告，成功才拼；另 `shotConcat` 硬閘判定改**大小寫不敏感且排除 FAIL**，sha 比較轉小寫，錯誤訊息帶出 `overall／shot verdict／fails` 三段，唔會再出現「overall=PASS 但話你 FAIL」 |
+
+> 鐵則：**任何「等自動化」的判斷，只信磁碟上的客觀產物（findings、integrity、母版 mtime／sha、deliveryState），唔信「有沒有進程」「有沒有 spawn」**；進程在 ≠ 在做，進程冇 ≠ 已完成。
+
 ### H. 跨項目新增（r45：G-15s 劇審版 v1–v5／Alien 60s、60sV2／fullPowerCharger）
 
 > 編號 `G15-*`＝G-15s 劇本審計版用戶退回；`AL-*`＝Alien T-008 審計；`FP-*`＝fullPowerCharger T-008 退回。全部要前移到 G-001／G-002／G-003／G-004。
