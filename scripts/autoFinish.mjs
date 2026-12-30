@@ -280,14 +280,18 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
   st.branches[branch] = st.branches[branch] || {};
   const local = st.branches[branch];
   for (const x of items) {
-    if (x.unfinished) continue;
     const needAudit = x.pending.length > 0;
+    // 2026-12-30 修：同段仍有鏡在生成／排隊時，不再整段跳過（會令已出片鏡永遠審不到，
+    // 例如 g15 B14 被 B16 重抽卡住 1 小時）。只准「審已完成的待審鏡」，不准拼母版。
+    const partial = x.unfinished && needAudit;
+    if (x.unfinished && !partial) continue;
     if (!needAudit && !x.masterStale) {
       if (local[x.stage]?.status === 'done') { delete local[x.stage]; }
       continue;
     }
     // 母版要重拼但審計已全 PASS → 直接合併（純機械，不需代理）
     if (!needAudit && x.masterStale) {
+      if (partial) continue;
       if (DRY) { log(`（dry-run）會合併 ${branch}／${STAGE_LABEL[x.stage]}（審計已全 PASS、母版過期）`); continue; }
       if (concatMaster(branch, x.stage)) { pingContinue(branch); local[x.stage] = { status: 'merged', at: new Date().toISOString() }; saveState(st); }
       continue;
