@@ -34,8 +34,12 @@ const LOG_FILE = join(STATE_DIR, 'auditSessions.log');
 const LAUNCH_VBS = join(here, 'launchHidden.vbs');
 const REGISTRY_FILE = join(TELA_HOME, 'state', 'continueWatch', 'registry.json');
 
-const PREFIX = '[TELA-AUDIT]';
+// 豆包 CLI 會話標題上限 20 字 → 前綴用短式 [T-AUDIT]
+const PREFIX = '[T-AUDIT]';
 const STALE_PREFIX = '[STALE]';
+const TITLE_MAX = 20;
+// 舊路徑起的會話標題含「审核任务／審計」；只對已在冊（sessions.json）的會話放行
+const LEGACY_TITLE_RE = /审核任务|審計|审计/;
 // 原項目對話 + 「進度」對話：永不刪
 const PROTECTED = new Set([
   '38461683274433538', // 外星人 60s v2
