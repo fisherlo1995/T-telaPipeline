@@ -122,18 +122,20 @@ function stageLabel(s) {
   if (s === 'script') return '劇本審計版（Step 1Z）';
   return lib?.STAGE_LABEL?.[s] || s;
 }
-// 每個階段完成時要在原對話說甚麼（2026-12-30 用戶定：唔可以只發「继续」兩個字而唔講清楚要發邊個檔，
-// 原對話會唔知要發帶鏡號副本／台詞表，結果用戶收唔到審閱檔）。
+// 2026-12-31 修（用戶「草船借箭原對話一直卡，冇發帶鏡號副本」）：
+// 豆包 CLI 只能發純文字，**根本發唔到 RichMediaCard 媒體卡**。舊文案叫原對話「把副本發給我」，
+// 原對話只能回一句「這是副本…」（實際上冇任何媒體段），用戶當然收唔到檔，仲以為卡住。
+// 新文案：講清楚媒體卡由「進度／項目處理」控制台會話交付，原對話只負責 Gate 結論。
 function promptForStage(cfg, stage) {
   const base = cfg.prompt || '继续';
   if (stage === 'script') {
     return cfg.promptScript
-      || `${base}：剧本审计版已出——请把 T-007\\delivery\\master_first_labeled.mp4（左上角带镜号）同三栏台词表（node scripts\\g-dialogue-list.mjs "<branch>"）发给我审台词；台词未通过前不要进 T-008／二采。`;
+      || `${base}：剧本审计版已出（T-007\\delivery\\master_first_labeled.mp4，左上角带镜号；三栏台词表 node scripts\\g-dialogue-list.mjs "<branch>"）。注意：本对话只能用文字，发不出媒体卡片——带镜号副本由「进度／项目处理」控制台对话以卡片交付，你不要假装已发。请直接给我台词审查结论：通过 / 逐条要改哪里；台词未通过前不要进 T-008／二采。`;
   }
   const label = stage === 'first' ? '一采' : stage === 'second' ? '二采' : stage === 'upscale' ? '超分' : '完整成片';
   const file = stage === 'final' ? 'T-009\\final_master_labeled.mp4' : `T-007\\delivery\\master_${stage}_labeled.mp4`;
   return cfg.promptStage
-    || `${base}：${label}已完成，请把带镜号副本 ${file} 发给我审（干净母版不外发），并按流程做下一步。`;
+    || `${base}：${label}已完成（${file}，左上角带镜号；干净母版不外发）。注意：本对话只能用文字，发不出媒体卡片——带镜号副本由「进度／项目处理」控制台对话以卡片交付，你不要假装已发。请直接给该项的验收结论与下一步指示。`;
 }
 // 階段目錄：一律使用 T 前綴（T-007／T-009）
 function stageDir(branch) { return join(branch, 'T-007'); }
