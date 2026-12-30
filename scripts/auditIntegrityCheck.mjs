@@ -714,8 +714,11 @@ for (const it of selected) {
     // 由 T-008/jobRefsSnapshot.json（審計時從 Tela /api/jobs 抓的真實 request.refs）核對本鏡 jobId 是否用了「正確的」插牆狀態參考圖
     // r8：只認 PR01_plugged_outward；若 job refs 仍是已作廢的 PR01_plugged_clean / PR01_plugged.png → FAIL
     const snapEntry = jobRefsSnap ? jobRefsSnap[code] : null;
-    const snapRefs = (snapEntry && st.jobId && String(snapEntry.jobId) === String(st.jobId) && Array.isArray(snapEntry.refs))
-      ? snapEntry.refs.map((r) => String(r)) : [];
+    // 2026-12-30：同一鏡跨一采／二采／超分有多個真實 job，jobRefsSnapshot[code].byJobId 可分階段保存各自 jobId→refs；
+    // 以當前 st.jobId 精確配對，不再因單一 code 只存一個 jobId 而令另一階段被誤判缺 refs。
+    const snapCandidates = [snapEntry, ...(snapEntry && snapEntry.byJobId && typeof snapEntry.byJobId === 'object' ? Object.values(snapEntry.byJobId) : [])];
+    const snapMatch = snapCandidates.find((e) => e && st.jobId && String(e.jobId) === String(st.jobId) && Array.isArray(e.refs));
+    const snapRefs = snapMatch ? snapMatch.refs.map((r) => String(r)) : [];
     const jobRefsHasOutward = snapRefs.some((r) => /PR01_plugged_outward/i.test(r));
     const jobRefsHasDeprecated = snapRefs.some((r) => /PR01_plugged_clean/i.test(r) || /PR01_plugged(?!_outward)[^\\/]*\.png$/i.test(r));
     if (!creq || typeof creq !== 'object') {
