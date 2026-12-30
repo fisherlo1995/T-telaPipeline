@@ -5,6 +5,9 @@
 // 提示詞、shotQueue、審計、母版中全部消失；舊審計只遍歷「已入佇列且 done」的鏡，自洽 PASS，
 // 完全無感。用戶要求：必須對照 T-003 全部分鏡，逐層核白模 spec／clips／whitebox_master、
 // 逐鏡提示詞、shotQueue、T-007 母版；少一鏡即 FAIL；白模視頻同樣必須全覆蓋。
+// 2026-12-30 起 whiteboxAudit.json 另須 blockingAudit（逐鏡站位／朝向／左右／無鏡像）及
+// transitionAudit（逐相鄰鏡軸線／視線／位置／動作／無意外鏡像）兩段全部 PASS＋證據格存在。
+// 證據包：whiteboxVideoAudit.mjs --folder "<branch>" 抽首／中／尾格到 <whitebox>/qa/audit/ 並寫 PENDING 模板。
 //
 // 用法：
 //   node storyboardCoverageCheck.mjs --folder "<分支目錄>" [--stage first|second|upscale]
