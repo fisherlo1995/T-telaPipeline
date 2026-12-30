@@ -252,10 +252,14 @@ function spawnAuditAgent(branch, stage, codes, task) {
     const out = [];
     for (const code of list) {
       const t = spawnAuditAgentOne(branch, stage, [code], task);
-      if (t) out.push({ code, ...t });
+      // 2026-12-31 修（用戶「漁兵衛二采完成後卡住」根因）：doubao CLI 係單實例，
+      // 第一個 audit turn 未結束時，後面每一鏡都只會回「未抓到」→ 既起唔到會話，
+      // 又留低一堆 unbound 記錄同 autoAuditTask_*.md。所以一失敗就停手，等下輪。
+      if (!t) { log(`  ⤷ CLI 單實例：${code} 起唔到會話 → 今輪停手，等現有審計 turn 收手`); break; }
+      out.push({ code, ...t });
     }
     const first = out[0] || {};
-    return { spawnedAt: first.spawnedAt || new Date().toISOString(), auditConv: first.auditConv || null, perShot: out };
+    return out.length ? { spawnedAt: first.spawnedAt || new Date().toISOString(), auditConv: first.auditConv || null, perShot: out } : null;
   }
   return spawnAuditAgentOne(branch, stage, list, task);
 }
@@ -498,6 +502,12 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     const batchN = Number(args.batchN) || 6;
     const batch = freeCodes.slice(0, batchN);
     const sigNow = `${x.stage}|${x.pendingSig || x.pending.join(",")}|B:${batch.join(",")}`;
+    // 2026-12-31 修：spawn 失敗（多數係 CLI 單實例被前一 turn 佔住）後退避 15 分鐘，
+    // 唔好每 2 分鐘再開一次——否則只會不停造 autoAuditTask_*.md 同 unbound 記錄。
+    if (rec.status === 'spawnFailed') {
+      const ageFail = Date.now() - Date.parse(rec.at || '');
+      if (ageFail < 15 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：上輪起唔到審計會話（${Math.round(ageFail / 60000)} 分鐘前）→ 退避中等 CLI 收手`); continue; }
+    }
     if (rec.sig === sigNow && rec.status === 'spawned') {
       const age = Date.now() - Date.parse(rec.at || '');
       if (age < 6 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：本批（${batch.join('、')}）已於 ${rec.at} 起過，等結果`); continue; }
