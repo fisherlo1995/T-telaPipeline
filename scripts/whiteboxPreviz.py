@@ -1724,6 +1724,47 @@ COLUMN_CLUSTER = [
 ]
 
 
+def add_plume_column(name, color=None, segs=48, rings=44):
+    """單一平滑連續粉柱（plume）：車削式連續曲面，底部貼地外擴、上身飽滿圓頂，無球堆接縫。"""
+    ctrl = [(-0.10, 0.50), (0.02, 0.48), (0.30, 0.455), (0.62, 0.415), (0.95, 0.385),
+            (1.25, 0.362), (1.55, 0.355), (1.78, 0.352), (1.92, 0.335), (2.04, 0.28),
+            (2.12, 0.18), (2.18, 0.07), (2.20, 0.004)]
+    def prof(z):
+        for i in range(len(ctrl) - 1):
+            z0, r0 = ctrl[i]; z1, r1 = ctrl[i + 1]
+            if z <= z1:
+                t = max(0.0, min(1.0, (z - z0) / max(1e-6, z1 - z0)))
+                t = t * t * (3.0 - 2.0 * t)
+                return r0 + (r1 - r0) * t
+        return ctrl[-1][1]
+    verts = []; faces = []
+    zmin, zmax = -0.10, 2.20
+    for j in range(rings):
+        z = zmin + (zmax - zmin) * j / (rings - 1)
+        base = prof(z)
+        for k in range(segs):
+            th = 2.0 * math.pi * k / segs
+            lobe = 1.0 + 0.055 * math.cos(3.0 * th + 0.7 * math.sin(z * 1.1)) + 0.028 * math.sin(5.0 * th + z * 0.8)
+            r = base * lobe
+            verts.append((r * math.cos(th), r * math.sin(th) * 0.92, z))
+    for j in range(rings - 1):
+        for k in range(segs):
+            a = j * segs + k; b = j * segs + (k + 1) % segs
+            c = (j + 1) * segs + (k + 1) % segs; d = (j + 1) * segs + k
+            faces.append((a, b, c, d))
+    faces.append(tuple(reversed(range(segs))))
+    faces.append(tuple((rings - 1) * segs + k for k in range(segs)))
+    mesh = bpy.data.meshes.new(name + "_MESH")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    set_color(obj, color or (0.62, 0.62, 0.64))
+    return obj
+
+
 def build_fx(entry, idx, frames):
     kind = str(entry.get("type", "puff")).lower()
     color = entry.get("c") or entry.get("color") or (0.86, 0.84, 0.80)
@@ -1747,6 +1788,10 @@ def build_fx(entry, idx, frames):
             blob = add_sphere("FX_%02d_C%02d" % (idx, k), max(0.05, r), (cx, cy, cz), color, ico=True)
             blob.parent = root
             blob.matrix_parent_inverse = root.matrix_world.inverted()
+    elif kind in ("plume", "powder_column"):  # 2026-12-30：單一平滑連續粉柱曲面（取代球堆，避免 TELA 讀成毛絨玩偶）
+        body = add_plume_column("FX_%02d_PLUME" % idx, color)
+        body.parent = root
+        body.matrix_parent_inverse = root.matrix_world.inverted()
     else:
         for k, (cx, cy, cz, r) in enumerate(PUFF_CLUSTER):
             blob = add_sphere("FX_%02d_B%02d" % (idx, k), max(0.05, r * 0.42), (cx, cy, cz), color, ico=True)
