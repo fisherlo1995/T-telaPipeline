@@ -416,6 +416,12 @@ function cmdScan() {
   const st = loadState();
   for (const b of branches) {
     if (!existsSync(join(b, 'T-007'))) continue;
+    // 2026-12-30：先做 job 結果回寫（job 已完成但狀態卡住／整段超分未切鏡）→ 再判斷待審
+    if (!DRY) {
+      const rc = runNode(RECONCILE_QUEUE, ['--folder', b, '--quiet'], 300000);
+      const line = (rc.out || '').split(/\r?\n/).find((l) => l.startsWith('RECONCILE'));
+      if (line && !/"changes":0\}/.test(line)) log(`  回寫：${line.replace('RECONCILE ', '')}`);
+    }
     try { scanBranch(b, quietMs, maxAttempts, st); } catch (e) { log(`✗ ${b}：${e.message}`); }
   }
   // 審計已落檔即收會話（唔再等母版合併才觸發；FAIL 結論亦同樣收口）
