@@ -433,7 +433,9 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     const lastAct = latestContentActivity(branch);
     const idle = lastAct ? Date.now() - lastAct : Infinity;
     if (idle < quietMs && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：內容檔 ${Math.round(idle / 1000)}s 前仍在動 → 等（門檻 ${Math.round(quietMs / 1000)}s）`); continue; }
-    const sig = `${x.stage}|${x.pendingSig || x.pending.join(",")}|R:${readyCodes.join(",")}`;
+    const batchN = Number(args.batchN) || 6;
+    const batch = freeCodes.slice(0, batchN);
+    const sig = `${x.stage}|${x.pendingSig || x.pending.join(",")}|B:${batch.join(",")}`;
     const rec = local[x.stage] || {};
     if (rec.sig === sig && rec.status === 'spawned') {
       const age = Date.now() - Date.parse(rec.at || '');
@@ -468,11 +470,11 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
       }
       continue;
     }
-    const task = { id: `af${Date.now().toString(36)}`, stage: x.stage, codes: readyCodes };
-    log(`→ ${branch}／${STAGE_LABEL[x.stage]}：${readyCodes.length}/${x.pending.length} 鏡證據齊可審（${readyCodes.join('、')}）→ 起審計會話 ${task.id}（第 ${attempts + 1} 次）`);
-    const res = spawnAuditAgent(branch, x.stage, readyCodes, task);
+    const task = { id: `af${Date.now().toString(36)}`, stage: x.stage, codes: batch };
+    log(`→ ${branch}／${STAGE_LABEL[x.stage]}：本輪起 ${batch.length}/${freeCodes.length} 鏡（${batch.join('、')}；證據齊 ${readyCodes.length}/${x.pending.length}）→ 起審計會話 ${task.id}（第 ${attempts + 1} 次）`);
+    const res = spawnAuditAgent(branch, x.stage, batch, task);
     if (res) {
-      local[x.stage] = { sig, status: 'spawned', at: res.spawnedAt || new Date().toISOString(), attempts: attempts + 1, taskId: task.id, codes: readyCodes, auditConv: res.auditConv || null };
+      local[x.stage] = { sig, status: 'spawned', at: res.spawnedAt || new Date().toISOString(), attempts: attempts + 1, taskId: task.id, codes: batch, auditConv: res.auditConv || null };
       if (!DRY) saveState(st);
     }
   }
