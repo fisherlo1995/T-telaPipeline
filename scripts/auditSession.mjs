@@ -328,7 +328,19 @@ function deleteOne(st, rec, why) {
   if (r.code !== 0) {
     const busy = /busy|任务运行|任務運行/.test(outText);
     if (busy) {
-      // 仍然 busy（進程殺唔到／不屬時間窗）→ 標 [STALE]，每輪 reap 重試
+      // 審計其實已完成（findings 齊）→ 只係 turn 卡住刪唔到：改 [DONE] + done_orphan，
+      // 唔好再掛 [STALE] 令人以為仲喺度審；reap 每輪重試，turn 一收就刪。
+      if (findingsAllDone(rec)) {
+        const doneTitle = `[DONE]${title.replace(PREFIX, '').replace(STALE_PREFIX, '').replace('[DONE]', '').trim()}`.slice(0, TITLE_MAX + 16).trim();
+        if (!title.startsWith('[DONE]')) runCli(['rename', sid, doneTitle], 60000);
+        rec.status = 'done_orphan';
+        rec.staleAt = rec.staleAt || new Date().toISOString();
+        rec.deletedWhy = 'findings 已齊但 turn 卡住刪唔到（done_orphan）';
+        saveState(st);
+        log(`· ${rec.taskId}：審計已完成（findings 齊），會話 ${sid} turn 仍卡住未收 → 已改 [DONE]，reap 續刪`);
+        return false;
+      }
+      // 仍然 busy（進程殺唔到／不屬時間窗、又未有 findings）→ 標 [STALE]，每輪 reap 重試
       const staleTitle = `${STALE_PREFIX}${title.replace(PREFIX, '').trim()}`.slice(0, TITLE_MAX + STALE_PREFIX.length).trim();
       if (!title.startsWith(STALE_PREFIX)) runCli(['rename', sid, staleTitle], 60000);
       rec.status = 'stale';
@@ -456,12 +468,12 @@ function cmdReap() {
   let acted = 0;
   for (const rec of Object.values(st.tasks)) {
     if (rec.status === 'deleted') continue;
-    // [STALE] 每輪重試刪除：busy 一解除就收，不再等 24 小時 prune
-    if (rec.status === 'stale') {
+    // [STALE]／done_orphan 每輪重試刪除：busy 一解除就收，不再等 24 小時 prune
+    if (rec.status === 'stale' || rec.status === 'done_orphan') {
       if (!rec.auditConv) continue;
       if (Date.now() - Date.parse(rec.staleAt || rec.spawnedAt || '') < 60000) continue;
-      if (DRY) { log(`（dry-run）重試刪 [STALE] ${rec.auditConv}（${rec.taskId}）`); continue; }
-      if (deleteOne(st, rec, 'STALE 重試')) acted += 1;
+      if (DRY) { log(`（dry-run）重試刪 ${rec.status} ${rec.auditConv}（${rec.taskId}）`); continue; }
+      if (deleteOne(st, rec, rec.status === 'done_orphan' ? '審計完成後清殼' : 'STALE 重試')) acted += 1;
       continue;
     }
     if (rec.status !== 'running') continue;
