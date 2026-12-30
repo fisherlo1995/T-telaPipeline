@@ -267,7 +267,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
    ```powershell
    node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5[,A9] --force
    ```
-   成功後自動撤銷一采／二采確認、**只清該鏡自己的下游二采／超分（「一采一改」：其他鏡已通過的二采／超分保留，不清空全片下游）**，並自動重做該鏡審計證據 → 回 Step 2 複審該鏡一采。
+   成功後自動撤銷一采／二采確認、**只清該鏡自己的下游二采／超分（「一采一改」：其他鏡已通過的二采／超分保留，不清空全片下游）**，並自動重做該鏡審計證據 → 回 Step 2 複審該鏡一采。**重抽完成後由 `autoFinish.mjs`（計劃任務 `TELA-AutoFinish`，每 2 分鐘）自動收口：起獨立審計代理做 T-008 審計 → 全 PASS 自動 `shotConcat --segment all` 重拼母版 → 自動在原對話發「继续」交付 Gate**（見鐵則 20）；唔需要人手盯住或者等原對話醒。
    - 之後（若二采／超分已做過）：全片一采 PASS → `shotConcat.mjs --folder "<branch>" --stage first --segment all` 重拼 `master_first.mp4` → **重新走 Gate 1**（發帶鏡號副本＋報告，等用戶「通過」）→ 通過後**只重做該鏡二采**：`shotQueue.mjs --folder "<branch>" --stage second --code <鏡> --force` → 複審 → `shotConcat.mjs --stage second --segment all` 重拼 `master_second.mp4` → **重新走 Gate 2** → 通過後**只重做該鏡超分**：`shotQueue.mjs --folder "<branch>" --stage upscale --code <鏡> --force` → 複審 → `shotConcat.mjs --stage upscale --segment all` 重拼 `master_upscale.mp4` → **重新走 Gate 3**。全程其他鏡二采／超分原封不動。
 3. 循環直到**全片每一鏡 `verdict` PASS**。之後 `gate.mjs status --folder "<branch>"` 應顯示一采 `done N/N｜審計 PASS N/N`。
 
@@ -481,6 +481,10 @@ node skills\T-telaPipeline\scripts\continueWatch.mjs status --all
 node skills\T-telaPipeline\scripts\continueWatch.mjs run --all --dry-run
 node skills\T-telaPipeline\scripts\continueWatch.mjs run --folder "<branch>"
 # Windows 計劃任務（每 1 分鐘自動跑 run --all）：schtasks /Query /TN "TELA-ContinueWatch" ；手動即時跑：schtasks /Run /TN "TELA-ContinueWatch"
+# 重抽後自動審計＋自動合併母版＋自動發繼續（鐵則 20，計劃任務 TELA-AutoFinish 每 2 分鐘）
+node skills\T-telaPipeline\scripts\autoFinish.mjs status
+node skills\T-telaPipeline\scripts\autoFinish.mjs scan --dry-run
+node skills\T-telaPipeline\scripts\autoFinish.mjs scan --folder "<branch>"
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --list
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
 # G 系列首輪一采台詞審閱版（Step 1Z；唔做 T-008 審計）：
