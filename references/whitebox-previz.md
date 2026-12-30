@@ -268,7 +268,7 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 
 ## 5. 白模審計（`whiteboxAudit`，寫入 `whitebox_manifest.json` 旁的 `whiteboxAudit.json`）
 
-在白模渲染完成後、進 R-005／G-004／T-007 之前，逐項核對並寫 `whiteboxAudit.json`（`result:"PASS"|"FIXED"`）：
+在白模渲染完成後、進 R-005／G-004／T-007 之前，逐項核對並寫 `whiteboxAudit.json`（`result:"PASS"|"FIXED"`，且必須包含 §5.1 `blockingAudit` 與 §5.2 `transitionAudit` 兩段全部 PASS）：
 1. **幀數／全集覆蓋對齊（2026-12-28 強化）**：先逐項核目標分鏡（`T-003/storyboard*.json` 或 `R-004/storyboard*.json`）**全部 shotId** 是否都在 `previz.json` `shots[].shotId`、`whitebox_manifest.json` `shots[]`、逐鏡 `clips/<code>.mp4`；少一鏡、多一鏡、重複、順序不符 → 白模審計 FAIL。每鏡 `clips/<code>.mp4` 實測幀數（ffprobe `nb_read_frames`）＝spec `frames`；分鏡白模＝成片該鏡 `frames`（`5+17k`）；原片白模＝teardown 換算幀數。**`whitebox_master.mp4` 幀數＝Σ 全部分鏡 frames（且逐鏡順序＝目標分鏡順序）**；manifest `allClipsPresent=true`、`failedCodes=[]`、`totalFrames`／`masterFrames` 相符。核對工具：`node scripts\storyboardCoverageCheck.mjs --folder "<branch>" --scope whitebox`（必須 exit 0）。
 2. **畫幅／fps**：＝成片 aspect（9:16 1080×1920／16:9 1920×1080）、24fps、H.264、無音軌。
 3. **鏡位對得上分鏡**：每鏡抽首／中／尾 3 格（`--stills` 或 master 抽幀），對 `R-004/storyboard.json`（或 G-002）`compositionLock`：景別（特寫／中景／全景）、機位角度（平視／俯／仰）、主體在畫面位置（左／中／右、前景／後景）、軸線方向一致；**反打鏡不得拍到鏡頭後方家具**（見 T 反向機位規則）。
@@ -361,6 +361,7 @@ node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\storyboardCoverage
   - 同時在 `np.txt`／`globalNegativePrompt` 加：`copying whitebox previz clay colors, gray-box placeholder look, low-poly mannequin shapes, sculpted mannequin body, clay joint doll, boxy placeholder product shapes, previz overlay text`（避免生成出灰模質感、人台關節球造型或盒狀假產品）。
 - **二采／超分**：沿用 T 原流程（源＝上一階段母版），**不重複附白模**；只有一采（含一采單鏡重抽）帶 `<Video 1>`。
 - **缺白模（2026-12-28 改為硬閘，不再只警告）**：`shotQueue --stage first` 若任何一鏡缺 `whiteboxClip`，或 `storyboardCoverageCheck.mjs` 覆蓋 FAIL（白模 spec／clips／whitebox_master／whiteboxAudit、提示詞缺 `<Video 1>` 參考句、shotQueue 少鏡／多鏡／順序錯）→ **直接 FAIL、不生成**。新舊項目一視同仁：必須先補齊白模（含 `whitebox_master.mp4` 覆蓋目標分鏡全集）＋提示詞白模參考句＋ `shotQueue.json` 全部 24 鏡（見第 8 節）。
+- **白模入片前硬檢（2026-12-30 新增）**：T-007 只可讀經 §5.1 `blockingAudit`（逐鏡站位／朝向／左右／無鏡像）與 §5.2 `transitionAudit`（逐相鄰鏡軸線／視線／位置／動作／無意外鏡像）全 PASS 的白模 clip；`whiteboxAudit.json` 缺段、status 非 PASS 或任一鏡／轉接 FAIL → `storyboardCoverageCheck.mjs` FAIL，不得生成。二采若沿用一采 canvas，若一采源錯誤，必須回退重做一采，不可在二采用 prompt 修站位。
 - T-008 審計（`references/audit-guide.md`）：如成片機位／走位明顯偏離白模（`<Video 1>`），按「構圖／走位偏離」記問題並引導 `shotQueue --stage first --code <鏡> --force` 重抽（先確認 prompt 的白模參考句與 clip 正確）。
 
 ---
