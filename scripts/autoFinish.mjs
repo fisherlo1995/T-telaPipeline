@@ -298,12 +298,12 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     }
     // 有待審鏡頭
     const gen = activeGeneration(branch);
-    if (gen.length) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：仍有生成進程（${gen.map((g) => g.pid).join(',')}）→ 等`); continue; }
+    if (gen.length && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：仍有生成進程（${gen.map((g) => g.pid).join(',')}）→ 等`); continue; }
     const agent = activeAuditAgent(branch);
     if (agent.length) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：審計代理進行中（${agent.map((g) => g.pid).join(',')}）→ 等`); continue; }
     const lastAct = latestContentActivity(branch);
     const idle = lastAct ? Date.now() - lastAct : Infinity;
-    if (idle < quietMs) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：內容檔 ${Math.round(idle / 1000)}s 前仍在動 → 等（門檻 ${Math.round(quietMs / 1000)}s）`); continue; }
+    if (idle < quietMs && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：內容檔 ${Math.round(idle / 1000)}s 前仍在動 → 等（門檻 ${Math.round(quietMs / 1000)}s）`); continue; }
     const sig = `${x.stage}|${x.pending.join(',')}|${Math.round(x.latestShot)}`;
     const rec = local[x.stage] || {};
     if (rec.sig === sig && rec.status === 'spawned') {
