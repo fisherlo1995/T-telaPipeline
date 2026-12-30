@@ -329,7 +329,28 @@ function cmdNotify() {
 // ── reap（審計已落檔即刪，唔靠母版合併做觸發）──────────────────────────────
 // 2026-12-30 補：舊版只在「母版合併成功／全 PASS」時才關會話，令 FAIL 結論或
 // 「已審完但等重抽」的會話長期留在列表。reap 逐條檢查在跑會話：
-//   該會話負責的每個鏡都有「新過 spawn 時間」的 auditFindings.json → 當作已落檔 → 刪（busy 則標 [STALE]）。
+//   該會話負責的每個鏡都有「對得住當前這條片」的 auditFindings.json → 當作已落檔 → 刪（busy 則標 [STALE]）。
+// 2026-12-30 二次修正（用戶追問「外星人審完幾分鐘為何仍未刪」）：
+//   原本只認「findings 新過 spawn 時間」，但審計有時比 spawn 早十幾秒完成（adopt／重複 spawn），
+//   變成永遠「落檔 0/1」而死鎖。改為：findings 新過 spawn **或者** 新過該鏡當前片段檔 → 都算落檔；
+//   shotQueue 已記 audit.status=done 亦算。
+//   [STALE] 會話不再等 24 小時 prune：每輪 reap 直接重試 delete，busy 一解除即刪。
+const queueCache = new Map();
+function queueItems(branch) {
+  if (queueCache.has(branch)) return queueCache.get(branch);
+  const j = readJson(join(branch, 'T-007', 'shotQueue.json'));
+  const m = new Map();
+  if (j && Array.isArray(j.items)) for (const it of j.items) m.set(String(it.code), it);
+  queueCache.set(branch, m);
+  return m;
+}
+function stageSnapshot(rec, code) {
+  const it = queueItems(rec.branch).get(String(code));
+  const st = it?.stages?.[rec.stage];
+  let fileMs = 0;
+  if (st?.file) { try { fileMs = statSync(st.file).mtimeMs; } catch {} }
+  return { fileMs, auditStatus: String(st?.audit?.status || '') };
+}
 function cmdReap() {
   const st = loadState();
   const live = listSessions(30);
@@ -337,6 +358,15 @@ function cmdReap() {
   const quietSec = Number(args.quiet) || 120;
   let acted = 0;
   for (const rec of Object.values(st.tasks)) {
+    if (rec.status === 'deleted') continue;
+    // [STALE] 每輪重試刪除：busy 一解除就收，不再等 24 小時 prune
+    if (rec.status === 'stale') {
+      if (!rec.auditConv) continue;
+      if (Date.now() - Date.parse(rec.staleAt || rec.spawnedAt || '') < 60000) continue;
+      if (DRY) { log(`（dry-run）重試刪 [STALE] ${rec.auditConv}（${rec.taskId}）`); continue; }
+      if (deleteOne(st, rec, 'STALE 重試')) acted += 1;
+      continue;
+    }
     if (rec.status !== 'running') continue;
     const codes = Array.isArray(rec.codes) ? rec.codes : [];
     if (!codes.length || !rec.branch) continue;
@@ -344,10 +374,13 @@ function cmdReap() {
     let landed = 0, newest = 0;
     for (const c of codes) {
       const f = join(rec.branch, 'T-008', 'shots', c, 'auditFindings.json');
+      const snap = stageSnapshot(rec, c);
       try {
         if (existsSync(f)) {
           const m = statSync(f).mtimeMs;
-          if (m > spawnMs) { landed += 1; newest = Math.max(newest, m); }
+          const freshVsSpawn = m > spawnMs;
+          const freshVsClip = snap.fileMs > 0 && m >= snap.fileMs - 5000;
+          if (freshVsSpawn || freshVsClip || snap.auditStatus === 'done') { landed += 1; newest = Math.max(newest, m); }
         }
       } catch {}
     }
