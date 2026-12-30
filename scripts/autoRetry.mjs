@@ -112,8 +112,45 @@ function newestFailureAt(failed) {
   return t;
 }
 
-function submit(branch, stage, codes) {
-  const tag = codes.join('-');
+function head120(t) {
+  const s = String(t || '').replace(/\s+/g, ' ');
+  return s.slice(0, 120);
+}
+
+async function activeJobPromptHeads() {
+  try {
+    const res = await fetch('http://127.0.0.1:3002/api/jobs', { signal: AbortSignal.timeout(15000) });
+    const data = await res.json();
+    const heads = [];
+    for (const j of data.jobs || []) {
+      if (!['running', 'queued'].includes(j.status)) continue;
+      if (Array.isArray(j.request?.shots) && j.request.shots.length) {
+        for (const s of j.request.shots) heads.push(head120(s.prompt));
+      } else if (j.request?.prompt) heads.push(head120(j.request.prompt));
+    }
+    return heads;
+  } catch { return null; }
+}
+
+// 防重複：回傳原因字串（有重複風險就唔重投），無風險回 null
+function checkDuplicate(branch, stage, failed, queue) {
+  const items = Array.isArray(queue.items) ? queue.items : [];
+  for (const f of failed) {
+    const it = items.find((x) => x.code === f.code);
+    const st = it?.stages?.[stage];
+    if (!st) continue;
+    if (st.status === 'done') return `${f.code} 已轉 done`;
+    const fin = Date.parse(st.finishedAt || '') || 0;
+    const file = st.file || it.file;
+    if (file && fs.existsSync(file) && fin) {
+      const mt = fs.statSync(file).mtimeMs;
+      if (mt > fin + 60000) return `${f.code} 成片已比失敗時間新`;
+    }
+  }
+  return null; // 隊列層面重複檢查在 scan() 內以提示詞比對（async）
+}
+
+function submit(branch, stage, codes) {  const tag = codes.join('-');
   const id = `${stage}-${Date.now().toString(36)}`;
   const bgDir = path.join(branch, 'T-007', 'bg');
   fs.mkdirSync(bgDir, { recursive: true });
