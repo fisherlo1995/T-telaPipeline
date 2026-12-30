@@ -84,6 +84,7 @@ metadata:
       2. **母版已完成（第一次被發現）→ 在該母版對應的原對話發一次「继续」**，一采 `master_first.mp4` 完成發一次、二采 `master_second.mp4` 完成發一次、超分 `master_upscale.mp4` 完成發一次、T-009 完整成片 `final_master.mp4` 完成發一次（共最多 4 次）。
       3. 「完成」＝該階段全部鏡頭 `status=done` 且檔案存在、`T-007\master_<stage>.mp4` 存在且 mtime 不早於最後鏡頭；完整成片＝`T-009\final_master.mp4` 存在。
       4. 每個母版以「階段＋母版 sha 前 10 位」signature 記在 `continueWatch.json` 的 `sent`，同一母版只發一次、不重發；新母版（重拼後 sha 變了）才會再發一次。監控只讀檔、不殺進程、不動 `shotQueue.json`、不 approve、不重抽。
+      5. **空轉缺口（2026-12-30 用戶定，v2.3.1）**：某階段全部鏡頭 `done` 但**有鏡頭未審計 PASS**，或**母版不存在／早於最後鏡頭**（即重抽出片後無人做 T-008 審計、母版永不重拼），且該分支**已無 `shotQueue`／`telaGenerate` 進程**、檔案靜止 ≥ `stallQuietSeconds`（預設 900 秒）→ 也要在原對話發一次「继续」，叫原對話自己續做審計／重拼母版／Gate 交付。同一缺口以 `stall-<階段>-<未審鏡頭|最後鏡頭mtime|母版mtime>` signature 只發一次；檔案仍在動或仍有生成進程時**不發**（不干擾進行中的工作）。**沒有這條，重抽鏡出片後項目會永久空轉**（母版未完成→舊邏輯永不發繼續，用戶收不到任何 Gate 通知）。
     - **觸發動作**：`doubao --resume <conversationId> -p "继续" --output-format json --permission-mode always_allow`（官方豆包 CLI，已登入同一豆包帳號；在原對話中以「用戶訊息：继续」出現），**只發「继续」兩個字**，唔上傳、唔改檔、唔審批、唔重抽、唔刪檔；之後由原對話裡的豆包自己按磁盤狀態續跑（例如母版完成時回原對話做交付回覆）。stdout/stderr 寫 `<branch>\T-007\continueWatch.log`；每輪判斷寫 `state\continueWatch\watch.log`。
     - **常用指令**：`continueWatch.mjs status --all`（看每個對話監控狀態／判斷原因／已發次數）、`touch`（新一輪重設計時）、`unregister --folder "<branch>"`（除下登記）、`reset-sent --folder "<branch>"`（清已發記錄）。
     - **與鐵則 12 的關係**：鐵則 12 講同一對話內完成時要發母版＋報告＋摘要、發完即停；本條講每分鐘檢查，母版未完成時不發，母版（一采／二采／超分／完整成片）完成后由本機監控在原對話發一次「继续」，讓原對話豆包接續交付／下一階段。
