@@ -225,8 +225,12 @@ for (const item of selected) {
         const integ = JSON.parse(readFileSync(integFile, 'utf8'));
         const rec = (integ.shots || []).find((s) => s.code === item.code);
         const sha = createHash('sha256').update(readFileSync(file)).digest('hex');
-        if (String(integ.overall || '') !== 'PASS' || !rec || rec.verdict !== 'PASS') problems.push(`${item.code} 審計完整性硬閘 FAIL（auditIntegrity overall=${integ.overall || '空'}${rec && rec.fails && rec.fails.length ? `；${rec.fails.slice(0, 3).join('；')}` : ''}）`);
-        else if (rec.videoSha256 !== sha) problems.push(`${item.code} 審計完整性紀錄的成片 sha256 與當前檔案不符（重抽後未重審）`);
+        // 2026-12-31：改大小寫不敏感＋排除 FAIL（舊寫法嚴格等於 'PASS'，報告一旦寫成 pass／PASS␣
+        // 就當 FAIL，會同「overall=PASS」自相矛盾，令人以為審計未過）。
+        const overallOk = /PASS/i.test(String(integ.overall || '')) && !/FAIL/i.test(String(integ.overall || ''));
+        const recOk = rec && /PASS/i.test(String(rec.verdict || '')) && !/FAIL/i.test(String(rec.verdict || ''));
+        if (!overallOk || !recOk) problems.push(`${item.code} 審計完整性硬閘 FAIL（auditIntegrity overall=${integ.overall || '空'}${rec ? `／shot verdict=${rec.verdict || '空'}` : '／報告無此鏡'}${rec && rec.fails && rec.fails.length ? `；${rec.fails.slice(0, 3).join('；')}` : ''}）`);
+        else if (String(rec.videoSha256 || '').toLowerCase() !== sha) problems.push(`${item.code} 審計完整性紀錄的成片 sha256 與當前檔案不符（重抽後未重審）`);
       } catch { problems.push(`${item.code} auditIntegrity_${stage}.json 無法解析`); }
     }
   }
