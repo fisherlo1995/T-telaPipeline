@@ -129,6 +129,9 @@ function stageShort(s) { return s === 'second' ? '2' : s === 'upscale' ? 'up' : 
 function makeTitle(branch, stage, codes) {
   const head = `${PREFIX} ${shortName(branch)} ${stageShort(stage)}`;
   const room = TITLE_MAX - head.length - 1;
+  // 2026-12-30 修：多鏡時唔再逐個鏡號塞（20 字上限會截到只剩一個鏡號，令人以為只審一鏡，
+  // 例「[T-AUDIT] alien f A6」實際係 5 鏡）。多鏡一律寫 xN。
+  if (codes && codes.length > 1) return `${head} x${codes.length}`.slice(0, TITLE_MAX).trim();
   let tail = '';
   for (const c of (codes || [])) {
     const t = tail ? `${tail},${c}` : String(c);
