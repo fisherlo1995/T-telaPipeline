@@ -224,8 +224,8 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 **用法**：`props[]`（可動）或 `sets.<SCxx>.items[]`（靜態布景）內任一項寫 `"model": "<name>"` 即可；尺寸用 `s:[w,d,h]`（米，X 寬／Y 深／Z 高，+Y＝正面）覆寫預設；顏色用 `c`（主色，零件按主色自動分深淺層次：`body`／`mid`／`dark`／`light`／`metal`／`accent`，不需逐件寫色）。`props` 的 `p` 是**模型 bbox 中心**（放桌面時 `z = 桌面高 + 模型高/2`）；**`sets` 的 model item：`p[2]`＝模型底部 z（模型由 z=0 建起，省略時自動落地 z=0；放枱面時 `p[2]`＝枱面 topZ，例：desk topZ 0.78 → 顯示器／檯燈 `p[2]=0.78`），普通 `box`／`cyl` 的 `p[2]` 則係中心 z。**所有 `model`／`parts` 均可照用 `anim`（`props`）或 `rz/rx/ry`。
 
 **座向語義（2026-12-31 用戶定，r55 SC02 教訓）**：
-- `monitor`／`tv`：**屏幕面本地 +Y**（`rz` 順時針轉？——Blender 正 rz 為逆時針：`rz:180` 令 +Y 變 −Y＝屏幕朝南、面向南邊鏡頭；`rz:0` 屏幕朝北）。驗收：clay 圖要見到屏幕面板同遊戲畫面先算正確。
-- `desk`：抽屜面本地 +Y，人坐嗰邊＝+Y 一側；`chair`：靠背本地 −Y，人面向 +Y（`rz:0` 坐北面南？不——`rz:0` 靠背在南、人面向北）。`lamp` 由 z=0 建起，`p[2]` 要等於枱面 topZ。
+- `monitor`／`tv`：**屏幕面本地 +Y**（+Y 即北）。`rz` 係 Blender 角度、正值逆時針：`rz:180` 令屏幕朝 −Y（南）＝面向南邊鏡頭；`rz:0` 屏幕朝北。驗收：clay 圖要見到屏幕面板先算正確。
+- `desk`：抽屜面本地 +Y（人坐嗰邊）；`chair`：靠背本地 −Y、人面向 +Y（`rz:0`＝靠背在南、人面向北；`rz:180`＝面向南）。`lamp` 由 z=0 建起，`p[2]` 要等於枱面 topZ。
 - 擺位鐵則：先對照原片／`spaceMap.landmarks` 決定「邊件貼邊幅牆、朝向邊面、邊個位置」，再換算成 `p`／`rz`。**貼牆的模型底面唔可以穿入牆身盒體**（牆 box 通常薄 0.15–0.2m、高 2.5–3m）；枱面模型 `p[2]` 必須等於枱面 topZ。
 - **`whiteboxPreviz.mjs --validate-only` 同 `--clay` 都會自動出防呆警告**：① model 底面 >12% 或 >6cm 嵌入高盒體（`⚠ model "desk" 有 26% 底面嵌入／穿入高盒體…`）；② model 底部懸空（下面 6cm 內無支撐平面）。出警告唔好照樣餵 clay 去 image_edit：先改 `previz.json` 再重出 clay，逐件核對位置／朝向先算過關。
 
