@@ -182,13 +182,22 @@ function cmdSpawn() {
   if (DRY) { console.log(`AUDIT_SPAWNED ${JSON.stringify({ task, dryRun: true, bgCmd })}`); return; }
   const r = spawnSync('wscript.exe', ['//B', '//Nologo', LAUNCH_VBS, bgCmd], { windowsHide: true, encoding: 'utf8' });
   if (r.error) { console.error(`起審計會話失敗：${r.error.message}`); process.exit(1); }
-  // 抓新會話 ID：cwd 必須是本機 TELA_HOME，且不在 spawn 前快照內
+  // 抓新會話 ID：cwd 必須是本機 TELA_HOME，且不在 spawn 前快照內。
+  // 2026-12-31 修（用戶「修正」）：原本只等 40 秒（20×2s），但實測 CLI 起機要 sandbox 預熱 ~10s
+  // ＋ im_stream sync，30 鏡幾乎同時排隊起，好多會話 40 秒後才入列表 → sid=null → 狀態檔冇 auditConv
+  // → 會話永遠追蹤唔到、永不被刪（就成了「審片員對話冇被刪」的孤兒）。改為等 180 秒，
+  // 而且只認「未改名」的新會話（已改名的係上一輪未綁定成功的舊會話，搶錯就會兩條都亂）。
   let session = null;
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 90; i += 1) {
     sleep(2000);
-    const fresh = listSessions(30).filter((s) => !before.has(String(s.session_id))
+    const fresh = listSessions(60).filter((s) => !before.has(String(s.session_id))
       && (!s.cwd || norm(s.cwd) === norm(TELA_HOME)));
-    if (fresh.length) { session = fresh.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0]; break; }
+    const unrenamed = fresh.filter((s) => {
+      const t = String(s.title || '');
+      return !t.startsWith(PREFIX) && !t.startsWith(STALE_PREFIX);
+    });
+    const pool = unrenamed.length ? unrenamed : [];
+    if (pool.length) { session = pool.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0]; break; }
   }
   const sid = session ? String(session.session_id) : null;
   const title = makeTitle(branch, stage, codes);
