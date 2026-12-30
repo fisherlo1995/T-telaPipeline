@@ -149,14 +149,16 @@ function activeAuditAgent(branch) {
   const key = normPath(branch).replace(/\\+$/, '');
   return nodeProcs().filter((x) => /run\.cjs|doubao-cli/.test(x.cmd) && normPath(x.cmd).includes(key));
 }
-// 2026-12-30 硬閘：同分支同階段已有 running 審計會話（auditSession 在冊、30 分鐘內）→ 不再重複起
+// 2026-12-30 硬閘：同分支同階段已有 running／[STALE] 審計會話（auditSession 在冊、30 分鐘內）→ 不再重複起
+// 2026-12-30 二次修正：原本只認 running，一旦該會話被標 [STALE]（delete 遇 busy），硬閘即失效，
+// 於是同一批鏡又開一條新 [T-AUDIT] → 列表同時出現 [STALE] 與 [T-AUDIT] 兩條（用戶追問「一時 stable 一時 T-AUDIT」）。
 function runningAuditSession(branch, stage) {
   const f = join(TELA_HOME, 'state', 'auditSessions', 'sessions.json');
   const st0 = readJson(f) || {};
   const key = normPath(branch).replace(/\\+$/, '');
   const now = Date.now();
   return Object.values(st0.tasks || {}).filter((r) => r
-    && r.status === 'running' && r.stage === stage
+    && (r.status === 'running' || r.status === 'stale') && r.stage === stage
     && normPath(r.branch || '').replace(/\\+$/, '') === key
     && Number.isFinite(Date.parse(r.spawnedAt || ''))
     && now - Date.parse(r.spawnedAt) < 30 * 60 * 1000);
