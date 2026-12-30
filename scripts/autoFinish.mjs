@@ -315,11 +315,14 @@ function runNode(script, argv, timeoutMs = 20 * 60 * 1000) {
   return { code: r.status, out: String(r.stdout || ''), err: String(r.stderr || '') };
 }
 
+let LAST_CONCAT_ERR = '';
+function lastConcatError() { return LAST_CONCAT_ERR; }
 function concatMaster(branch, stage) {
   log(`→ 合併母版：${branch}／${STAGE_LABEL[stage]}`);
   const r = runNode(CONCAT, ['--folder', branch, '--stage', stage, '--segment', 'all']);
   const tail = (r.out + r.err).trim().split(/\r?\n/).slice(-6).join(' | ');
-  if (r.code !== 0) { log(`✗ 合併失敗（exit ${r.code}）：${tail}`); branchLog(branch, `合併母版失敗 exit=${r.code}：${tail}`); return false; }
+  if (r.code !== 0) { LAST_CONCAT_ERR = tail; log(`✗ 合併失敗（exit ${r.code}）：${tail}`); branchLog(branch, `合併母版失敗 exit=${r.code}：${tail}`); return false; }
+  LAST_CONCAT_ERR = '';
   log(`✓ 母版已重拼：${branch}／${STAGE_LABEL[stage]}｜${tail}`);
   branchLog(branch, `母版已重拼：${stage}`);
   return true;
