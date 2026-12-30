@@ -405,6 +405,15 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
       continue;
     }
     // 有待審鏡頭
+    // 2026-12-31 修（用戶「修正」）：證據未齊唔可以起審計。逐鏡 T-008 要有 prepareAudit.py 產出的
+    // auditContext.md／sheets／frames（T-008\shots\<code>_<stage>）。之前用「有冇生成進程」做閘，
+    // 一拍到進程就起 30 條會話，但證據其實只做咗幾鏡 → 會話冇料可審、白開白刪（列表滿、又冇 findings）。
+    // 現在直接睇證據檔：auditManifest.json 存在且唔早於該鏡成片，才算可審。
+    const readyCodes = x.pending.filter((c) => evidenceReady(branch, c, x.stage));
+    if (!readyCodes.length) {
+      log(`· ${branch}／${STAGE_LABEL[x.stage]}：${x.pending.length} 鏡待審但證據未生成（等 prepareAudit 產出 auditManifest）→ 等`);
+      continue;
+    }
     const gen = activeGeneration(branch);
     if (gen.length && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：仍有生成進程（${gen.map((g) => g.pid).join(',')}）→ 等`); continue; }
     const agent = activeAuditAgent(branch);
