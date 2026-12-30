@@ -246,6 +246,11 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 
 > **自動審計會話生命週期（2026-12-30 用戶定，強制）**：`autoFinish.mjs` 起的自動 T-008 審計一律經 `auditSession.mjs` 管理獨立審計會話——標題 `[T-AUDIT] <br> <stage> <codes>`（豆包 CLI 標題硬限 20 字；**多鏡一律寫 `xN`**，例如 `[T-AUDIT] alien f x5`，唔再逐個塞鏡號被截到只剩 `A6` 令人以為只審一鏡）、**審計完成即自動 `doubao delete`**，唔會再在對話列表堆審計會話；結果照舊由 `continueWatch` 用 `--resume <原對話> -p …` 回報原對話。鐵律：**先落檔、後刪會話**（`auditFindings.json` 落檔 ＋ `auditIntegrityCheck` 通過才准刪，否則證據一併消失）；崩潰／逾時（delete 回 busy）先改名 `[STALE]` 保留，**每輪 `reap` 直接重試刪除（唔等 24 小時）**；原四個項目對話同「進度」對話係硬碼白名單，永不刪；`delete` 只認在冊 taskId 且標題屬審計會話，防誤刪原對話。**併發不設上限**（用戶明示）。**落檔判定（2026-12-30 二次修正）**：findings 新過 spawn **或**新過該鏡當前片段檔（`shotQueue` 的 stage file mtime）都算落檔，`shotQueue` 已記 `audit.status=done` 亦算——原本只認「新過 spawn」，審計比 spawn 早十幾秒完成時會永遠「落檔 0/N」而死鎖，審計員會話永不刪。同時「同分支同階段已有 running **或 stale** 會話」一律不再開新會話（否則會出現同一批鏡同時有一條 `[STALE]`、一條 `[T-AUDIT]`）。
 > **孤兒審計會話（2026-12-30 補，用戶「孤兒任務點解唔會被刪」）**：唔在 `state\auditSessions\sessions.json` 在冊、但標題以 `[T-AUDIT]`／`[STALE]` 開頭的會話（手工起的白模審計、spawn 時抓唔到 session id、狀態檔被清）＝孤兒；`prune` 對孤兒只需靜默滿 `--orphanHours`（預設 0.5 小時）即刪，在冊會話仍需 `--staleHours`（預設由 24 小時降為 **2 小時**）。原四個項目對話＋「進度」對話在白名單，永不誤刪。
+>
+> **卡死 CLI 看門狗 `cliWatchdog.mjs`（2026-12-30 新增，強制）**：豆包 CLI 的任務有時會「起咗但零輸出、零工具調用」卡死（實測外星人 21:12 的「继续」通知、21:20 的五鏡審計，35 分鐘都是空 assistant 訊息）。卡死會造成三個症狀：原對話永遠收不到交付、`doubao delete` 永遠 busy（會話清唔走）、同批鏡被當「仍在跑」而重抽／重審全塞。判定不靠猜，靠進程自身 CPU：**存活 >40 分鐘而累計 CPU <20 秒**＝一定係卡在等串流，唔可能係在讀檔／跑審計。`continueWatch run` 與 `auditSession reap` 每輪自動執行並寫 log；`[STALE]` 會話重試 `delete` 遇 busy 亦會先殺對應 CLI 進程（只限起咗超過 40 分鐘者，避免誤殺仍在長思考的正常審計）。
+> ```powershell
+> node skills\T-telaPipeline\scripts\cliWatchdog.mjs scan [--minAge 40] [--maxCpu 20] [--resumeOnly] [--dry-run]
+> ```
 > ```powershell
 > node skills\T-telaPipeline\scripts\auditSession.mjs list --live
 > node skills\T-telaPipeline\scripts\auditSession.mjs spawn  --branch "<branch>" --stage first --codes A1,A2 --task afXXXX
