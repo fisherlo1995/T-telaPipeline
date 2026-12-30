@@ -103,3 +103,30 @@ export function telaActiveJobs(branch) {
 export function describeActiveJobs(list) {
   return list.map((x) => `${x.id.slice(0, 8)} ${x.status} ${x.progress ?? 0}% ${x.shots} 鏡`).join('、');
 }
+
+/**
+ * 全量 job 索引（前 8 位 id → {status, finishedAt, startedAt}），供「片係唔係真係呢個 job 產出」核對。
+ * 2026-12-31 r48（用戶：「真的生成，完成時才發送」）：舊片（上一批作廢片）留在同一路徑，
+ * 只睇 status==='done' 會當成新片已出。用 job 的 finishedAt 與片 mtime 交叉核對才准算完成。
+ */
+export function telaJobIndex() {
+  let st;
+  try { st = statSync(JOBS_FILE); } catch { return new Map(); }
+  if (st.mtimeMs !== _idx.mtime) {
+    const raw = readJson(JOBS_FILE);
+    const arr = Array.isArray(raw) ? raw : (raw?.jobs || []);
+    const map = new Map();
+    for (const j of arr) {
+      const id = String(j.id || '').replace(/-/g, '').toLowerCase();
+      if (!id) continue;
+      map.set(id.slice(0, 8), {
+        status: String(j.status || ''),
+        finishedAt: Date.parse(j.finishedAt || j.updatedAt || '') || 0,
+        startedAt: Date.parse(j.startedAt || '') || 0,
+        shots: j.request?.shots?.length || 0,
+      });
+    }
+    _idx = { mtime: st.mtimeMs, map };
+  }
+  return _idx.map;
+}
