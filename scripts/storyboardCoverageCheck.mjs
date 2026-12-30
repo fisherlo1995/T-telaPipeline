@@ -163,6 +163,81 @@ export function checkWhiteboxSpecCoverage(branch, spec, opts = {}) {
 }
 
 function addOnce(list, msg) { if (msg && !list.includes(msg)) list.push(msg); }
+function nonEmptyStr(v) { return typeof v === 'string' && v.trim().length > 0; }
+function whiteboxEvidencePathExists(wbDir, branch, p) {
+  if (!nonEmptyStr(p)) return false;
+  const raw = p.trim();
+  const cands = isAbsolute(raw) ? [raw] : [resolve(wbDir, raw), resolve(branch, raw), resolve(join(wbDir, 'qa'), raw)];
+  return cands.some((f) => existsFile(f));
+}
+// 白模影片站位／鏡頭轉接審計硬閘（2026-12-30 用戶定）：
+// blockingAudit 逐鏡核站位／朝向／左右／無鏡像；transitionAudit 逐相鄰鏡核軸線／視線／位置／動作／無意外鏡像。
+// 缺欄、status 非 PASS、漏鏡／漏轉接、PENDING／FAIL、flags 非 true、證據格不存在 → FAIL，不得入 T-007 <Video 1>。
+function validateWhiteboxBlockingTransitionAudit(a, wbDir, branch, specShots, fails, report) {
+  const info = { blockingStatus: null, transitionStatus: null, blockingShots: 0, transitions: 0, fails: [] };
+  const fail = (msg) => { addOnce(fails, msg); addOnce(info.fails, msg); };
+  const blocking = a?.blockingAudit;
+  if (!blocking || typeof blocking !== 'object') {
+    fail('whiteboxAudit 缺少 blockingAudit（白模逐鏡站位／朝向／左右錨點審計；2026-12-30 硬閘，必須 status=PASS 才可一采）');
+  } else {
+    info.blockingStatus = String(blocking.status || '').trim().toUpperCase() || null;
+    if (info.blockingStatus !== 'PASS') fail(`whiteboxAudit.blockingAudit.status=${info.blockingStatus || '空'}（必須 PASS）`);
+    const list = Array.isArray(blocking.shots) ? blocking.shots : [];
+    info.blockingShots = list.length;
+    const byKey = new Map();
+    for (const it of list) {
+      if (!it || typeof it !== 'object') continue;
+      if (it.code) byKey.set(`C:${normId(it.code)}`, it);
+      if (it.shotId) byKey.set(`S:${normId(it.shotId)}`, it);
+    }
+    for (const s of specShots) {
+      const code = normId(s.code);
+      const sid = normId(s.shotId || s.code);
+      const it = byKey.get(`C:${code}`) || byKey.get(`S:${sid}`);
+      const label = `${sid}（${code}）`;
+      if (!it) { fail(`blockingAudit.shots 缺少鏡頭 ${label}`); continue; }
+      if (String(it.verdict || '').trim().toUpperCase() !== 'PASS') fail(`blockingAudit ${label} verdict=${it.verdict || '空'}（必須 PASS）`);
+      for (const f of ['cameraSide', 'positionOnScreen', 'facing', 'leftRightCheck', 'notes']) {
+        if (!nonEmptyStr(it[f])) fail(`blockingAudit ${label} 缺少／空白 ${f}（必須按站位鎖填寫）`);
+      }
+      if (it.anchorMatch !== true) fail(`blockingAudit ${label} anchorMatch 必須 true（站位需對上 canonical anchor 錨圖／站位鎖）`);
+      if (it.notMirrored !== true) fail(`blockingAudit ${label} notMirrored 必須 true（反打／OTS 左右不可鏡像）`);
+      const ev = Array.isArray(it.evidenceFrames) ? it.evidenceFrames : [];
+      if (ev.length < 2) fail(`blockingAudit ${label} evidenceFrames 少於 2 張（需首／中／尾格，先跑 whiteboxVideoAudit.mjs）`);
+      for (const p of ev) if (!whiteboxEvidencePathExists(wbDir, branch, p)) fail(`blockingAudit ${label} 證據格不存在：${p}`);
+    }
+  }
+  const transition = a?.transitionAudit;
+  if (!transition || typeof transition !== 'object') {
+    fail('whiteboxAudit 缺少 transitionAudit（白模相鄰鏡轉接／軸線／視線／動作連續性審計；2026-12-30 硬閘，必須 status=PASS 才可一采）');
+  } else {
+    info.transitionStatus = String(transition.status || '').trim().toUpperCase() || null;
+    if (info.transitionStatus !== 'PASS') fail(`whiteboxAudit.transitionAudit.status=${info.transitionStatus || '空'}（必須 PASS）`);
+    const list = Array.isArray(transition.transitions) ? transition.transitions : [];
+    info.transitions = list.length;
+    if (specShots.length > 1) {
+      for (let i = 1; i < specShots.length; i += 1) {
+        const p = specShots[i - 1];
+        const n = specShots[i];
+        const pKeys = new Set([normId(p.code), normId(p.shotId || p.code)].filter(Boolean));
+        const nKeys = new Set([normId(n.code), normId(n.shotId || n.code)].filter(Boolean));
+        const hit = list.find((t) => t && pKeys.has(normId(t.from)) && nKeys.has(normId(t.to)));
+        const label = `${p.code || p.shotId}→${n.code || n.shotId}`;
+        if (!hit) { fail(`transitionAudit.transitions 缺少相鄰鏡轉接 ${label}`); continue; }
+        if (String(hit.verdict || '').trim().toUpperCase() !== 'PASS') fail(`transitionAudit ${label} verdict=${hit.verdict || '空'}（必須 PASS）`);
+        for (const f of ['sameAxis', 'screenDirectionMatch', 'gazeMatch', 'positionContinuity', 'actionContinuity', 'noUnintendedMirror']) {
+          if (hit[f] !== true) fail(`transitionAudit ${label} ${f} 必須 true（轉接／軸線／視線／動作／無意外鏡像需成立）`);
+        }
+        if (!nonEmptyStr(hit.notes)) fail(`transitionAudit ${label} 缺少／空白 notes`);
+        const ev = Array.isArray(hit.evidenceFrames) ? hit.evidenceFrames : [];
+        if (ev.length < 2) fail(`transitionAudit ${label} evidenceFrames 少於 2 張（需前一鏡尾格＋後一鏡首格）`);
+        for (const p2 of ev) if (!whiteboxEvidencePathExists(wbDir, branch, p2)) fail(`transitionAudit ${label} 證據格不存在：${p2}`);
+      }
+    }
+  }
+  report.whitebox.audit = { ...(report.whitebox.audit || {}), blockingAndTransition: info };
+  return info;
+}
 
 export function evaluateStoryboardCoverage(branchInput, opts = {}) {
   const branch = resolve(String(branchInput));
