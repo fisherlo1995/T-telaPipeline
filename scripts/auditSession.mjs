@@ -439,6 +439,23 @@ function cmdReap() {
         }
       } catch {}
     }
+    const liveRec0 = byId.get(String(rec.auditConv || ''));
+    const sinceTouch0 = liveRec0 ? (Date.now() - Date.parse(liveRec0.updated_at || '')) / 1000 : 9999;
+    const ageMin = spawnMs ? (Date.now() - spawnMs) / 60000 : 0;
+    // 卡死會話：起咗好久、完全冇落檔、會話亦冇任何活動 → 殺進程刪會話，標 failed 讓 autoFinish 重開
+    const hungQuiet = Number(args.hungQuiet) || 900;
+    if (landed < codes.length && ageMin * 60 > Math.max(hungQuiet, 1800) && sinceTouch0 > hungQuiet) {
+      log(`⚠ ${rec.taskId}：開咗 ${Math.round(ageMin)} 分鐘、落檔 ${landed}/${codes.length}、會話 ${Math.round(sinceTouch0)}s 冇活動 → 判卡死`);
+      const ok = deleteOne(st, rec, '審計會話卡住超時');
+      if (ok) {
+        rec.status = 'failed';
+        rec.failedWhy = '審計會話卡住（長時間無落檔無活動），已殺進程並刪會話，等 autoFinish 重開';
+        saveState(st);
+        log(`· ${rec.taskId}：已清走卡死會話，標 failed 等重開`);
+      }
+      acted += 1;
+      continue;
+    }
     if (landed < codes.length) { log(`· ${rec.taskId}：落檔 ${landed}/${codes.length}（${codes.join(',')}）→ 保留`); continue; }
     // 剛寫完唔即刻刪，等 quiet 秒確認 agent 真係收手（避免刪走仍在寫第二輪的會話）
     const sinceWrite = (Date.now() - newest) / 1000;
