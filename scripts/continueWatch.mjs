@@ -364,7 +364,6 @@ function decide(branch, cfg, ev) {
   const sentListRef = Array.isArray(cfg.sent) ? cfg.sent : [];
   const sentKeys = new Set(sentListRef.map((s) => sigKey(s.signature)));
   const sentHas = (sig) => sentKeys.has(sigKey(sig));
-  const sentListRef = sentList;
   const completed = ['first', 'second', 'upscale', 'script', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
   const cur = STAGES_WATCH.map((s) => ev.stages[s]).find((x) => x && !x.complete) || null;
   // 優先：母版（或 G 劇本審計版）已完成但未發過 → 發「继续」交付
