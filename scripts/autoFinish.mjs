@@ -358,7 +358,7 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     // 上一次審計已收口（片/待審集已變）且過了 10 分鐘 → 先刪那條舊審計會話，避免列表堆積
     if (rec.auditConv && rec.sig && rec.sig !== sig) {
       const ageOld = Date.now() - Date.parse(rec.at || '');
-      if (ageOld > 10 * 60 * 1000) { closeAuditSessions(branch, x.stage); local[x.stage] = { ...(local[x.stage] || {}), auditConv: null }; }
+      if (ageOld > 10 * 60 * 1000) { closeAuditSessions(branch, x.stage, rec.taskId); local[x.stage] = { ...(local[x.stage] || {}), auditConv: null }; }
     }
     const attempts = (local[x.stage].attempts || 0);
     if (attempts >= maxAttempts) {
