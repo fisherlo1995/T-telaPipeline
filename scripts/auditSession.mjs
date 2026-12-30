@@ -209,7 +209,7 @@ function cmdAdopt() {
     taskId: task, branch, stage: String(args.stage || 'first'),
     codes: String(args.codes || '').split(',').filter(Boolean),
     originConv: args.conv_origin ? String(args.conv_origin) : (branch ? convForBranch(branch) : null),
-    auditConv: sid, title: String(args.title || `${PREFIX} adopted ${task}`),
+    auditConv: sid, title: String(args.title || makeTitle(branch || 'br', String(args.stage || 'first'), String(args.codes || '').split(',').filter(Boolean))),
     spawnedAt: new Date().toISOString(), status: 'running', attempts: 1, bgCmd: null, deletedAt: null, result: null,
   };
   saveState(st);
@@ -274,7 +274,7 @@ function cmdStale() {
     if (!live) { rec.status = 'stale'; saveState(st); continue; }
     const title = String(live.title || '');
     if (title.startsWith(STALE_PREFIX)) { rec.status = 'stale'; saveState(st); continue; }
-    const newTitle = `${STALE_PREFIX}${title.replace(PREFIX, '').trim()}`;
+    const newTitle = `${STALE_PREFIX}${title.replace(PREFIX, '').trim()}`.slice(0, TITLE_MAX + STALE_PREFIX.length).trim();
     if (DRY) { log(`（dry-run）會改名 ${sid} → ${newTitle}`); continue; }
     const r = runCli(['rename', sid, newTitle], 60000);
     rec.status = 'stale';
