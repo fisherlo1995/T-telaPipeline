@@ -347,6 +347,13 @@ function decide(branch, cfg, ev) {
   const now = nowMs();
   const out = { at: new Date(now).toISOString(), branch, action: 'none', reason: '' };
   if (!cfg.enabled) { out.reason = 'disabled'; return out; }
+  // 2026-12-31：手動暫停閘。用戶提出修改意見、正等重抽／正想靜一靜時，
+  // 寫 T-007\continueHold.json {until, why} 就會暫停自動「继续」，過期自動失效。
+  const hold = readJson(join(stageDir(branch), 'continueHold.json'));
+  if (hold) {
+    const until = Date.parse(hold.until || '') || 0;
+    if (!until || now < until) { out.reason = `已 hold（${hold.why || '暫停自動继续'}）→ 本輪不發`; return out; }
+  }
   if (!ev.stages || !Object.keys(ev.stages).length) { out.reason = 'shotQueue.json 不存在'; return out; }
   const sentList = Array.isArray(cfg.sent) ? cfg.sent : [];
   const completed = ['first', 'second', 'upscale', 'script', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
