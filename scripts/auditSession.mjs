@@ -224,8 +224,10 @@ function deleteOne(st, rec, why) {
   const live = listSessions(30).find((s) => String(s.session_id) === sid);
   if (!live) { rec.status = 'deleted'; rec.deletedAt = rec.deletedAt || new Date().toISOString(); saveState(st); log(`· ${rec.taskId}：會話 ${sid} 已不存在`); return true; }
   const title = String(live.title || '');
-  if (!title.startsWith(PREFIX) && !title.startsWith(STALE_PREFIX)) {
-    log(`✗ ${rec.taskId}：會話 ${sid} 標題「${title}」非 ${PREFIX} 起頭，拒絕刪除（防誤刪原對話）`);
+  const isAuditTitle = title.startsWith(PREFIX) || title.startsWith(STALE_PREFIX);
+  const isLegacyAudit = !!rec.auditConv && LEGACY_TITLE_RE.test(title);
+  if (!isAuditTitle && !isLegacyAudit) {
+    log(`✗ ${rec.taskId}：會話 ${sid} 標題「${title}」非審計會話，拒絕刪除（防誤刪原對話）`);
     return false;
   }
   if (DRY) { log(`（dry-run）會刪 ${sid}「${title}」（${why}）`); return true; }
