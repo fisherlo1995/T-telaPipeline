@@ -790,7 +790,7 @@ function cmdJobs() {
     const act = telaActiveJobs(branch);
     console.log(`── ${cfg.title || branch}`);
     console.log(`   本地生成進程：${local.length ? local.map((x) => `pid ${x.pid}`).join('、') : '無'}`);
-    console.log(`   TELA 佇列（本分支）：${act.length ? act.map((x) => `${x.id.slice(0, 8)} ${x.status} ${x.progress ?? 0}% ${x.shots} 鏡`).join('；') : '無'}`);
+    console.log(`   TELA 佇列（本分支）：${act.length ? describeActiveJobs(act) : '無'}`);
     console.log(`   判定：${local.length || act.length ? '仍在生成 → 不發「继续」' : '無生成活動'}`);
   }
 }
