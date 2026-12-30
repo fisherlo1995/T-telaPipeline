@@ -694,7 +694,7 @@ def build_context_markdown(manifest: dict[str, Any], audit_dir: Path) -> str:
     lines.append("6. **（僅有 BGM 分支）** 執行 `prepareBgmMix.py` 產生混音計畫（推薦檔指向 `bgmRecommendations.synth.json` 或 `--bgm` 綁定），再用 `mixBgm.py` 混入成片；有混音或用戶要求時才用 `masterAudio.py` 做 loudnorm 母帶（見 `references/bgmMix.md`）；無 BGM 分支勿跑這兩個腳本。")
     lines.append("7. 依本片劇本提煉 faceoff 四段文字（--eyebrow／--title／--line2／--brand），執行 `makeCover.py --styles faceoff` 產生短視頻封面（版式見 `references/faceoffLayout.md`、方法見 `references/coverDesign.md`）；需要 AI 主視覺時用 `coverPrompts.md` 生成無字背景再 `--background` 壓字。**AI 背景生成後逐項對照角色參考：眼鏡有無、髮型、鬍鬚、服裝、配件、產品無重複；16:9 用專用橫版背景不可裁直版；分批出圖要合併 coverManifest 並重建 coverSheet.jpg。**")
     lines.append("8. 如需重新配音／補旁白／音效環境聲／字幕／口型規格，照 `references/voiceAndSoundPost.md`（角色聲線卡、對白配音表、四維配音提示詞、音效四層、混音字幕規格）。")
-    lines.append("9. 使用 `skills\\S-socialPublish\\scripts\\preparePublish.py --video ... --cover ... --title ... --description ... --tags \"...\"` 產生社交媒體發布包（沒有 `--copyBrief`；tags 整串加引號）；成片／BGM 改版後重建並清掉舊 BGM attribution，再以 `uploadSocial.py`（直連失敗自動走香港伺服器代理，見 `references/hkProxy.md`）或 Chrome DevTools 瀏覽器自動化上傳（見 `references/socialPublish.md`）。")
+    lines.append("9. 使用 `skills\\S-socialPublish\\scripts\\preparePublish.py --video ... --cover ... --title ... --description ... --tags \"...\"` 產生社交媒體發布包（沒有 `--copyBrief`；tags 整串加引號）；成片／BGM 改版後重建並清掉舊 BGM attribution，再以 `uploadSocial.py`（直連失敗自動走香港伺服器代理，見 `references/hkProxy.md`）或 Chrome DevTools 瀏覽器自動化上傳（見 `references/socialPublish.md`）。**T-009 完成交付時，回覆正文必須直接以純文字完整貼出文案＋5 個 Hashtag 清單（標題、正文全文；繁簡雙版兩版都列），不可只發 `caption.md`／`hashtags.json` 附件。**")
     lines.append("10. 撰寫 `bgmCoverReport.md`（先寫 BGM 決策與最終成片來源；無 BGM 如實量測 LUFS/TP 並註明未母帶；有 BGM 才寫配樂總綱、合成、混音、母帶 before/after；封面含配件對照、發布結果與限制）。")
     lines.append("")
     return "\n".join(lines)
