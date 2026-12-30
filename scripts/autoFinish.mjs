@@ -303,7 +303,7 @@ function evaluateBranch(branch) {
     // 背景：外星人一采母版 12-29 23:05 已確認，但其後白模 transitionAudit 硬閘未 PASS，
     // concat 每次都 exit 1，autoFinish 每 2 分鐘徒勞重試（同一條錯誤重覆寫 log）。
     const approvedMs = Date.parse(state.approvals?.[stage]?.approvedAt || '') || 0;
-    const approvedStillValid = approvedMs > 0 && masterExists && latestShot <= approvedMs + 5000 && masterMtime >= approvedMs - 5000;
+    const approvedStillValid = approvedMs > 0 && masterExists && latestShot <= approvedMs + 5000;
     const masterStale = !masterExists || (masterMtime + 3000 < latestShot && !approvedStillValid);
     out.push({ stage, total: state.items.length, done, unfinished, pending, pendingSig: pendingSigParts.join(','), masterExists, masterStale, latestShot, masterMtime });
   }
