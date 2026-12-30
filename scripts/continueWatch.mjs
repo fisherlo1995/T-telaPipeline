@@ -846,6 +846,20 @@ function cmdUnregister() {
   console.log(`[continueWatch] 已除下登記（保留設定與腳本，enabled=false）：${branch}`);
 }
 
+// 診斷：印出本分支在 TELA 佇列中仍然 running/queued 的 job（判斷「係唔係仲喺生成」用）
+function cmdJobs() {
+  const branches = args.folder ? [resolve(String(args.folder))] : (args.all ? allBranches() : allBranches());
+  for (const branch of branches) {
+    const cfg = readJson(cfgFile(branch)) || {};
+    const local = activeTelaProcesses(branch);
+    const act = telaActiveJobs(branch);
+    console.log(`── ${cfg.title || branch}`);
+    console.log(`   本地生成進程：${local.length ? local.map((x) => `pid ${x.pid}`).join('、') : '無'}`);
+    console.log(`   TELA 佇列（本分支）：${act.length ? act.map((x) => `${x.id.slice(0, 8)} ${x.status} ${x.progress ?? 0}% ${x.shots} 鏡`).join('；') : '無'}`);
+    console.log(`   判定：${local.length || act.length ? '仍在生成 → 不發「继续」' : '無生成活動'}`);
+  }
+}
+
 function cmdResetSent() {
   const branch = resolve(String(args.folder || ''));
   const cfg = readJson(cfgFile(branch));
