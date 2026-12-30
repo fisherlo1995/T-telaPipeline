@@ -325,7 +325,7 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
 }
 
 function cmdScan() {
-  const quietMs = (Number(args.quiet) || 120) * 1000;
+  const quietMs = (Number(args.quiet) || 600) * 1000;
   const maxAttempts = Number(args.maxAttempts) || 2;
   const branches = args.folder ? [resolve(String(args.folder))] : registeredBranches();
   if (!branches.length) { log('[autoFinish] 沒有已登記分支'); return; }
