@@ -360,11 +360,12 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     // 母版要重拼但審計已全 PASS → 直接合併（純機械，不需代理）
     if (!needAudit && x.masterStale) {
       if (partial) continue;
-      // 2026-12-30：同一個「合併失敗」原因 30 分鐘內只報一次，唔再每 2 分鐘刷同一條錯
-      // （外星人一采被白模 transitionAudit 硬閘擋住時，曾每輪重試寫滿 log）
+      // 2026-12-30 二次修正（用戶「不要再卡住」）：同一個「合併失敗」原因 5 分鐘內只重試一次，
+      // 唔再 30 分鐘死等——補好提示詞／白模閘／審計之後，最多 5 分鐘就會自己拼好；
+      // 而且錯誤訊息一變就即刻重試（代表有嘢改咗，唔應該再退避）。
       const failKey = local[x.stage]?.mergeFail?.msg || '';
       const failAt = Date.parse(local[x.stage]?.mergeFail?.at || '') || 0;
-      if (failKey && Date.now() - failAt < 30 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：母版仍待修（${failKey.slice(0, 60)}…）→ 30 分鐘內不重試`); continue; }
+      if (failKey && Date.now() - failAt < 5 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：母版仍待修（${failKey.slice(0, 60)}…）→ 5 分鐘內不重試`); continue; }
       if (DRY) { log(`（dry-run）會合併 ${branch}／${STAGE_LABEL[x.stage]}（審計已全 PASS、母版過期）`); continue; }
       if (concatMaster(branch, x.stage)) {
         closeAuditSessions(branch, x.stage);
