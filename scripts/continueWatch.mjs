@@ -571,7 +571,7 @@ function cmdRun() {
     // 否則原對話被 in_progress 卡住，之後每次 --resume 都會排隊死在後面（外星人「继续」事故）。
     if (!dry) {
       try {
-        const hung = reapHungCli({ minAgeMinutes: Number(args.hungAge) || 10, maxCpuSeconds: Number(args.hungCpu) || 8 });
+        const hung = reapHungCli({ minAgeMinutes: Number(args.hungAge) || 40, maxCpuSeconds: Number(args.hungCpu) || 20 });
         for (const h of hung) {
           logWatch(`⚠ 卡死 CLI 已中止 PID ${h.pid}｜${h.isResume ? `通知原對話 ${h.conv || '?'}` : '任務會話'}｜存活 ${h.ageMin} 分｜CPU ${h.cpuSec} 秒`);
         }
