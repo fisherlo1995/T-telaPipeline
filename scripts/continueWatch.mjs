@@ -10,6 +10,10 @@
 //          T-009\final_master.mp4 存在亦算完成），**母版未完成 → 不發任何訊息**；
 //        - **每完成一個階段母版（一采／二采／超分）或完整成片 T-009\final_master.mp4 → 第一次被發現時於原對話發一次「继续」**；
 //          每個階段母版（階段＋母版 sha）只發一次，不重發、不因母版未完成而發。
+//        - **空轉缺口（2026-12-30 新增）**：某階段全部鏡頭 done，但有鏡頭未審計 PASS、或母版不存在／早於最後鏡頭，
+//          且該分支已無 shotQueue／telaGenerate 進程、檔案靜止（stallQuietSeconds，預設 900 秒）→ 發一次「继续」，
+//          叫原對話自己續做 T-008 審計／重拼母版／Gate 交付；同一缺口（stall-<階段>-<未審鏡頭|鏡頭mtime|母版mtime>）只發一次。
+//          （事故背景：重抽鏡出片後無人審計→母版永不重拼→舊邏輯永不發繼續，項目永久空轉）
 //      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "继续"
 //        在原對話以「用戶訊息：继续」續跑，讓原對話裡的豆包自己繼續審計／拼接／交付。
 //   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔、不殺進程；只發「继续」兩個字。
@@ -396,6 +400,7 @@ function cmdRegister() {
     prompt: args.prompt !== undefined ? String(args.prompt) : (prev.prompt || '继续'),
     intervalHours: args.interval !== undefined ? Number(args.interval) : args.hours !== undefined ? Number(args.hours) : (prev.intervalHours ?? 1),
     quietSeconds: args.quiet !== undefined ? Number(args.quiet) : (prev.quietSeconds ?? 180),
+    stallQuietSeconds: args['stall-quiet'] !== undefined ? Number(args['stall-quiet']) : (prev.stallQuietSeconds ?? 900),
     permissionMode: args['permission-mode'] !== undefined ? String(args['permission-mode']) : (prev.permissionMode ?? 'always_allow'),
     workdir: args.workdir !== undefined ? String(args.workdir) : (prev.workdir || ''),
     startedAt,
