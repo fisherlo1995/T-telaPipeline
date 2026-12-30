@@ -84,11 +84,11 @@ node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage 
 
 ## 3.1 G 系列首輪一采台詞審閱版（唔屬於三個人工 Gate；2026-12-30 用戶定：只有 G 系列）
 
-**只有 G 技能（`G-剧情带货15秒技能`）** 把台詞審閱移到 T 技能首輪一采之後：由 G（`<branch>\G-002\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**。**R 技能（`R-remakeWorkflow`）不設劇本／台詞審閱版**：R 系列首輪一采完成後直接 Step 2 T-008 逐鏡審計，全 PASS → `shotConcat --stage first --segment all` → Gate 1（發帶鏡號副本）。`gate.mjs status` 只會對 G branch（有 `G-002/script.json` 且未 approved）提示 Step 1Z。
+**只有 G 技能（`G-剧本生成技能`）** 把台詞審閱移到 T 技能首輪一采之後：由 G（`<branch>\G-002\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**。**R 技能（`R-remakeWorkflow`）不設劇本／台詞審閱版**：R 系列首輪一采完成後直接 Step 2 T-008 逐鏡審計，全 PASS → `shotConcat --stage first --segment all` → Gate 1（發帶鏡號副本）。`gate.mjs status` 只會對 G branch（有 `G-002/script.json` 且未 approved）提示 Step 1Z。
 
 1. `shotQueue.mjs --folder "<branch>" --stage first --auto`（整段一采，持續輪詢到完成）。
 2. **唔做 T-008 審計**：`shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate` → `master_first.mp4`＋自動生成帶鏡號副本 `T-007\delivery\master_first_labeled.mp4`（`--skipAuditGate` **唯一允許**嘅地方就係呢步）。
-3. **同一回覆**發送：`FileBatchUpload` 上傳**帶鏡號副本** `T-007\delivery\master_first_labeled.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `node skills\剧本生成技能\G-剧情带货15秒技能\scripts\g-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）。標題寫「劇本審計版（第 N 版）」。
+3. **同一回覆**發送：`FileBatchUpload` 上傳**帶鏡號副本** `T-007\delivery\master_first_labeled.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `node skills\剧本生成技能\G-剧本生成技能\scripts\g-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）。標題寫「劇本審計版（第 N 版）」。
 4. 用戶回覆修改 → 改 `G-002/script.*`／`storyboard.*`／`G-004/videoPrompts.json`／`h3Prompts.*`／`telaAssets/prompts/<code>.txt` → `g-check-script`／`g-check-storyboard`／`g-check-prompts` PASS → sync → `shotQueue.mjs --stage first --code <codes> --force` → `shotConcat.mjs --stage first --segment all --skipAuditGate` → 再發最新帶鏡號副本＋台詞表。循環到用戶明確回覆「通過」。
 5. 用戶「通過」後：寫 `G-002/script.json.approval = { "status": "approved", "approvedAt": "<ISO>", "note": "…" }` → `g-check-script.mjs` PASS → sync → **回標準 T 流程**：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 `shotConcat --stage first --segment all`（**唔加 `--skipAuditGate`**）→ **Gate 1**（發帶鏡號副本 `master_first_labeled.mp4`＋`gateReport.md`，等用戶當次「通過」→ `--approve first` → `gate.mjs record`）→ 二采 → Gate 2 → 超分 → Gate 3 → T-009。
 

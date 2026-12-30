@@ -134,7 +134,7 @@ E:/projects/kuFeiShaCharger/
 
 舊結構 `<專案>/videos/T-006/telaAssets/` 仍支援（產物存到 `<專案>/videos/T-007/`）。
 
-G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/`，`G-剧情带货15秒技能` 四步流程）與 R 系列分支（`<branch>/R-005/...`）同樣直接支援：`shotQueue.mjs` 會讀 `G-004`（沒有才回退 `R-005`）的 `telaAssets/segments.json` 的 `shots[]`（欄位 `code`、`shotId`、`segment`、`orderInSegment`、`startSec`、`endSec`、`frames`、`alignedSec`、`promptFile`、`negativePromptFile`、`refs`），refs 解析自同目錄 `telaAssets/refs/`，產物仍存到 `<branch>/T-007/`。優先順序：T-006 manifest → T-005 `shotPrompts` → G-004 `segments.json` → R-005 `segments.json`。
+G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/`，`G-剧本生成技能` 四步流程）與 R 系列分支（`<branch>/R-005/...`）同樣直接支援：`shotQueue.mjs` 會讀 `G-004`（沒有才回退 `R-005`）的 `telaAssets/segments.json` 的 `shots[]`（欄位 `code`、`shotId`、`segment`、`orderInSegment`、`startSec`、`endSec`、`frames`、`alignedSec`、`promptFile`、`negativePromptFile`、`refs`），refs 解析自同目錄 `telaAssets/refs/`，產物仍存到 `<branch>/T-007/`。優先順序：T-006 manifest → T-005 `shotPrompts` → G-004 `segments.json` → R-005 `segments.json`。
 
 - `--folder`／`--repo` 可指向：
   - 分支目錄本身（例如 `E:/projects/kuFeiShaCharger/alienScience60s`，會自動尋找唯一 `telaAssets`）

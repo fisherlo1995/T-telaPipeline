@@ -80,7 +80,7 @@
 ## 3. 機械驗證入口（本機無腳本時如實記錄，不得聲稱腳本通過）
 
 - T-005 存在：按舊版 T5-G1–G18 逐項手動核對（舊 T-005 屬已停用的 V 系列輸入，不再呼叫任何 V 系列腳本）；全部 PASS 才算機械項 PASS。
-- R-005 來源：`node skills\R-remakeWorkflow\scripts\r-check-prompts.mjs "<branch>\R-005"`（如存在）；G 系列來源：`node "skills\剧本生成技能\G-剧情带货15秒技能\scripts\g-check-prompts.mjs" "<branch>\G-004"`；若已跑過，只核對結果與檔案未變，不重複跑同一驗證器。
+- R-005 來源：`node skills\R-remakeWorkflow\scripts\r-check-prompts.mjs "<branch>\R-005"`（如存在）；G 系列來源：`node "skills\剧本生成技能\G-剧本生成技能\scripts\g-check-prompts.mjs" "<branch>\G-004"`；若已跑過，只核對結果與檔案未變，不重複跑同一驗證器。
 - Seedance 2.5 段級稿（如有）：`python scripts/validate_prompt.py <提示詞.md> --version 2.5 --duration <n> --timeline timed|untimed --json`；交鋒稿 `validate_combat_prompt.py`；2.0 用 `--timeline untimed`。本機若無這些腳本，人工做同結構檢查並記「未提供腳本，人工檢查」，不得寫腳本 PASS。
 - 腳本只檢機械項；空間、因果、表演、對白可讀性、素材控制、載荷污染仍按本文件人工核對。機械項任何 FAIL／未跑未記原因 → `preflight.result` 不得 PASS。
 

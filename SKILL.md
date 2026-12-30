@@ -55,7 +55,7 @@ metadata:
    - `<分支目錄>\T-009\`：`bgmBrief.json`／`bgmResearch.json`／`bgmResearch.md`（BGM 網上調研與選用 Gate）／`bgmLibrarySearch.json`／`bgmLibrarySearch.md`／`bgmLibraryManual.json`／`bgmLibraryManifest.json`／`bgm\library\L*.mp3`（素材庫替換候選）／`bgmPreviewManifest.json`／`bgm\previews\B*.mp3`（≥4 個完整 BGM MP3 試聽候選）／`bgmScorePlan.json`／`bgmScoreBible.md`／`bgm\`（合成或下載的 BGM）／`bgmProvenance.json`、`bgmRecommendations*.json`、`bgmMixPlan.json`、`final_bgm.mp4`／`final_master.mp4`、`covers\`（viral／punch／suspense 等＋`coverSheet.jpg`）、`subtitles\`（可選）、`bgmCoverReport.md`
 3. **命令工作目錄**：cwd = `D:\Los-TELA-WebUI-Windows`，腳本用 `skills\T-telaPipeline\scripts\...` 前綴（V0 同步腳本在 `skills\T-telaPipeline\scripts\projectsSync.mjs`）。
 4. **三個人工 Gate 是硬 Gate**：一采全過、二采全過、超分全過，三次都要**當次**發帶鏡號副本 MP4＋報告給用戶，**等用戶在對話中明確回覆「通過」**才可進入下一步。不得用先前概括授權、不得自行通過。詳見 `references/gate-protocol.md`。
-   - **唯一前置例外（v1.5.0；2026-12-30 用戶定：只有 G 系列）＝G 系列首輪一采台詞審閱版（Step 1Z）**：G 技能（`G-剧情带货15秒技能`，G-002／G-004）把台詞審閱移到 T 一采之後，所以由 G（`<branch>\G-002\script.json`）進來的 branch 且 `approval.status !== "approved"` **第一步走 Step 1Z**：整段一采完成後**不做 T-008 審計**，用 `shotConcat --stage first --segment all --skipAuditGate` 合成 `master_first.mp4`（同時自動生成帶鏡號副本 `T-007\delivery\master_first_labeled.mp4`），**同一回覆**發帶鏡號副本＋逐鏡台詞表（`G-剧情带货15秒技能\scripts\g-dialogue-list.mjs`）。呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采；用戶回覆修改就改 G-002／G-003／G-004 → 只重抽受影響鏡 → 重拼再發；**用戶明確回覆「通過」後**寫 `G-002/script.json.approval.status="approved"`（`g-check-script.mjs` PASS＋sync），然後先至返標準流程：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 Gate 1 → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → T-009。`--skipAuditGate` **只准**用於 Step 1Z 台詞審閱版，其他地方一律禁止。**R 技能（R-remakeWorkflow）不設劇本／台詞審閱版**：R 系列首輪一采完成後直接 T-008 審計，全部 PASS → 合成 `master_first.mp4`（帶鏡號副本）→ Gate 1 發用戶。
+   - **唯一前置例外（v1.5.0；2026-12-30 用戶定：只有 G 系列）＝G 系列首輪一采台詞審閱版（Step 1Z）**：G 技能（`G-剧本生成技能`，G-002／G-004）把台詞審閱移到 T 一采之後，所以由 G（`<branch>\G-002\script.json`）進來的 branch 且 `approval.status !== "approved"` **第一步走 Step 1Z**：整段一采完成後**不做 T-008 審計**，用 `shotConcat --stage first --segment all --skipAuditGate` 合成 `master_first.mp4`（同時自動生成帶鏡號副本 `T-007\delivery\master_first_labeled.mp4`），**同一回覆**發帶鏡號副本＋逐鏡台詞表（`G-剧本生成技能\scripts\g-dialogue-list.mjs`）。呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采；用戶回覆修改就改 G-002／G-003／G-004 → 只重抽受影響鏡 → 重拼再發；**用戶明確回覆「通過」後**寫 `G-002/script.json.approval.status="approved"`（`g-check-script.mjs` PASS＋sync），然後先至返標準流程：Step 2 T-008 逐鏡審計 → Step 3 修 → Step 4 Gate 1 → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → T-009。`--skipAuditGate` **只准**用於 Step 1Z 台詞審閱版，其他地方一律禁止。**R 技能（R-remakeWorkflow）不設劇本／台詞審閱版**：R 系列首輪一采完成後直接 T-008 審計，全部 PASS → 合成 `master_first.mp4`（帶鏡號副本）→ Gate 1 發用戶。
 5. **全程監控直到該階段完成**：生成／審計命令以背景方式執行並**持續輪詢到完成**（job 狀態、日誌、`--list`），不可只提交就回報。T-008 自動準備證據後，必須接著做逐鏡審計，不可只停在生成完成。**但每次母版交付後必須立即結束該回覆（見鐵則 12），不得在同一輪等下一階段。** 若輪詢途中豆包會話已到 2 小時上限而中斷：TELA 本機隊列唔受影響、照跑；用戶下一次喺對話回覆（例「繼續」）時，第一件事跑 `gate.mjs status` 由磁盤（`shotQueue.json`／`master_*.mp4`／`deliveryState.json`／`gateApprovals.json`）接續，唔靠聊天記憶、唔重做已完成階段。
 6. **每步 Projects 同步**：開始前 `pull`，每輪生成／審計／Gate／T-009 後立即 `sync`（`<productSlug>/<videoSlug>/T-00X`），`ok:true` 且 `pushed:true` 才算成功。
 7. **審計標準**：逐幀、不抽樣、產品道具必放大核對（漏檢＝審計失效）；每階段重做全套；Step 5 預設不做（`multiAngleOptimizations: []`）。
@@ -164,7 +164,7 @@ metadata:
 
 依 `references/preflightAndCompliance.md` 對實際提示詞與 TELA assets 跑一次，**不是只抄 R 的 R-005 或 G 的 G-004 結果**：
 
-1. **讀實際輸入**：`T-005\videoPrompts*.json／.md`＋`T-006\telaAssets\`；G 系列（`G-剧情带货15秒技能`，四步流程）無 T-005 時讀 `G-004\videoPrompts.json`／`h3Prompts.md`／`telaAssets\`，並對照 `G-002\script.json`、`G-002\storyboard.*`、`G-003\assets.json`；R 系列無 T-005 時讀 `R-005\...`，對照 `R-003`／`R-004`。兩者皆無 → STOP 交回提示詞階段，不得自創。
+1. **讀實際輸入**：`T-005\videoPrompts*.json／.md`＋`T-006\telaAssets\`；G 系列（`G-剧本生成技能`，四步流程）無 T-005 時讀 `G-004\videoPrompts.json`／`h3Prompts.md`／`telaAssets\`，並對照 `G-002\script.json`、`G-002\storyboard.*`、`G-003\assets.json`；R 系列無 T-005 時讀 `R-005\...`，對照 `R-003`／`R-004`。兩者皆無 → STOP 交回提示詞階段，不得自創。
 2. **跑 Fast Preflight**：A–F 白話預檢 → 十道硬門（逐鏡 H3 的 2.4／2.7 等不適用項寫 `N/A`＋原因；多 CUT 稿按實際核對）→ 機械驗證（T-005 跑 `segmentCheck.mjs`；G-004 核 `g-check-prompts.mjs`；R-005 核 `r-check-prompts.mjs`；2.5 段級稿可用 `validate_prompt.py`／`validate_combat_prompt.py`，本機無腳本如實記「未提供腳本，人工檢查」，不得冒稱 PASS）→ 六雷區合規（提示詞、`<d>` 台詞、畫面文字、產品賣點、負面詞與資產提示詞；官方細則不保證 100% 過審）。
 3. **寫記錄**：`<branch>\T-007\preflightAndCompliance.json`＋`.md`，欄位含 `stage`、`checkedAt`、`promptSource[]`、`promptSha256`、`promptFormat`、`a_f`、`hardGates`、`mechanical`、`complianceReview`（`sixAreas`／`hits`／`result`）、`fixes[]`、`result`。`PASS` 或 `FIXED` 才可進 Step 1；`FAIL` 停止，交回 T-005／T-006 或 G-004／R-005 修正後再驗。
 4. **停止規則**：第一次 PASS 即記錄停止；FAIL 集中修一次，只復跑失敗項＋包絡硬門；未改候選不得重跑同一驗證器。PASS 後提示詞／資產有改，更新 `promptSha256` 並按 `local`（受影響項＋包絡）或 `micro`（只查入口差異）重驗，不沿用舊 PASS。
@@ -188,7 +188,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 
 ### Step 1Z — G 系列首輪一采台詞審閱版（唔做 T-008 審計）★ 只在 G 系列入口用
 
-> **適用（2026-12-30 用戶定：只有 G 系列）**：由 G 技能（`G-剧情带货15秒技能`，G-002／G-004）進來的 branch：`<branch>\G-002\script.json` 存在且 `approval.status !== "approved"`。G 把台詞審閱移到呢一步：**先出片、後審台詞**。
+> **適用（2026-12-30 用戶定：只有 G 系列）**：由 G 技能（`G-剧本生成技能`，G-002／G-004）進來的 branch：`<branch>\G-002\script.json` 存在且 `approval.status !== "approved"`。G 把台詞審閱移到呢一步：**先出片、後審台詞**。
 > **R 技能（R-remakeWorkflow）不設劇本／台詞審閱版**：R 系列首輪一采完成後直接 Step 2 T-008 逐鏡審計，全部 PASS → 合成 `master_first.mp4`（同時自動生成帶鏡號副本 `T-007\delivery\master_first_labeled.mp4`）→ Gate 1 發帶鏡號副本。R 系列唔准用 `--skipAuditGate`。
 > **G 四步流程對照**：`G-001` 梗概（A／B／C＋用戶 Gate）→ `G-002` script／storyboard／asset prompts → `G-003` 資產圖（用戶 Gate）→ `G-004` videoPrompts／h3Prompts／telaAssets；G 沒有 `R-001` 原片，T-009 引用原片時如實標「無原片」。
 > 呢個「台詞審閱版」**唔係三個人工 Gate 之一**：唔可以 `--approve first`、唔可以進二采。用戶回覆修改就按指示改 `G-002／G-003／G-004`——G 系列看片審台詞後除改台詞外，亦可按用戶要求修改劇本／分鏡（加減鏡、改鏡長、改切點、改劇情）：同步改 G-002 `script.json`／`storyboard.json` 同 G-004 `videoPrompts.json`／`h3Prompts.*`／`telaAssets/segments.json`／`telaAssets/prompts/<code>.txt`（重算 17k+5、code；已移除每段 60 秒限制：≤32 鏡＝單一段 A 全片，>32 鏡才按分鏡邊界平均分段）→ 重跑 `g-check-script`／`g-check-storyboard`／`g-check-prompts`（涉及資產或人聲 sampleLine 就加跑 `g-check-assets`）PASS → sync → 只重抽受影響鏡（鏡數／時長／分段變就按新 G-004 重建 shotQueue 分段計畫）→ 重拼再發；**用戶明確回覆「通過」後**寫 `G-002/script.json.approval.status="approved"`，才返 Step 2 標準流程（T-008 審計 → Gate 1 → 二采 → Gate 2 → 超分 → Gate 3 → T-009）。
@@ -214,7 +214,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
    - **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage review --url "<URL>"`（寫 `T-007\deliveryState.json`，記母版 sha256＋帶鏡號副本 displayFile／displaySha256；之後 `gate.mjs status` 會顯示「台詞審閱版已交付、等用戶回覆」）。
    - **逐鏡台詞表**：
      ```powershell
-     node skills\剧本生成技能\G-剧情带货15秒技能\scripts\g-dialogue-list.mjs "<branch>"
+     node skills\剧本生成技能\G-剧本生成技能\scripts\g-dialogue-list.mjs "<branch>"
      ```
      把輸出嘅精簡 Markdown 表（只有兩欄：`鏡號｜台詞`，鏡號用 code 如 A1、A2；無台詞標「（無台詞）」；**唔好加時間碼、角色、shotId**）**原文貼在回覆中**，唔好只給檔案路徑。
    - **話術**：回覆標題／正文必須以「**劇本審計版（第 N 版）**」標明，講明「**G 首輪一采台詞審閱版（唔係 Gate、未做 T-008 審計）**｜N 鏡｜X 幀／X 秒（畫面左上角已標鏡號）」＋「睇完片直接回覆點改（例：A12 台詞改為……；A5 畫面要……）；冇問題就回覆『通過』」。**呢個回覆唔可以寫 approvals／gateApprovals、唔可以開始二采。**
@@ -495,7 +495,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --list
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage first --auto
 # G 系列首輪一采台詞審閱版（Step 1Z；唔做 T-008 審計）：
 node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate
-node skills\剧本生成技能\G-剧情带货15秒技能\scripts\g-dialogue-list.mjs "<branch>"
+node skills\剧本生成技能\G-剧本生成技能\scripts\g-dialogue-list.mjs "<branch>"
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5 --force
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
