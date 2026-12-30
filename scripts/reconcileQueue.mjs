@@ -281,8 +281,8 @@ async function main() {
       log(`段 ${segId} 切分失敗：${e.message}`);
       continue;
     }
-    const splitItems = items;
-    splitItems.forEach((it, i) => {
+    items.forEach((it, i) => {
+      if (!pendingCodes.has(it.code)) return; // 已 done 的鏡（個別重跑過）保持不動
       const dst = expectedFile(it.code, 'upscale');
       copyFileSync(tmpFiles[i], dst);
       const frames = probeFrameCount(dst);
