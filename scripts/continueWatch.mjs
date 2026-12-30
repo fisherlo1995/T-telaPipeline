@@ -370,7 +370,7 @@ function decide(branch, cfg, ev) {
   const pending = completed.find((x) => !sentHas(x.signature));
   if (pending) {
     // 節流：同一階段兩次「继续」最少隔 minGapMinutes（預設 10 分鐘），免鏡頭指紋抖動時連環催。
-    const sameStage = sentList.filter((s) => s.stage === pending.stage && s.status !== 'dry-run');
+    const sameStage = sentListRef.filter((s) => s.stage === pending.stage && s.status !== 'dry-run');
     const lastAt = sameStage.reduce((m, s) => Math.max(m, Date.parse(s.at || '') || 0), 0);
     const minGap = (Number(cfg.minGapMinutes) || 10) * 60 * 1000;
     if (lastAt && now - lastAt < minGap) {
@@ -395,7 +395,7 @@ function decide(branch, cfg, ev) {
   for (const st of STAGES_WATCH) {
     const s = evaluateStall(branch, state, st, cfg);
     if (!s.stalled) continue;
-    if (sentList.some((x) => x.signature === s.signature)) {
+    if (sentHas(s.signature)) {
       out.action = 'none';
       out.reason = `缺口已發過（${s.signature}）→ 不重發：${s.reason}`;
       return out;
