@@ -174,11 +174,37 @@ function whiteboxEvidencePathExists(wbDir, branch, p) {
   return cands.some((f) => existsFile(f));
 }
 // 白模影片站位／鏡頭轉接審計硬閘（2026-12-30 用戶定）：
-// blockingAudit 逐鏡核站位／朝向／左右／無鏡像；transitionAudit 逐相鄰鏡核軸線／視線／位置／動作／無意外鏡像。
+// 先核 auditBasis：審計前必須完整讀過劇本、分鏡、站位鎖（檔案存在＋閱讀摘要非空）；
+// blockingAudit 逐鏡核站位／朝向／左右／無鏡像，並要求 scriptBasis／storyboardBasis／sceneCheck／characterBlocking／sceneVerdict／characterVerdict；
+// transitionAudit 逐相鄰鏡核軸線／視線／位置／動作／無意外鏡像。
 // 缺欄、status 非 PASS、漏鏡／漏轉接、PENDING／FAIL、flags 非 true、證據格不存在 → FAIL，不得入 T-007 <Video 1>。
 export function validateWhiteboxBlockingTransitionAudit(a, wbDir, branch, specShots, fails, report) {
-  const info = { blockingStatus: null, transitionStatus: null, blockingShots: 0, transitions: 0, fails: [] };
+  const info = { auditBasis: null, blockingStatus: null, transitionStatus: null, blockingShots: 0, transitions: 0, fails: [] };
   const fail = (msg) => { addOnce(fails, msg); addOnce(info.fails, msg); };
+  const basis = a?.auditBasis;
+  if (!basis || typeof basis !== 'object') {
+    fail('whiteboxAudit 缺少 auditBasis（白模審計前完整讀劇本＋分鏡＋站位鎖的閱讀依據；2026-12-30 硬閘）');
+  } else {
+    info.auditBasis = { ok: true, scriptFiles: 0, storyboardFiles: 0, blockingLockFiles: 0 };
+    const checkFileList = (key, label) => {
+      const arr = Array.isArray(basis[key]) ? basis[key] : [];
+      info.auditBasis[key] = arr.length;
+      if (!arr.length) { fail(`whiteboxAudit.auditBasis.${key} 為空（必須列出完整讀過的${label}檔）`); return; }
+      for (const p of arr) {
+        if (!nonEmptyStr(p)) fail(`whiteboxAudit.auditBasis.${key} 含空白路徑`);
+        else if (!whiteboxEvidencePathExists(wbDir, branch, p)) fail(`whiteboxAudit.auditBasis.${key} 檔案不存在：${p}`);
+      }
+    };
+    checkFileList('scriptFiles', '劇本');
+    checkFileList('storyboardFiles', '分鏡');
+    checkFileList('blockingLockFiles', '站位鎖／場景鎖');
+    if (basis.readFullScript !== true) fail('whiteboxAudit.auditBasis.readFullScript 必須 true（審計前必須完整讀完全部劇本場次／對白／動作，不可只讀摘要或抽看）');
+    if (basis.readFullStoryboard !== true) fail('whiteboxAudit.auditBasis.readFullStoryboard 必須 true（審計前必須完整讀完全部分鏡鏡序／compositionLock／轉場，不可只讀單鏡）');
+    for (const f of ['scriptReadSummary', 'storyboardReadSummary', 'blockingLockSummary']) {
+      if (!nonEmptyStr(basis[f])) fail(`whiteboxAudit.auditBasis.${f} 缺少／空白（寫出讀完劇本／分鏡／站位鎖後掌握的場景、人物關係、逐鏡要求）`);
+    }
+    if (info.fails.length || !nonEmptyStr(basis.scriptReadSummary) || !nonEmptyStr(basis.storyboardReadSummary) || !nonEmptyStr(basis.blockingLockSummary)) info.auditBasis.ok = false;
+  }
   const blocking = a?.blockingAudit;
   if (!blocking || typeof blocking !== 'object') {
     fail('whiteboxAudit 缺少 blockingAudit（白模逐鏡站位／朝向／左右錨點審計；2026-12-30 硬閘，必須 status=PASS 才可一采）');
