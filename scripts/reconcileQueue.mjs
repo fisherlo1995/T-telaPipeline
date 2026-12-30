@@ -121,6 +121,22 @@ function activeCodesFromJobs(items, activeJobs, promptIdx) {
   return codes;
 }
 
+// 超分會掉少數幀（TELA 超分尾部截斷，實測 -1～-4 幀）→ 容許小偏差，按比例貼合
+function framesTolerance(expected) { return Math.max(4, Math.round(expected * 0.02)); }
+function fitFrames(items, actualTotal) {
+  const expected = items.reduce((s, it) => s + Number(it.frames), 0);
+  if (actualTotal === expected) return items.map((it) => ({ code: it.code, frames: Number(it.frames) }));
+  if (Math.abs(actualTotal - expected) > framesTolerance(expected)) return null;
+  let cum = 0; let prev = 0;
+  return items.map((it) => {
+    cum += Number(it.frames);
+    const b = Math.round((cum / expected) * actualTotal);
+    const n = b - prev;
+    prev = b;
+    return { code: it.code, frames: n };
+  });
+}
+
 function markDone(item, stage, info) {
   const prev = item.stages[stage] || {};
   const history = Array.isArray(prev.history) ? [...prev.history] : [];
