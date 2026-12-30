@@ -226,8 +226,10 @@ export function validateWhiteboxBlockingTransitionAudit(a, wbDir, branch, specSh
       const label = `${sid}（${code}）`;
       if (!it) { fail(`blockingAudit.shots 缺少鏡頭 ${label}`); continue; }
       if (String(it.verdict || '').trim().toUpperCase() !== 'PASS') fail(`blockingAudit ${label} verdict=${it.verdict || '空'}（必須 PASS）`);
-      for (const f of ['cameraSide', 'positionOnScreen', 'facing', 'leftRightCheck', 'notes']) {
-        if (!nonEmptyStr(it[f])) fail(`blockingAudit ${label} 缺少／空白 ${f}（必須按站位鎖填寫）`);
+      if (String(it.sceneVerdict || '').trim().toUpperCase() !== 'PASS') fail(`blockingAudit ${label} sceneVerdict=${it.sceneVerdict || '空'}（場景核對必須 PASS）`);
+      if (String(it.characterVerdict || '').trim().toUpperCase() !== 'PASS') fail(`blockingAudit ${label} characterVerdict=${it.characterVerdict || '空'}（人物站位核對必須 PASS）`);
+      for (const f of ['scriptBasis', 'storyboardBasis', 'sceneCheck', 'characterBlocking', 'cameraSide', 'positionOnScreen', 'facing', 'leftRightCheck', 'notes']) {
+        if (!nonEmptyStr(it[f])) fail(`blockingAudit ${label} 缺少／空白 ${f}（必須對照完整劇本＋分鏡＋站位鎖填寫）`);
       }
       if (it.anchorMatch !== true) fail(`blockingAudit ${label} anchorMatch 必須 true（站位需對上 canonical anchor 錨圖／站位鎖）`);
       if (it.notMirrored !== true) fail(`blockingAudit ${label} notMirrored 必須 true（反打／OTS 左右不可鏡像）`);
