@@ -263,26 +263,25 @@ async function main() {
     if (!existsSync(jobOut)) { log(`段 ${segId}：超分 job ${segJob.id.slice(0, 8)} 輸出檔不存在，跳過`); continue; }
     const totalFrames = items.reduce((s, it) => s + Number(it.frames), 0);
     const actual = probeFrameCount(jobOut);
-    // 只切尚未 done 的鏡；已 done 的鏡（例如個別重跑）保持不動，但切分必須由頭累加
+    // 已 done 的鏡（例如個別重跑）保持不動；切分仍由段頭按全部鏡累加，只落檔未 done 的鏡
     const pendingCodes = new Set(pending.map((it) => it.code));
-    const splitItems = items.filter((it) => pendingCodes.has(it.code));
-    if (!splitItems.length) continue;
-    const fitted = fitFrames(splitItems, actual - items.filter((it) => !pendingCodes.has(it.code)).reduce((s, it) => s + Number(it.frames), 0));
+    const fitted = fitFrames(items, actual);
     if (!fitted) {
       log(`段 ${segId}：超分輸出 ${actual} 幀 ≠ 段合計 ${totalFrames} 幀（超出容差），拒絕切分`);
       continue;
     }
-    changes.push(`段 ${segId} 超分（job ${segJob.id.slice(0, 8)}）→ 切分 ${splitItems.map((it) => it.code).join(',')}`);
+    changes.push(`段 ${segId} 超分（job ${segJob.id.slice(0, 8)}）→ 切分 ${pending.map((it) => it.code).join(',')}`);
     if (DRY) continue;
     const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_${segId}_upscale_${Date.now()}`);
     mkdirSync(tmpDir, { recursive: true });
-    const tmpFiles = splitItems.map((it) => join(tmpDir, `${it.code}.mp4`));
+    const tmpFiles = items.map((it) => join(tmpDir, `${it.code}.mp4`));
     try {
-      splitVideoByFrames(jobOut, fitted.map((f) => ({ code: f.code, frames: f.frames })), tmpFiles);
+      splitVideoByFrames(jobOut, fitted, tmpFiles);
     } catch (e) {
       log(`段 ${segId} 切分失敗：${e.message}`);
       continue;
     }
+    const splitItems = items;
     splitItems.forEach((it, i) => {
       const dst = expectedFile(it.code, 'upscale');
       copyFileSync(tmpFiles[i], dst);
