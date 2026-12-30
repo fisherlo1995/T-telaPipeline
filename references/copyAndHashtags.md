@@ -406,4 +406,4 @@ py -3 skills\S-socialPublish\scripts\preparePublish.py `
 - [ ] `skills\S-socialPublish\scripts\preparePublish.py --title ... --description ... --tags "..."` 執行成功（沒有 `--copyBrief` 參數），各平台 `caption.txt` 末尾剛好 5 個 Hashtag。
 - [ ] 成片／BGM／封面改版後已重建發布包；若最終移除 BGM，所有平台文案／metadata／caption 已清除 BGM 曲名、作者、CC BY attribution 與素材來源，且指向新 `final_master.mp4` 的 hash。
 - [ ] 交付時在報告列出：調研摘要（查詢、候選數量、選用文案模式與來源、選用 trending Hashtag 與證據／URL、否決備註）、最終標題、正文、5 個 hashtag（標角色／理由／熱度證據）、平台與語言版本。
-- [ ] **交付回覆正文已直接以純文字貼出完整文案（標題＋正文全文）與 5 個 Hashtag 一行清單；繁簡雙版兩版都齊、逐字與 `copyBrief.json` 一致；不是只發 `caption.md`／`hashtags.json` 附件或寫「詳見附件」。** 所有 T-009 專案（含修改後重交付）都必須這樣做。
+- [ ] **交付回覆正文已直接以 Markdown 格式貼出完整文案（`**標題：**`＋`**正文：**` 全文）與 `**Hashtag：**` 5 個一行清單；繁簡雙版兩版都齊、逐字與 `copyBrief.json` 一致；不是只發 `caption.md`／`hashtags.json` 附件或寫「詳見附件」。** 所有 T-009 專案（含修改後重交付）都必須這樣做。
