@@ -113,7 +113,10 @@ function registeredBranches() {
 }
 
 // 內容檔靜止時間（忽略日誌／審計代理自身輸出，免自己阻住自己）
-const IGNORE = /\.(log|tmp)$|autoAuditTask\.md$|continueWatch\.json$|continue-watch\.cmd$|autoAudit\.md$/i;
+// 2026-12-31 r48 追加：`autoAudit.hold`、`shotQueue.json`、`deliveryState.json`、`continueHold.json`
+// 全部係「狀態檔」——自動化每輪都會寫（stageState 標 expiredAt、reconcile 回寫狀態），
+// 一唔排除就會出現「自己寫檔 → quiet 計時重置 → 永遠等 10 分鐘」的死循環（漁兵衛 07:38 實測中招）。
+const IGNORE = /\.(log|tmp)$|autoAuditTask\.md$|continueWatch\.json$|continue-watch\.cmd$|autoAudit\.md$|autoAudit\.hold$|continueHold\.json$|shotQueue\.json$|deliveryState\.json$/i;
 function latestContentActivity(branch) {
   let latest = 0;
   const walk = (dir, depth) => {
