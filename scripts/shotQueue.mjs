@@ -1102,4 +1102,8 @@ for (const seg of targets) {
 }
 console.log(`[shotQueue] 完成 ${okCount}/${targets.length} 段（${STAGE_LABEL[stage]}）`);
 listQueue();
-if (okCount < targets.length) process.exitCode = 1;
+// 2026-12-31 修（用戶「唔可以卡住」）：--auto 段流程做完之後，node 仲有 keep-alive socket／timer 未關，
+// 進程唔會自己死，結果留低一個「睇落仲喺生成」的僵屍 watcher（實測 9540 由 23:14 留到 02:47，CPU 只用 0.42s），
+// 而 autoFinish 見到 shotQueue 進程就當「仍有生成進程 → 等」，於是 25 鏡二采永遠審唔到、原對話永遠收唔到「继续」。
+// 所以段流程完結必須明確 exit，唔再靠 event loop 自然清空。
+process.exit(okCount < targets.length ? 1 : 0);
