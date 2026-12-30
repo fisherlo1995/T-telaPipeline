@@ -225,6 +225,49 @@ function cmdAdopt() {
 }
 
 // ── delete ───────────────────────────────────────────────────────────────
+// 2026-12-30 三次修正（用戶追問「孤兒任務為何沒有正確完成後刪除」）：
+//   審計 findings 已經落檔，但起會話的那個 CLI 進程冇收手（卡住／等輸入／殘留 exec 任務），
+//   `doubao delete` 就會一直回 busy → 會話永久留在列表。修法：busy 時先「殺掉屬於這條會話的
+//   CLI 進程」再重試 delete；仍然 busy 才標 [STALE]。
+//   匹配方式（spawn 由 wscript→cmd 起，抓唔到 pid，故用時間窗＋命令列）：
+//     node.exe 且命令列含 doubao CLI 入口，且 CreationDate 落在 spawnedAt 前後 10 分鐘內，
+//     且命令列不含 --resume（回原對話的通知不是審計會話）、不含任何白名單原對話 ID。
+function killCliForRec(rec) {
+  if (DRY) return 0;
+  const spawnMs = Date.parse(rec.spawnedAt || '') || 0;
+  const lo = spawnMs - 90 * 1000;
+  const hi = spawnMs + 10 * 60 * 1000;
+  const ps = [
+    "$out=@()",
+    "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object {",
+    "  $cl = [string]$_.CommandLine",
+    "  if ($cl -notmatch 'run\\.cjs' -and $cl -notmatch 'doubao-cli') { return }",
+    "  if ($cl -match '--resume') { return }",
+    "  $protected = $false",
+    ...Array.from(PROTECTED).map((id) => `  if ($cl -like '*${id}*') { $protected = $true }`),
+    "  if ($protected) { return }",
+    "  $t = ([datetime]$_.CreationDate).ToUniversalTime().ToFileTimeUtc()/10000 - 11644473600000",
+    `  if ($t -lt ${Math.round(lo)} -or $t -gt ${Math.round(hi)}) { return }`,
+    "  $out += $_.ProcessId",
+    "}",
+    "$out -join ','",
+  ].join('\n');
+  let ids = '';
+  try {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, encoding: 'utf8', timeout: 30000 });
+    ids = String(r.stdout || '').trim();
+  } catch { return 0; }
+  if (!ids) return 0;
+  let n = 0;
+  for (const pid of ids.split(',').map((x) => x.trim()).filter(Boolean)) {
+    try {
+      spawnSync('taskkill.exe', ['/PID', pid, '/T', '/F'], { windowsHide: true, encoding: 'utf8', timeout: 20000 });
+      log(`· ${rec.taskId}：已強制結束卡住的審計 CLI 進程 PID ${pid}`);
+      n += 1;
+    } catch {}
+  }
+  return n;
+}
 function deleteOne(st, rec, why) {
   const sid = String(rec.auditConv || '');
   if (!sid) { log(`· ${rec.taskId}：無 auditConv，跳過`); return false; }
@@ -239,18 +282,27 @@ function deleteOne(st, rec, why) {
     return false;
   }
   if (DRY) { log(`（dry-run）會刪 ${sid}「${title}」（${why}）`); return true; }
-  const r = runCli(['delete', sid, '--yes'], 60000);
-  const outText = String(r.out || '');
+  let r = runCli(['delete', sid, '--yes'], 60000);
+  let outText = String(r.out || '');
+  if (r.code !== 0 && /busy|任务运行|任務運行/.test(outText)) {
+    // 殘留任務 → 先殺卡住的 CLI 進程，再試一次刪
+    const killed = killCliForRec(rec);
+    if (killed) {
+      sleep(3000);
+      r = runCli(['delete', sid, '--yes'], 60000);
+      outText = String(r.out || '');
+    }
+  }
   if (r.code !== 0) {
     const busy = /busy|任务运行|任務運行/.test(outText);
     if (busy) {
-      // 會話仍有任務殘留（多為前一次崩潰留下的孤兒任務）→ 標 [STALE]，等它自己結束後由 prune 清
+      // 仍然 busy（進程殺唔到／不屬時間窗）→ 標 [STALE]，每輪 reap 重試
       const staleTitle = `${STALE_PREFIX}${title.replace(PREFIX, '').trim()}`.slice(0, TITLE_MAX + STALE_PREFIX.length).trim();
       if (!title.startsWith(STALE_PREFIX)) runCli(['rename', sid, staleTitle], 60000);
       rec.status = 'stale';
       rec.staleAt = rec.staleAt || new Date().toISOString();
       saveState(st);
-      log(`⚠ ${rec.taskId}：${sid} 仍有任務殘留，已標 [STALE] 待 prune`);
+      log(`⚠ ${rec.taskId}：${sid} 仍有任務殘留（已試殺進程），已標 [STALE] 待 prune`);
       return false;
     }
     log(`✗ ${rec.taskId}：刪 ${sid} 失敗：${outText.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || `exit ${r.code}`}`);
