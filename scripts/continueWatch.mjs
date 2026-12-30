@@ -74,6 +74,23 @@ function readJson(file) { try { return JSON.parse(readFileSync(file, 'utf8')); }
 
 // 原子寫：先寫 .tmp 再 rename。避免斷電／藍屏時留下「檔案長度正確但內容全 0」的設定檔
 // （2026-12-30 事故：4 個分支的 continueWatch.json 全變成 NUL，監控等於失效）
+// 2026-12-31 r48（用戶：「已經過期的必須要有標注，以免之後重複發生問題」）：
+// hold 過期唔可以一聲唔響就靜靜失效——之後有人見到舊 hold 檔，會分唔清「仲封住」定「已解封」，
+// 又或者以為從未封過而重複去審作廢片。過期即寫 expiredAt／expiredNote 留痕（冪等，只寫一次）。
+function markHoldExpired(file, holdObj, nowMs) {
+  if (!holdObj || holdObj.expiredAt) return false;
+  const until = Date.parse(holdObj.until || '') || 0;
+  if (!until || nowMs < until) return false;
+  try {
+    writeJsonAtomic(file, {
+      ...holdObj,
+      expiredAt: new Date(nowMs).toISOString(),
+      expiredNote: '已經過期·已失效（自動審計與「继续」通知恢復；但階段若已標 voided，仍然唔會去審／唔會拼母版）',
+    });
+    return true;
+  } catch { return false; }
+}
+
 function writeJsonAtomic(file, value) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   try {
@@ -409,6 +426,8 @@ function decide(branch, cfg, ev, opts = {}) {
     if (!until || now < until) {
       autoHoldWhy = autoHold.why || '階段暫封';
       for (const s of (autoHold.all ? STAGES_WATCH : (autoHold.stage ? [autoHold.stage] : []))) holdStagesAuto.add(s);
+    } else {
+      markHoldExpired(join(stageDir(branch), 'autoAudit.hold'), autoHold, now);
     }
   }
   if (!ev.stages || !Object.keys(ev.stages).length) { out.reason = 'shotQueue.json 不存在'; return out; }
