@@ -227,7 +227,7 @@ async function main() {
     for (const stage of ['first', 'second']) {
       const cur = item.stages?.[stage];
       if (!cur || cur.status === 'done') continue;
-      if (!['running', 'queued', 'failed', 'pending', 'voided'].includes(String(cur.status))) continue;
+      if (!['running', 'queued', 'failed', 'pending'].includes(String(cur.status))) continue;
       const jobId = String(cur.jobId || cur.batchJobId || '');
       if (!jobId) continue;
       const job = byId.get(jobId);
