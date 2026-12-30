@@ -418,7 +418,7 @@ function decide(branch, cfg, ev) {
     }
     out.action = 'send';
     out.kind = 'stall';
-    out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}全部鏡頭已出片，但${s.pendingAudit.length ? `有 ${s.pendingAudit.length} 鏡未審（${s.pendingAudit.join('、')}）` : ''}${s.masterStale ? '，母版未重拼' : ''}；請續做 T-008 審計、重拼母版並發帶鏡號副本。`;
+    out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}全部鏡頭已出片，但${s.pendingAudit.length ? `有 ${s.pendingAudit.length} 鏡未審（${s.pendingAudit.join('、')}）` : ''}${s.masterStale ? '，母版未重拼' : ''}；請續做 T-008 審計並重拼母版（带镜号副本由「进度／项目处理」控制台对话以卡片交付——本对话只能用文字，发不出媒体卡片，不要假装已发）。`;
     out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', pendingAudit: s.pendingAudit, prompt: out.prompt };
     out.reason = `${s.reason} → 在原對話發一次「${out.prompt.slice(0, 40)}…」叫它續做審計／重拼／交付`;
     return out;
