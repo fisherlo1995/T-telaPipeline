@@ -215,21 +215,37 @@ function auditTaskMd(branch, stage, codes, task) {
 function spawnAuditAgent(branch, stage, codes, task) {
   const entry = cliEntry();
   if (!entry) { log(`✗ ${branch}：找不到豆包 CLI 入口，無法起審計會話`); return null; }
-  const taskFile = join(branch, 'T-007', 'autoAuditTask.md');
   ensureDir(join(branch, 'T-007', 'bg'));
+  // 2026-12-30（B 方案）：一鏡一會話。多鏡塞一份任務書會卡在收串流（零 CPU、零工具調用），
+  // 拆開之後每個會話只有「一鏡 + 內嵌清單」，實測最容易跑得動；併發不設上限（用戶明示）。
+  const list = codes.length ? codes : [];
+  if (list.length > 1 && !DRY) {
+    const out = [];
+    for (const code of list) {
+      const t = spawnAuditAgentOne(branch, stage, [code], task);
+      if (t) out.push({ code, ...t });
+    }
+    const first = out[0] || {};
+    return { spawnedAt: first.spawnedAt || new Date().toISOString(), auditConv: first.auditConv || null, perShot: out };
+  }
+  return spawnAuditAgentOne(branch, stage, list, task);
+}
+
+function spawnAuditAgentOne(branch, stage, codes, task) {
+  const code = codes[0] || 'ALL';
+  const taskFile = join(branch, 'T-007', `autoAuditTask_${code}.md`);
   writeFileSync(taskFile, auditTaskMd(branch, stage, codes, task), 'utf8');
   if (DRY) { log(`（dry-run）會起審計會話：${stage} ${codes.join(',')} task=${task.id}`); return { spawnedAt: new Date().toISOString(), auditConv: null }; }
-  // 2026-12-30：改由 auditSession.mjs 起獨立審計會話（rename 成 [TELA-AUDIT]…，完成後自動 delete）
-  const r = runNode(AUDIT_SESSION, ['spawn', '--branch', branch, '--stage', stage, '--codes', codes.join(','), '--task', task.id], 240000);
+  const r = runNode(AUDIT_SESSION, ['spawn', '--branch', branch, '--stage', stage, '--codes', codes.join(','), '--task', `${task.id}_${code}`, '--task-file', taskFile], 240000);
   const line = (r.out || '').split(/\r?\n/).reverse().find((l) => l.startsWith('AUDIT_SPAWNED'));
   if (r.code !== 0 || !line) {
-    log(`⚠ auditSession spawn 失敗（exit ${r.code}）→ 回退舊路徑：${(r.err || r.out || '').trim().split(/\r?\n/).slice(-1)[0]}`);
-    return spawnAuditAgentLegacy(branch, stage, codes, task);
+    log(`⚠ auditSession spawn 失敗（${code}，exit ${r.code}）：${(r.err || r.out || '').trim().split(/\r?\n/).slice(-1)[0]}`);
+    return null;
   }
   let info = {};
   try { info = JSON.parse(line.slice('AUDIT_SPAWNED '.length)); } catch {}
-  branchLog(branch, `審計會話啟動：stage=${stage} codes=${codes.join(',')} task=${task.id} conv=${info.auditConv || '-'}`);
-  return { spawnedAt: new Date().toISOString(), auditConv: info.auditConv || null };
+  branchLog(branch, `審計會話啟動：stage=${stage} code=${code} task=${task.id}_${code} conv=${info.auditConv || '-'}`);
+  return { spawnedAt: new Date().toISOString(), auditConv: info.auditConv || null, taskFile };
 }
 
 function spawnAuditAgentLegacy(branch, stage, codes, task) {
