@@ -264,6 +264,7 @@ function evaluateBranch(branch) {
   for (const stage of STAGES) {
     let done = 0, latestShot = 0;
     const pending = [];
+    const pendingSigParts = [];
     let unfinished = false;
     for (const it of state.items) {
       const info = it.stages?.[stage] || {};
@@ -272,7 +273,12 @@ function evaluateBranch(branch) {
       try { latestShot = Math.max(latestShot, statSync(info.file).mtimeMs, Date.parse(info.finishedAt || '') || 0); } catch {}
       let passed = false;
       try { passed = lib?.shotAuditPassed ? !!lib.shotAuditPassed(branch, it.code, stage) : info.audit?.status === 'done'; } catch { passed = false; }
-      if (!passed) pending.push(it.code);
+      if (!passed) {
+        pending.push(it.code);
+        // 2026-12-30 修：簽名只算「待審鏡自己」的指紋（鏡號＋該鏡檔案 mtime），
+        // 唔再用整段 latestShot——否則同段其他鏡落片會令簽名一變、防重複守門失效（B14 開咗兩條會話）。
+        try { pendingSigParts.push(`${it.code}@${Math.round(statSync(info.file).mtimeMs)}`); } catch { pendingSigParts.push(`${it.code}@0`); }
+      }
     }
     const master = join(branch, 'T-007', `master_${stage}.mp4`);
     const masterExists = existsSync(master);
