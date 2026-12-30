@@ -1,0 +1,371 @@
+#!/usr/bin/env node
+// autoFinish.mjs — 重抽後「自動審計 → 自動合併母版 → 自動在原對話發繼續」（2026-12-30 用戶定）
+//
+// 解決的缺口：重抽鏡出片後，如果冇人做 T-008 審計，母版就永遠唔會重拼，
+// 而 continueWatch 只認「母版完成」→ 永不發繼續 → 項目永久空轉。
+//
+// 每 2 分鐘（計劃任務 TELA-AutoFinish）掃一次已登記分支，對每個階段做：
+//   A. 該階段全部鏡頭已 done、有鏡頭未審計 PASS：
+//      1) 無 shotQueue／telaGenerate 進程、無審計代理在跑、內容檔靜止 ≥ quiet（預設 120s）；
+//      2) 寫 <branch>\T-007\autoAuditTask.md（逐鏡審計任務書：讀 SKILL Step 2／audit-guide、
+//         逐張看 sheets、補跑 prepareAudit、寫 auditFindings.json＋report、跑 auditIntegrityCheck；
+//         **禁止**合併母版／禁止發訊息／禁止 approve／禁止重抽）；
+//      3) 用豆包 CLI 起一個獨立「審計代理」對話（隱藏背景，不出現在用戶原對話），
+//         只做審計，唔會干擾原對話。
+//   B. 該階段全部鏡頭已 done 且**全部審計 PASS**、但母版未重拼 → 自動跑 shotConcat --segment all
+//      （母版保持乾淨、自動出帶鏡號審計副本）。
+//   C. 合併成功後立即跑 continueWatch run --folder，令「继续」即時發回原對話（Gate 交付）。
+//   D. 審計代理判定 FAIL（或重試 2 次仍未 PASS）→ 立即 continueWatch run --folder --force 通知原對話處理重抽。
+//
+// 用法：
+//   node autoFinish.mjs scan [--folder "<分支>"] [--dry-run] [--quiet 120] [--maxAttempts 2]
+//   node autoFinish.mjs status
+//   node autoFinish.mjs reset --folder "<分支>"      # 清該分支的自動審計記錄
+//
+// 日誌：<TELA_HOME>\state\autoFinish\autoFinish.log（每輪摘要）
+//       <branch>\T-007\autoAudit.log（審計代理 stdout/stderr）
+//       <branch>\T-007\autoAuditTask.md（餵給審計代理的任務書）
+
+import {
+  existsSync, mkdirSync, readFileSync, writeFileSync, statSync, appendFileSync,
+  readdirSync, renameSync, rmSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const STAGES = ['first', 'second', 'upscale'];
+const STAGE_LABEL = { first: '一采', second: '二采', upscale: '超分' };
+
+function parseArgs(argv) {
+  const out = {};
+  const list = [...argv];
+  while (list.length) {
+    const item = list.shift();
+    if (!item.startsWith('--')) { if (!out._cmd) out._cmd = item; continue; }
+    let key = item.slice(2); let value;
+    const eq = key.indexOf('=');
+    if (eq >= 0) { value = key.slice(eq + 1); key = key.slice(0, eq); }
+    else if (list.length && !list[0].startsWith('--')) value = list.shift();
+    else value = true;
+    out[key] = value;
+  }
+  return out;
+}
+const args = parseArgs(process.argv.slice(2));
+const cmd = args._cmd || 'scan';
+const DRY = !!args['dry-run'];
+
+const homeCandidates = [process.env.TELA_PIPELINE_HOME, 'D:\\Los-TELA-WebUI-Windows', resolve(here, '..', '..', '..')].filter(Boolean);
+const TELA_HOME = homeCandidates.find((p) => existsSync(join(p, 'skills'))) || resolve(here, '..', '..', '..');
+const STATE_DIR = join(TELA_HOME, 'state', 'autoFinish');
+const STATE_FILE = join(STATE_DIR, 'state.json');
+const LOG_FILE = join(STATE_DIR, 'autoFinish.log');
+const REGISTRY_FILE = join(TELA_HOME, 'state', 'continueWatch', 'registry.json');
+const CONCAT = join(here, 'shotConcat.mjs');
+const CONTINUE = join(here, 'continueWatch.mjs');
+const LAUNCH_VBS = join(here, 'launchHidden.vbs');
+
+const CLI_ENTRY_CANDIDATES = [
+  process.env.DOUBAO_CLI_ENTRY,
+  join(dirname(process.execPath), 'node_modules', '@bytedance', 'doubao-cli', 'scripts', 'run.cjs'),
+  'C:\\Users\\USER\\AppData\\Local\\Doubao\\User Data\\sandbox_runtime\\bases\\443d029cf52a32ab98529bf54f395ce1\\node\\node_modules\\@bytedance\\doubao-cli\\scripts\\run.cjs',
+].filter(Boolean);
+function cliEntry() { return CLI_ENTRY_CANDIDATES.find((x) => existsSync(x)) || null; }
+
+let lib = null;
+try { lib = await import(pathToFileURL(join(here, 'shotPlanLib.mjs')).href); } catch { lib = null; }
+
+// ── 小工具 ────────────────────────────────────────────────────────────────
+function ensureDir(d) { if (!existsSync(d)) mkdirSync(d, { recursive: true }); }
+function readJson(f) { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }
+function writeJsonAtomic(f, v) {
+  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
+  try { writeFileSync(tmp, JSON.stringify(v, null, 2), 'utf8'); renameSync(tmp, f); }
+  catch (e) { try { rmSync(tmp, { force: true }); } catch {} throw e; }
+}
+function log(line) {
+  const s = `[${new Date().toISOString()}] ${line}`;
+  console.log(s);
+  if (DRY) return;
+  try { ensureDir(STATE_DIR); appendFileSync(LOG_FILE, s + '\n'); } catch {}
+}
+function branchLog(branch, line) {
+  try { appendFileSync(join(branch, 'T-007', 'autoAudit.log'), `\n[autoFinish ${new Date().toISOString()}] ${line}\n`); } catch {}
+}
+function normPath(p) {
+  return String(p || '').replace(/\//g, '\\').toLowerCase().replace(/^d:\\los-tela-webui-windows\\projects\\/, 'e:\\projects\\');
+}
+function loadState() {
+  const s = readJson(STATE_FILE) || {};
+  s.version = 1; s.branches = s.branches || {};
+  return s;
+}
+function saveState(s) { ensureDir(STATE_DIR); writeJsonAtomic(STATE_FILE, s); }
+function registeredBranches() {
+  const r = readJson(REGISTRY_FILE) || {};
+  return [...new Set((r.branches || []).map((b) => resolve(b)))];
+}
+
+// 內容檔靜止時間（忽略日誌／審計代理自身輸出，免自己阻住自己）
+const IGNORE = /\.(log|tmp)$|autoAuditTask\.md$|continueWatch\.json$|continue-watch\.cmd$|autoAudit\.md$/i;
+function latestContentActivity(branch) {
+  let latest = 0;
+  const walk = (dir, depth) => {
+    if (depth > 4 || !existsSync(dir)) return;
+    let entries; try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (/^bg$/i.test(e.name) || /^plans$/i.test(e.name)) continue;
+        walk(p, depth + 1); continue;
+      }
+      if (!e.isFile() || IGNORE.test(e.name)) continue;
+      try { const m = statSync(p).mtimeMs; if (m > latest) latest = m; } catch {}
+    }
+  };
+  for (const sub of ['T-007', 'T-008', 'T-009']) walk(join(branch, sub), 0);
+  return latest;
+}
+
+function nodeProcs() {
+  if (process.platform !== 'win32') return [];
+  try {
+    const ps = "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { $_.ProcessId.ToString() + '|' + $_.CommandLine }";
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+    return String(r.stdout || '').split(/\r?\n/).filter(Boolean).map((l) => {
+      const i = l.indexOf('|');
+      return { pid: l.slice(0, i).trim(), cmd: l.slice(i + 1) };
+    });
+  } catch { return []; }
+}
+function activeGeneration(branch) {
+  const key = normPath(branch).replace(/\\+$/, '');
+  return nodeProcs().filter((x) => /shotQueue|telaGenerate|secondBatch/.test(x.cmd) && normPath(x.cmd).includes(key));
+}
+function activeAuditAgent(branch) {
+  const key = normPath(branch).replace(/\\+$/, '');
+  return nodeProcs().filter((x) => /run\.cjs|doubao-cli/.test(x.cmd) && normPath(x.cmd).includes(key));
+}
+
+// ── 審計代理 ──────────────────────────────────────────────────────────────
+function auditTaskMd(branch, stage, codes, task) {
+  const label = STAGE_LABEL[stage] || stage;
+  return `# 自動 T-008 審計任務（autoFinish.mjs 產生，${new Date().toISOString()}）
+
+分支目錄：\`${branch}\`
+階段：\`${stage}\`（${label}）
+待審鏡頭：${codes.join('、')}（共 ${codes.length} 鏡）
+本次任務 ID：\`${task.id}\`
+
+## 你係 T-008 逐鏡審計代理，只做審計，唔好做其他嘢
+
+先完整讀：
+- \`${TELA_HOME}\\skills\\T-telaPipeline\\SKILL.md\` 的 Step 2「逐鏡審計（T-008）」
+- \`${TELA_HOME}\\skills\\T-telaPipeline\\references\\audit-guide.md\`
+- \`${TELA_HOME}\\skills\\T-telaPipeline\\references\\knownIssuesPrevention.md\`（如存在）
+- \`${TELA_HOME}\\skills\\T-telaPipeline\\references\\crossShotConsistencyMatrix.md\`（如存在）
+
+然後對上述每一鏡：
+
+1. 證據齊備性：\`${branch}\\T-008\\shots\\<code>\\\` 內 \`auditContext.md\`、\`sheets\\\` 必須存在且**不早於**該鏡成片檔（\`T-007\\<code>.mp4\` 或該階段對應檔）。缺失或過期 → 先跑（cwd = \`${TELA_HOME}\`）：
+   \`\`\`
+   py -3 skills\\T-telaPipeline\\scripts\\prepareAudit.py --video "<該鏡成片絕對路徑>" --projectDir "${branch}" --asr
+   \`\`\`
+   粵語專案（\`R-005\\telaAssets\\segments.json\` 的 language 以 \`yue\` 開頭；或 \`G-00x\` 同類）額外加 \`--asrModel large-v3-turbo --asrLanguage yue\`。
+2. 逐張 Read 看 \`sheets\\\` 內每一張聯繫表（每格都要看），需要時看 \`frames\\\` 原幀；產品／道具／插接動作必須裁切放大核對並存 \`evidence\\\`。
+3. 按 SKILL Step 2 清單逐項核（人臉崩潰、身份服裝、動作解剖、場景、道具、物理、跨鏡、風格、技術瑕疵、文字 Logo、廣告法、提示詞一致性、音訊、敘事、真人感、表演、台詞合理性、口型、粵語 ASR 對白）。
+4. 寫 \`${branch}\\T-008\\shots\\<code>\\auditFindings.json\`：\`verdict\` 只可 \`"PASS"\` 或 \`"FAIL"\`；必須有 \`summary\`、\`coverage\`（sheetsReviewed/sheetsTotal/framesReviewed/framesTotal/audioChecked/asrChecked）、\`issues\`、\`dialogueReview\`、\`audioReview\`、\`faceCrashReview\`，FAIL 時 \`issues\` 要寫清根因六類之一與修正方向。
+   **冇逐張看過 sheet 就寫 PASS ＝ 造假，禁止**；任何一項唔確定 → 判 FAIL。
+5. 出報告：\`node skills\\T-telaPipeline\\scripts\\renderAuditReport.mjs --auditDir "<該鏡審計目錄>"\`
+6. 全部鏡審完 → 跑完整性硬閘：
+   \`node skills\\T-telaPipeline\\scripts\\auditIntegrityCheck.mjs --folder "${branch}" --stage ${stage}\`
+   並把結果寫入 \`T-008\\autoAudit_${stage}_${task.id}.json\`（含每鏡 verdict 與 integrity 結果）。
+
+## 硬性禁止
+
+- **禁止**跑 \`shotConcat\`／合併母版（由 autoFinish 統一處理）。
+- **禁止**發任何對話訊息、禁止 \`gate.mjs deliver\`／\`gate.mjs record\`、禁止 \`shotQueue --approve\`。
+- **禁止**重抽、禁止改提示詞、禁止改 \`shotQueue.json\`、禁止殺進程、禁止取消 job。
+- 只可以新增／更新 \`T-008\` 下的審計產物。
+
+完成後在最後一行輸出：
+\`AUTO_AUDIT_DONE ${task.id} ${codes.map((c) => `${c}:?`).join(' ')}\`
+（把 ? 換成實際 PASS／FAIL）。
+`;
+}
+
+function spawnAuditAgent(branch, stage, codes, task) {
+  const entry = cliEntry();
+  if (!entry) { log(`✗ ${branch}：找不到豆包 CLI 入口，無法起審計代理`); return null; }
+  const taskFile = join(branch, 'T-007', 'autoAuditTask.md');
+  ensureDir(join(branch, 'T-007', 'bg'));
+  writeFileSync(taskFile, auditTaskMd(branch, stage, codes, task), 'utf8');
+  const bgCmd = join(branch, 'T-007', 'bg', `auto-audit-${stage}-${task.id}.cmd`);
+  const logPath = join(branch, 'T-007', 'autoAudit.log');
+  const prompt = `Read and follow the task file "${taskFile}" exactly (T-008 shot audit). Full auto, no questions.`;
+  const cmdText = [
+    '@echo off',
+    'chcp 65001 >nul',
+    `cd /d "${TELA_HOME}"`,
+    `echo [auto-audit ${stage} ${codes.join(',')}] start %DATE% %TIME% >> "${logPath}"`,
+    `"${process.execPath}" "${entry}" -p "${prompt.replace(/"/g, '')}" --output-format json --permission-mode always_allow -C "${TELA_HOME}" >> "${logPath}" 2>&1`,
+    `echo [auto-audit ${stage} ${codes.join(',')}] exit=%ERRORLEVEL% %DATE% %TIME% >> "${logPath}"`,
+    '',
+  ].join('\r\n');
+  writeFileSync(bgCmd, cmdText, 'utf8');
+  if (DRY) { log(`（dry-run）會起審計代理：${stage} ${codes.join(',')} → ${bgCmd}`); return { pid: null }; }
+  const r = spawnSync('wscript.exe', ['//B', '//Nologo', LAUNCH_VBS, bgCmd], { windowsHide: true, encoding: 'utf8' });
+  if (r.error) { log(`✗ 起審計代理失敗：${r.error.message}`); return null; }
+  branchLog(branch, `審計代理啟動：stage=${stage} codes=${codes.join(',')} task=${task.id}`);
+  return { spawnedAt: new Date().toISOString() };
+}
+
+// ── 主流程 ────────────────────────────────────────────────────────────────
+function evaluateBranch(branch) {
+  const qf = join(branch, 'T-007', 'shotQueue.json');
+  const state = readJson(qf);
+  if (!state || !Array.isArray(state.items) || !state.items.length) return [];
+  const out = [];
+  for (const stage of STAGES) {
+    let done = 0, latestShot = 0;
+    const pending = [];
+    let unfinished = false;
+    for (const it of state.items) {
+      const info = it.stages?.[stage] || {};
+      if (info.status !== 'done' || !info.file || !existsSync(info.file)) { unfinished = true; continue; }
+      done += 1;
+      try { latestShot = Math.max(latestShot, statSync(info.file).mtimeMs, Date.parse(info.finishedAt || '') || 0); } catch {}
+      let passed = false;
+      try { passed = lib?.shotAuditPassed ? !!lib.shotAuditPassed(branch, it.code, stage) : info.audit?.status === 'done'; } catch { passed = false; }
+      if (!passed) pending.push(it.code);
+    }
+    const master = join(branch, 'T-007', `master_${stage}.mp4`);
+    const masterExists = existsSync(master);
+    let masterMtime = 0;
+    try { if (masterExists) masterMtime = statSync(master).mtimeMs; } catch {}
+    const masterStale = !masterExists || masterMtime + 3000 < latestShot;
+    out.push({ stage, total: state.items.length, done, unfinished, pending, masterExists, masterStale, latestShot, masterMtime });
+  }
+  return out;
+}
+
+function runNode(script, argv, timeoutMs = 20 * 60 * 1000) {
+  const r = spawnSync(process.execPath, [script, ...argv], { cwd: TELA_HOME, encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
+  return { code: r.status, out: String(r.stdout || ''), err: String(r.stderr || '') };
+}
+
+function concatMaster(branch, stage) {
+  log(`→ 合併母版：${branch}／${STAGE_LABEL[stage]}`);
+  const r = runNode(CONCAT, ['--folder', branch, '--stage', stage, '--segment', 'all']);
+  const tail = (r.out + r.err).trim().split(/\r?\n/).slice(-6).join(' | ');
+  if (r.code !== 0) { log(`✗ 合併失敗（exit ${r.code}）：${tail}`); branchLog(branch, `合併母版失敗 exit=${r.code}：${tail}`); return false; }
+  log(`✓ 母版已重拼：${branch}／${STAGE_LABEL[stage]}｜${tail}`);
+  branchLog(branch, `母版已重拼：${stage}`);
+  return true;
+}
+
+function pingContinue(branch, force = false) {
+  const argv = ['run', '--folder', branch];
+  if (force) argv.push('--force');
+  const r = runNode(CONTINUE, argv, 5 * 60 * 1000);
+  const line = (r.out + r.err).trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || '';
+  log(`  繼續通知：${line}`);
+}
+
+function scanBranch(branch, quietMs, maxAttempts, st) {
+  const items = evaluateBranch(branch);
+  if (!items.length) return;
+  st.branches[branch] = st.branches[branch] || {};
+  const local = st.branches[branch];
+  for (const x of items) {
+    if (x.unfinished) continue;
+    const needAudit = x.pending.length > 0;
+    if (!needAudit && !x.masterStale) {
+      if (local[x.stage]?.status === 'done') { delete local[x.stage]; }
+      continue;
+    }
+    // 母版要重拼但審計已全 PASS → 直接合併（純機械，不需代理）
+    if (!needAudit && x.masterStale) {
+      if (DRY) { log(`（dry-run）會合併 ${branch}／${STAGE_LABEL[x.stage]}（審計已全 PASS、母版過期）`); continue; }
+      if (concatMaster(branch, x.stage)) { pingContinue(branch); local[x.stage] = { status: 'merged', at: new Date().toISOString() }; saveState(st); }
+      continue;
+    }
+    // 有待審鏡頭
+    const gen = activeGeneration(branch);
+    if (gen.length) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：仍有生成進程（${gen.map((g) => g.pid).join(',')}）→ 等`); continue; }
+    const agent = activeAuditAgent(branch);
+    if (agent.length) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：審計代理進行中（${agent.map((g) => g.pid).join(',')}）→ 等`); continue; }
+    const lastAct = latestContentActivity(branch);
+    const idle = lastAct ? Date.now() - lastAct : Infinity;
+    if (idle < quietMs) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：內容檔 ${Math.round(idle / 1000)}s 前仍在動 → 等（門檻 ${Math.round(quietMs / 1000)}s）`); continue; }
+    const sig = `${x.stage}|${x.pending.join(',')}|${Math.round(x.latestShot)}`;
+    const rec = local[x.stage] || {};
+    if (rec.sig === sig && rec.status === 'spawned') {
+      const age = Date.now() - Date.parse(rec.at || '');
+      if (age < 15 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：審計代理已於 ${rec.at} 啟動，等結果`); continue; }
+    }
+    if (rec.sig !== sig) { local[x.stage] = { attempts: 0 }; }
+    const attempts = (local[x.stage].attempts || 0);
+    if (attempts >= maxAttempts) {
+      log(`✗ ${branch}／${STAGE_LABEL[x.stage]}：已試 ${attempts} 次仍未全 PASS（未審：${x.pending.join('、')}）→ 交回原對話`);
+      branchLog(branch, `自動審計重試耗盡（${attempts} 次），未審：${x.pending.join('、')}，交回原對話處理`);
+      if (!DRY) { pingContinue(branch, true); local[x.stage] = { ...local[x.stage], status: 'gaveUp', at: new Date().toISOString() }; saveState(st); }
+      continue;
+    }
+    const task = { id: `af${Date.now().toString(36)}`, stage: x.stage, codes: x.pending };
+    log(`→ ${branch}／${STAGE_LABEL[x.stage]}：${x.pending.length} 鏡待審（${x.pending.join('、')}）→ 起審計代理 ${task.id}（第 ${attempts + 1} 次）`);
+    const res = spawnAuditAgent(branch, x.stage, x.pending, task);
+    if (res) {
+      local[x.stage] = { sig, status: 'spawned', at: res.spawnedAt || new Date().toISOString(), attempts: attempts + 1, taskId: task.id, codes: x.pending };
+      if (!DRY) saveState(st);
+    }
+  }
+}
+
+function cmdScan() {
+  const quietMs = (Number(args.quiet) || 120) * 1000;
+  const maxAttempts = Number(args.maxAttempts) || 2;
+  const branches = args.folder ? [resolve(String(args.folder))] : registeredBranches();
+  if (!branches.length) { log('[autoFinish] 沒有已登記分支'); return; }
+  const st = loadState();
+  for (const b of branches) {
+    if (!existsSync(join(b, 'T-007'))) continue;
+    try { scanBranch(b, quietMs, maxAttempts, st); } catch (e) { log(`✗ ${b}：${e.message}`); }
+  }
+  if (!DRY) saveState(st);
+}
+
+function cmdStatus() {
+  const st = loadState();
+  const branches = registeredBranches();
+  console.log(`狀態檔：${STATE_FILE}`);
+  for (const b of branches) {
+    const local = st.branches[b] || {};
+    const items = evaluateBranch(b);
+    console.log(`\n${b}`);
+    for (const x of items) {
+      if (!x.done) continue;
+      const tag = x.unfinished ? '生成中' : (x.pending.length ? `待審 ${x.pending.join('、')}` : '審計全 PASS');
+      const master = x.masterStale ? '母版需重拼' : '母版 OK';
+      const rec = local[x.stage];
+      console.log(`  [${STAGE_LABEL[x.stage]}] ${x.done}/${x.total}｜${tag}｜${master}${rec ? `｜代理狀態 ${rec.status}${rec.attempts ? `×${rec.attempts}` : ''}${rec.at ? ` @${rec.at}` : ''}` : ''}`);
+    }
+  }
+}
+
+function cmdReset() {
+  const b = resolve(String(args.folder || ''));
+  const st = loadState();
+  delete st.branches[b];
+  saveState(st);
+  console.log(`[autoFinish] 已清 ${b} 的自動審計記錄`);
+}
+
+switch (cmd) {
+  case 'scan': cmdScan(); break;
+  case 'status': cmdStatus(); break;
+  case 'reset': cmdReset(); break;
+  default: console.error(`未知指令：${cmd}`); process.exit(1);
+}
