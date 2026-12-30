@@ -838,7 +838,13 @@ for (const it of selected) {
 // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：逐鏡 integrity 之前先對 T-003 全部分鏡核白模／提示詞／shotQueue；
 // 白模是一采生成輸入，只在 stage=first 強制；二采／超分沿用已批准上游，不重驗白模，但仍核目標分鏡／佇列／提示詞全集。
 // 任何一鏡缺失 → 覆蓋 FAIL，overall 一律 FAIL（避免「只審已入佇列鏡頭」的自洽 PASS）。
-const storyboardCoverage = evaluateStoryboardCoverage(branch, { stage, scope: 'production', write: true, skipWhitebox: stage !== 'first' });
+// 2026-12-30 用戶定（與 shotConcat 同口徑）：白模 blocking／transition 屬生成前硬閘；若該階段已由用戶 approve，
+// 重拼既有母版只復原成果，不得再被事後補審的白模 FAIL 卡死（降級為警告；未 approve 時仍強制）。
+const stageApproved = Boolean(queue.approvals && queue.approvals[stage] && queue.approvals[stage].approvedAt);
+const storyboardCoverage = evaluateStoryboardCoverage(branch, { stage, scope: 'production', write: true, skipWhitebox: stage !== 'first' || stageApproved });
+if (stage === 'first' && stageApproved && storyboardCoverage.whitebox && storyboardCoverage.whitebox.skipped) {
+  console.warn('[auditIntegrity] ⚠ 一采階段已 approve（' + queue.approvals[stage].approvedAt + '）→ 白模審計閘降級為警告、不阻斷母版重拼；原始白模 FAIL 仍保留於 T-004/whitebox/whiteboxAudit.json');
+}
 const coverageOk = storyboardCoverage.overall === 'PASS';
 if (!coverageOk) console.error(`[auditIntegrity] 目標分鏡全集覆蓋硬閘 FAIL：${storyboardCoverage.fails.join('；')}`);
 

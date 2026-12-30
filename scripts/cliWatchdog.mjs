@@ -43,7 +43,7 @@ Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object {
 $out | ConvertTo-Json -Compress -Depth 3
 `;
 
-export function findHungCli({ minAgeMinutes = 10, maxCpuSeconds = 8 } = {}) {
+export function findHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20 } = {}) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript(minAgeMinutes, maxCpuSeconds)], {
     windowsHide: true, encoding: 'utf8', timeout: 40000,
   });
@@ -55,7 +55,7 @@ export function findHungCli({ minAgeMinutes = 10, maxCpuSeconds = 8 } = {}) {
   } catch { return []; }
 }
 
-export function reapHungCli({ minAgeMinutes = 10, maxCpuSeconds = 8, resumeOnly = false, dryRun = false } = {}) {
+export function reapHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20, resumeOnly = false, dryRun = false } = {}) {
   const hung = findHungCli({ minAgeMinutes, maxCpuSeconds }).filter((h) => (resumeOnly ? h.isResume : true));
   const killed = [];
   for (const h of hung) {
@@ -79,8 +79,8 @@ function main() {
     process.exit(2);
   }
   const opts = {
-    minAgeMinutes: Number(pick('--minAge', 10)),
-    maxCpuSeconds: Number(pick('--maxCpu', 8)),
+    minAgeMinutes: Number(pick('--minAge', 40)),
+    maxCpuSeconds: Number(pick('--maxCpu', 20)),
     resumeOnly: a.includes('--resumeOnly'),
     dryRun: a.includes('--dry-run'),
   };
