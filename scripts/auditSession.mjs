@@ -20,7 +20,7 @@
 //   node auditSession.mjs notify --conv <原對話ID> --prompt "…" [--dry-run]
 //   node auditSession.mjs prune  [--staleHours 24] [--dry-run]
 // 輸出：state/auditSessions/sessions.json、state/auditSessions/auditSessions.log
-import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
