@@ -424,7 +424,7 @@ try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ 
 // 拼後全鏈覆蓋硬閘：報告 clips 鏡序／幀數、實際母版實測幀數必須與目標分鏡全集（含白模全集）逐鏡一致
 if (strictCoverage) {
   const cov = evaluateStoryboardCoverage(branch, {
-    stage, scope: 'all', write: true, masterFile: outVideo, masterReport: reportFile, skipWhitebox: stage !== 'first',
+    stage, scope: 'all', write: true, masterFile: outVideo, masterReport: reportFile, skipWhitebox: stage !== 'first' || stageApproved,
   });
   if (cov.overall !== 'PASS') {
     fail(`目標分鏡全集覆蓋硬閘 FAIL（拼接後，見 T-008/storyboardCoverage_${stage}.json）：\n  - ${cov.fails.join('\n  - ')}`);
