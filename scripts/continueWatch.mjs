@@ -439,6 +439,8 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
   // 改為：寫臨時 VBS → wscript（style 0 隱藏）→ cmd.exe /d /s /c "… >> branchLog 2>&1" → node run.cjs → doubao.exe，
   // 整棵進程樹都在隱藏 console 內（實測：無視窗、日誌完整、父進程退出後仍續跑）。
   const logPath = branchLog(branch);
+  // 打標記：之後 reconcileSent 用佢切出「今次發送之後」的日誌段判斷成功與否
+  try { appendFileSync(logPath, `\n[continueWatch ${entry.at}] SEND stage=${entry.stage || '-'} sig=${entry.signature || '-'}\n`); } catch {}
   const q = (s) => `"${String(s).replace(/"/g, '')}"`;
   const cmdline = [q(process.execPath), q(cliEntry()), ...cliArgs.map(q)].join(' ') + ` >> ${q(logPath)} 2>&1`;
   const vbsPath = join(STATE_DIR, `launch-${process.pid}-${Date.now()}.vbs`);
@@ -470,6 +472,65 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
 }
 
 function logWatch(line) { try { ensureDir(STATE_DIR); appendFileSync(WATCH_LOG, line + '\n'); } catch {} }
+
+// ── 發送結果核對（2026-12-31 用戶「唔好再發生」）──────────────────────────────
+// 事故：19:05–19:31 一連 5 次「继续」、20:24 第 6 次，全部只記 status='spawned' 就當已發，
+// 從來冇人事後核對原對話有冇真係收到／有冇真係回。結果草船原對話一直卡、帶鏡號副本冇送到，
+// 而監控仍以為「已發過 → 不重發」，用戶只能自己發現。
+// 修法：每次發送前向 continueWatch.log 打一行 `[continueWatch <at>] SEND …` 標記；
+// 之後每輪用該標記之後的日誌判斷：見到 cli_task_finished＋code ok＝done；超 20 分鐘仍未完成＝stuck。
+function readTail(file, bytes = 60000) {
+  try {
+    const st = statSync(file);
+    const len = Math.min(bytes, st.size);
+    if (!len) return '';
+    const fd = openSync(file, 'r');
+    const buf = Buffer.alloc(len);
+    try { readSync(fd, buf, 0, len, st.size - len); } finally { closeSync(fd); }
+    return buf.toString('utf8');
+  } catch { return ''; }
+}
+function reconcileSent(branch, cfg) {
+  const sent = Array.isArray(cfg.sent) ? cfg.sent : [];
+  const pending = sent.filter((e) => e.status === 'spawned' && e.at);
+  if (!pending.length) return false;
+  const tail = readTail(branchLog(branch));
+  let changed = false;
+  for (const e of pending) {
+    const mark = `[continueWatch ${e.at}] SEND`;
+    const idx = tail.lastIndexOf(mark);
+    if (idx < 0) continue; // 舊記錄（未打標記）→ 不動，交人手
+    const seg = tail.slice(idx + mark.length);
+    if (/cli_task_finished/.test(seg)) {
+      const ok = /"code"\s*:\s*"ok"/.test(seg.slice(seg.lastIndexOf('cli_task_finished')));
+      e.status = ok ? 'done' : 'failed';
+      e.verifiedAt = nowIso();
+      changed = true;
+      continue;
+    }
+    const ageMin = (nowMs() - (Date.parse(e.at) || nowMs())) / 60000;
+    if (ageMin > 20) {
+      e.status = 'stuck';
+      e.verifiedAt = nowIso();
+      e.why = `發送後 ${Math.round(ageMin)} 分鐘未見 cli_task_finished（原對話可能被卡住的 turn 堵住）`;
+      changed = true;
+    }
+  }
+  return changed;
+}
+// 上一條還未收尾（spawned 未滿 15 分鐘）→ 唔好再疊發，否則只會排更多死 turn
+function lastSendUnsettled(cfg) {
+  const sent = Array.isArray(cfg.sent) ? cfg.sent : [];
+  for (let i = sent.length - 1; i >= 0; i -= 1) {
+    const e = sent[i];
+    if (!e || e.dryRun) continue;
+    if (e.status !== 'spawned') return null;
+    const ageMin = (nowMs() - (Date.parse(e.at) || 0)) / 60000;
+    if (ageMin < 15) return e;
+    return null;
+  }
+  return null;
+}
 
 // ── 指令 ─────────────────────────────────────────────────────────────────
 function cmdRegister() {
