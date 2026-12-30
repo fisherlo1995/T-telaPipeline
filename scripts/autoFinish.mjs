@@ -366,13 +366,19 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     const lastAct = latestContentActivity(branch);
     const idle = lastAct ? Date.now() - lastAct : Infinity;
     if (idle < quietMs && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：內容檔 ${Math.round(idle / 1000)}s 前仍在動 → 等（門檻 ${Math.round(quietMs / 1000)}s）`); continue; }
-    const sig = `${x.stage}|${x.pending.join(',')}|${Math.round(x.latestShot)}`;
+    const sig = `${x.stage}|${x.pendingSig || x.pending.join(',')}`;
     const rec = local[x.stage] || {};
     if (rec.sig === sig && rec.status === 'spawned') {
       const age = Date.now() - Date.parse(rec.at || '');
       if (age < 15 * 60 * 1000) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：審計代理已於 ${rec.at} 啟動，等結果`); continue; }
     }
     if (rec.sig !== sig) { local[x.stage] = { attempts: 0 }; }
+    // 硬閘：auditSession 在冊的 running 會話 → 等，唔重複起（B14 曾因整段 latestShot 變動開了兩條）
+    const liveSess = runningAuditSession(branch, x.stage);
+    if (liveSess.length) {
+      log(`· ${branch}／${STAGE_LABEL[x.stage]}：已有審計會話在跑（${liveSess.map((s) => s.auditConv || s.taskId).join(',')}）→ 等`);
+      continue;
+    }
     // 上一次審計已收口（片/待審集已變）且過了 10 分鐘 → 先刪那條舊審計會話，避免列表堆積
     if (rec.auditConv && rec.sig && rec.sig !== sig) {
       const ageOld = Date.now() - Date.parse(rec.at || '');
