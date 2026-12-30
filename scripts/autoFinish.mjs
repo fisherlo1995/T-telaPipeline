@@ -199,10 +199,28 @@ function auditTaskMd(branch, stage, codes, task) {
 
 function spawnAuditAgent(branch, stage, codes, task) {
   const entry = cliEntry();
-  if (!entry) { log(`✗ ${branch}：找不到豆包 CLI 入口，無法起審計代理`); return null; }
+  if (!entry) { log(`✗ ${branch}：找不到豆包 CLI 入口，無法起審計會話`); return null; }
   const taskFile = join(branch, 'T-007', 'autoAuditTask.md');
   ensureDir(join(branch, 'T-007', 'bg'));
   writeFileSync(taskFile, auditTaskMd(branch, stage, codes, task), 'utf8');
+  if (DRY) { log(`（dry-run）會起審計會話：${stage} ${codes.join(',')} task=${task.id}`); return { spawnedAt: new Date().toISOString(), auditConv: null }; }
+  // 2026-12-30：改由 auditSession.mjs 起獨立審計會話（rename 成 [TELA-AUDIT]…，完成後自動 delete）
+  const r = runNode(AUDIT_SESSION, ['spawn', '--branch', branch, '--stage', stage, '--codes', codes.join(','), '--task', task.id], 240000);
+  const line = (r.out || '').split(/\r?\n/).reverse().find((l) => l.startsWith('AUDIT_SPAWNED'));
+  if (r.code !== 0 || !line) {
+    log(`⚠ auditSession spawn 失敗（exit ${r.code}）→ 回退舊路徑：${(r.err || r.out || '').trim().split(/\r?\n/).slice(-1)[0]}`);
+    return spawnAuditAgentLegacy(branch, stage, codes, task);
+  }
+  let info = {};
+  try { info = JSON.parse(line.slice('AUDIT_SPAWNED '.length)); } catch {}
+  branchLog(branch, `審計會話啟動：stage=${stage} codes=${codes.join(',')} task=${task.id} conv=${info.auditConv || '-'}`);
+  return { spawnedAt: new Date().toISOString(), auditConv: info.auditConv || null };
+}
+
+function spawnAuditAgentLegacy(branch, stage, codes, task) {
+  const entry = cliEntry();
+  if (!entry) { log(`✗ ${branch}：找不到豆包 CLI 入口，無法起審計代理`); return null; }
+  const taskFile = join(branch, 'T-007', 'autoAuditTask.md');
   const bgCmd = join(branch, 'T-007', 'bg', `auto-audit-${stage}-${task.id}.cmd`);
   const logPath = join(branch, 'T-007', 'autoAudit.log');
   const prompt = `Read and follow the task file "${taskFile}" exactly (T-008 shot audit). Full auto, no questions.`;
@@ -216,11 +234,24 @@ function spawnAuditAgent(branch, stage, codes, task) {
     '',
   ].join('\r\n');
   writeFileSync(bgCmd, cmdText, 'utf8');
-  if (DRY) { log(`（dry-run）會起審計代理：${stage} ${codes.join(',')} → ${bgCmd}`); return { pid: null }; }
   const r = spawnSync('wscript.exe', ['//B', '//Nologo', LAUNCH_VBS, bgCmd], { windowsHide: true, encoding: 'utf8' });
   if (r.error) { log(`✗ 起審計代理失敗：${r.error.message}`); return null; }
-  branchLog(branch, `審計代理啟動：stage=${stage} codes=${codes.join(',')} task=${task.id}`);
-  return { spawnedAt: new Date().toISOString() };
+  branchLog(branch, `審計代理啟動（legacy）：stage=${stage} codes=${codes.join(',')} task=${task.id}`);
+  return { spawnedAt: new Date().toISOString(), auditConv: null };
+}
+
+// 審計完成／母版已拼 → 刪除該階段審計會話；逾時 → 標 [STALE] 保留
+function closeAuditSessions(branch, stage) {
+  if (DRY) return;
+  const r = runNode(AUDIT_SESSION, ['delete', '--branch', branch, '--stage', stage], 180000);
+  const last = (r.out || '').trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || '';
+  if (last) log(`  ${last}`);
+}
+function markAuditStale(branch, stage) {
+  if (DRY) return;
+  const r = runNode(AUDIT_SESSION, ['stale', '--branch', branch, '--stage', stage], 180000);
+  const last = (r.out || '').trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || '';
+  if (last) log(`  ${last}`);
 }
 
 // ── 主流程 ────────────────────────────────────────────────────────────────
