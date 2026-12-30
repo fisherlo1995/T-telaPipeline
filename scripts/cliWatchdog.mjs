@@ -43,16 +43,39 @@ Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object {
 $out | ConvertTo-Json -Compress -Depth 3
 `;
 
-export function findHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20 } = {}) {
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript(minAgeMinutes, maxCpuSeconds)], {
-    windowsHide: true, encoding: 'utf8', timeout: 40000,
+export function findHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20, sampleSeconds = 25 } = {}) {
+  const sample = () => {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript(minAgeMinutes, maxCpuSeconds)], {
+      windowsHide: true, encoding: 'utf8', timeout: 40000,
+    });
+    const txt = String(r.stdout || '').trim();
+    if (!txt) return [];
+    try {
+      const j = JSON.parse(txt);
+      return Array.isArray(j) ? j : [j];
+    } catch { return []; }
+  };
+  // 2026-12-31 修（用戶「唔好再發生」）：原本一次採樣就殺 —— 模型長思考／等串流時 CPU 同樣好低，
+  // 正常進程會被當卡死殺掉；殺咗客戶端，服務端 turn 仍然 in_progress → 會話刪唔到、原對話之後
+  // 每次 --resume 都排喺死 turn 後面（草船 04:24 收唔到帶鏡號副本就係咁）。
+  // 改為「兩段採樣」：相隔 sampleSeconds 再量一次，CPU 完全冇增長（≤2 秒）才當真卡死。
+  const first = sample();
+  if (!first.length) return [];
+  spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Sleep -Seconds ${Number(sampleSeconds) || 25}`], {
+    windowsHide: true, encoding: 'utf8', timeout: (Number(sampleSeconds) || 25) * 1000 + 20000,
   });
-  const txt = String(r.stdout || '').trim();
-  if (!txt) return [];
-  try {
-    const j = JSON.parse(txt);
-    return Array.isArray(j) ? j : [j];
-  } catch { return []; }
+  const second = sample();
+  const byPid = new Map(second.map((h) => [String(h.pid), h]));
+  const hung = [];
+  const allowDelta = 2; // 秒；低於此視為「冇真正幹活」
+  for (const h of first) {
+    const s = byPid.get(String(h.pid));
+    if (!s) continue; // 已退出，唔使殺
+    const delta = Math.max(0, Number(s.cpuSec || 0) - Number(h.cpuSec || 0));
+    if (delta > allowDelta) continue; // 有進展，唔係卡死
+    hung.push({ ...s, cpuDelta: Math.round(delta * 100) / 100 });
+  }
+  return hung;
 }
 
 export function reapHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20, resumeOnly = false, dryRun = false } = {}) {
