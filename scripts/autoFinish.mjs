@@ -183,7 +183,10 @@ function runningAuditSession(branch, stage) {
     && (r.status === 'running' || r.status === 'stale') && r.stage === stage
     && normPath(r.branch || '').replace(/\\+$/, '') === key
     && Number.isFinite(Date.parse(r.spawnedAt || ''))
-    && now - Date.parse(r.spawnedAt) < 30 * 60 * 1000);
+    && now - Date.parse(r.spawnedAt) < 30 * 60 * 1000
+    // 2026-12-31 修：冇 auditConv 又已經過 10 分鐘 → 呢條會話根本追蹤唔到（bind 失敗／已死），
+    // 唔可以再佔住硬閘令該鏡永遠唔准重起（A4B／A5 由 14:47 卡到 19:xx 就係咁）。
+    && !( !r.auditConv && now - Date.parse(r.spawnedAt) > 10 * 60 * 1000 ));
 }
 
 // ── 審計代理 ──────────────────────────────────────────────────────────────
