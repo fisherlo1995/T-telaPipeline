@@ -371,8 +371,9 @@ function decide(branch, cfg, ev) {
     }
     out.action = 'send';
     out.kind = 'stall';
-    out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', pendingAudit: s.pendingAudit };
-    out.reason = `${s.reason} → 在原對話發一次「${cfg.prompt || '继续'}」叫它續做審計／重拼／交付`;
+    out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}全部鏡頭已出片，但${s.pendingAudit.length ? `有 ${s.pendingAudit.length} 鏡未審（${s.pendingAudit.join('、')}）` : ''}${s.masterStale ? '，母版未重拼' : ''}；請續做 T-008 審計、重拼母版並發帶鏡號副本。`;
+    out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', pendingAudit: s.pendingAudit, prompt: out.prompt };
+    out.reason = `${s.reason} → 在原對話發一次「${out.prompt.slice(0, 40)}…」叫它續做審計／重拼／交付`;
     return out;
   }
   if (!completed.length) {
@@ -387,7 +388,7 @@ function decide(branch, cfg, ev) {
 }
 
 function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
-  const prompt = cfg.prompt || '继续';
+  const prompt = decision.prompt || cfg.prompt || '继续';
   const cliArgs = ['--resume', String(cfg.conversationId), '-p', prompt, '--output-format', 'json'];
   const pm = cfg.permissionMode === undefined ? 'always_allow' : cfg.permissionMode;
   if (pm) cliArgs.push('--permission-mode', pm);
