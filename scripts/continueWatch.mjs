@@ -387,6 +387,13 @@ function decide(branch, cfg, ev) {
       return out;
     }
     const prompt = promptForStage(cfg, pending.stage);
+    const tries = sendAttempts(pending.signature);
+    if (tries >= 3) {
+      out.action = 'none';
+      out.candidate = { stage: pending.stage, signature: pending.signature, done: `${pending.done}/${pending.total}` };
+      out.reason = `同簽名已試 ${tries} 次仍未成功送達（多為 auth_unavailable／原對話被死 turn 堵住）→ 停手等人工介入`;
+      return out;
+    }
     out.action = 'send';
     out.prompt = prompt;
     out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass ?? pending.done}/${pending.total}`, prompt };
@@ -512,6 +519,17 @@ function reconcileSent(branch, cfg) {
       const ok = /"code"\s*:\s*"ok"/.test(seg.slice(seg.lastIndexOf('cli_task_finished')));
       e.status = ok ? 'done' : 'failed';
       e.verifiedAt = nowIso();
+      if (!ok) e.why = 'cli_task_finished 非 ok（見 continueWatch.log）';
+      changed = true;
+      continue;
+    }
+    // 2026-12-31：真正死因——CLI 報 `auth_unavailable: 运行时与共享服务断开连接，任务已停止`，
+    // 客戶端即刻退出但服務端 turn 停在 in_progress＋空 assistant → 原對話收唔到、delete 又 busy。
+    // 見到就即刻標 failed（唔使等 20 分鐘），交 decide 重發。
+    if (/auth_unavailable|任务已停止|運行時與共享服務|runtime.*disconnect/i.test(seg)) {
+      e.status = 'failed';
+      e.verifiedAt = nowIso();
+      e.why = 'auth_unavailable：CLI 與共享服務斷開，任務中途停止（turn 會殘留 in_progress）';
       changed = true;
       continue;
     }
