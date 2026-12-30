@@ -350,6 +350,49 @@ function activeTelaProcesses(branch) {
   } catch { return []; }
 }
 
+// ── TELA 佇列活性（2026-12-31 修：用戶「為什麼還未生成完成，就會發送繼續？」）──────────
+// 事故：漁兵衛二采整段 --force 重跑 job（36b75b92，30 鏡）由 03:57 起喺 server 端跑足幾個鐘（74%），
+// 但 shotQueue 進程提交完就退出 → activeTelaProcesses() 完全見唔到進程 → evaluateStall()
+// 當成「無生成中、全鏡已出片、只差審計」→ 06:12 誤發「二采全部鏡頭已出片，但 30 鏡未審」。
+// 實際 shotQueue.second 係 0/30（舊 a030d705 廢片記錄殘留）。
+// 修法：判「有冇正在生成」除本地進程外，必查 TELA 佇列 data\jobs.json 有冇本分支 job 仍然 running/queued。
+const TELA_JOBS_FILE = join(TELA_HOME, 'data', 'jobs.json');
+const ACTIVE_JOB_STATES = new Set(['running', 'queued', 'processing', 'pending']);
+let _jobsCache = { mtime: 0, list: [] };
+function telaActiveJobs(branch) {
+  const state = readJson(join(stageDir(branch), 'shotQueue.json')) || {};
+  const ids = new Set();
+  for (const it of (state.items || [])) {
+    for (const v of Object.values(it.stages || {})) {
+      const id = v && v.jobId ? String(v.jobId).replace(/-/g, '').toLowerCase() : '';
+      if (id) ids.add(id.slice(0, 8));
+    }
+  }
+  for (const v of Object.values(state.batches || {})) { // 分段批次若另存 jobId 亦納入
+    const id = v && v.jobId ? String(v.jobId).replace(/-/g, '').toLowerCase() : '';
+    if (id) ids.add(id.slice(0, 8));
+  }
+  if (!ids.size) return [];
+  let st;
+  try { st = statSync(TELA_JOBS_FILE); } catch { return []; }
+  if (st.mtimeMs !== _jobsCache.mtime) {
+    const raw = readJson(TELA_JOBS_FILE);
+    const arr = Array.isArray(raw) ? raw : (raw?.jobs || []);
+    _jobsCache = {
+      mtime: st.mtimeMs,
+      list: arr
+        .filter((j) => ACTIVE_JOB_STATES.has(String(j.status || '').toLowerCase()))
+        .map((j) => ({
+          id: String(j.id || '').replace(/-/g, '').toLowerCase(),
+          status: j.status,
+          progress: j.progress,
+          shots: j.request?.shots?.length || 0,
+        })),
+    };
+  }
+  return _jobsCache.list.filter((j) => ids.has(j.id.slice(0, 8)));
+}
+
 function decide(branch, cfg, ev, opts = {}) {
   const now = nowMs();
   const out = { at: new Date(now).toISOString(), branch, action: 'none', reason: '' };
