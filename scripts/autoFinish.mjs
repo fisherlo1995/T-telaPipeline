@@ -168,47 +168,47 @@ function runningAuditSession(branch, stage) {
 // ── 審計代理 ──────────────────────────────────────────────────────────────
 function auditTaskMd(branch, stage, codes, task) {
   const label = STAGE_LABEL[stage] || stage;
-  return `# 自動 T-008 審計任務（autoFinish.mjs 產生，${new Date().toISOString()}）
+  const code = codes[0];
+  const shotFile = stage === 'first' ? `${branch}\\T-007\\${code}.mp4` : `${branch}\\T-007\\${code}_${stage}.mp4`;
+  // 2026-12-30（用戶選 B：任務切細）：一鏡一會話、唔再叫代理「先完整讀 SKILL.md＋四份長文件」。
+  // 事故：多鏡＋叫它一次讀幾份大檔的任務，會卡在收串流（進程零 CPU、零工具調用，35 分鐘無反應）。
+  // 現在任務書內嵌精簡清單，只叫它讀該鏡自己的 auditContext.md，逐張看 sheet，寫 findings。
+  return `# T-008 單鏡審計任務（autoFinish.mjs 產生，${new Date().toISOString()}）
 
-分支目錄：\`${branch}\`
+分支：\`${branch}\`
 階段：\`${stage}\`（${label}）
-待審鏡頭：${codes.join('、')}（共 ${codes.length} 鏡）
-本次任務 ID：\`${task.id}\`
+本次只審 **一鏡**：\`${code}\`
+成片：\`${shotFile}\`
+任務 ID：\`${task.id}\`
 
-## 你係 T-008 逐鏡審計代理，只做審計，唔好做其他嘢
+## 只做這一鏡的 T-008 審計，做完即止
 
-先完整讀：
-- \`${TELA_HOME}\\skills\\T-telaPipeline\\SKILL.md\` 的 Step 2「逐鏡審計（T-008）」
-- \`${TELA_HOME}\\skills\\T-telaPipeline\\references\\audit-guide.md\`
-- \`${TELA_HOME}\\skills\\T-telaPipeline\\references\\knownIssuesPrevention.md\`（如存在）
-- \`${TELA_HOME}\\skills\\T-telaPipeline\\references\\crossShotConsistencyMatrix.md\`（如存在）
+步驟（cwd = \`${TELA_HOME}\`）：
 
-然後對上述每一鏡：
-
-1. 證據齊備性：\`${branch}\\T-008\\shots\\<code>\\\` 內 \`auditContext.md\`、\`sheets\\\` 必須存在且**不早於**該鏡成片檔（\`T-007\\<code>.mp4\` 或該階段對應檔）。缺失或過期 → 先跑（cwd = \`${TELA_HOME}\`）：
+1. 先確認證據係新的：
+   \`${branch}\\T-008\\shots\\${code}\\auditContext.md\` 同 \`sheets\\\` 必須存在，且**不早於**上面那條成片。
+   缺失或過期 → 先跑：
    \`\`\`
-   py -3 skills\\T-telaPipeline\\scripts\\prepareAudit.py --video "<該鏡成片絕對路徑>" --projectDir "${branch}" --asr
+   py -3 skills\\T-telaPipeline\\scripts\\prepareAudit.py --video "${shotFile}" --projectDir "${branch}" --asr
    \`\`\`
-   粵語專案（\`R-005\\telaAssets\\segments.json\` 的 language 以 \`yue\` 開頭；或 \`G-00x\` 同類）額外加 \`--asrModel large-v3-turbo --asrLanguage yue\`。
-2. 逐張 Read 看 \`sheets\\\` 內每一張聯繫表（每格都要看），需要時看 \`frames\\\` 原幀；產品／道具／插接動作必須裁切放大核對並存 \`evidence\\\`。
-3. 按 SKILL Step 2 清單逐項核（人臉崩潰、身份服裝、動作解剖、場景、道具、物理、跨鏡、風格、技術瑕疵、文字 Logo、廣告法、提示詞一致性、音訊、敘事、真人感、表演、台詞合理性、口型、粵語 ASR 對白）。
-4. 寫 \`${branch}\\T-008\\shots\\<code>\\auditFindings.json\`：\`verdict\` 只可 \`"PASS"\` 或 \`"FAIL"\`；必須有 \`summary\`、\`coverage\`（sheetsReviewed/sheetsTotal/framesReviewed/framesTotal/audioChecked/asrChecked）、\`issues\`、\`dialogueReview\`、\`audioReview\`、\`faceCrashReview\`，FAIL 時 \`issues\` 要寫清根因六類之一與修正方向。
-   **冇逐張看過 sheet 就寫 PASS ＝ 造假，禁止**；任何一項唔確定 → 判 FAIL。
-5. 出報告：\`node skills\\T-telaPipeline\\scripts\\renderAuditReport.mjs --auditDir "<該鏡審計目錄>"\`
-6. 全部鏡審完 → 跑完整性硬閘：
-   \`node skills\\T-telaPipeline\\scripts\\auditIntegrityCheck.mjs --folder "${branch}" --stage ${stage}\`
-   並把結果寫入 \`T-008\\autoAudit_${stage}_${task.id}.json\`（含每鏡 verdict 與 integrity 結果）。
+2. 讀 \`${branch}\\T-008\\shots\\${code}\\auditContext.md\`（只讀這一鏡的），唔需要讀整份 SKILL.md。
+3. **逐張 Read 看 \`sheets\\\` 內每一張聯繫表，每格都要看**；有疑問再看 \`frames\\\` 原幀；產品／道具／插接動作要裁切放大存 \`evidence\\\`。
+4. 逐項核（有任何一項唔過就 FAIL）：
+   人臉崩潰／身份服裝漂移、動作解剖與物理、場景與道具一致、跨鏡站位視線遮擋、風格統一、技術瑕疵（閃爍、糊、跳幀、首尾錨 bleed）、文字 Logo、廣告法、提示詞一致性、音訊、敘事、真人感、表演、台詞合理性、口型、粵語 ASR 對白。
+   重抽鏡額外核：原本問題有冇修好、有冇引入新問題。
+5. 寫 \`${branch}\\T-008\\shots\\${code}\\auditFindings.json\`：
+   \`verdict\`＝\`"PASS"\` 或 \`"FAIL"\`（唔確定一律 FAIL）；要有 \`summary\`、\`coverage\`（sheetsReviewed/sheetsTotal/framesReviewed/framesTotal/audioChecked/asrChecked）、\`issues\`、\`dialogueReview\`、\`audioReview\`、\`faceCrashReview\`，並寫 **\`videoSha256\`（當前成片實際 sha256）** 同 \`videoFile\`。
+   **冇逐張看過 sheet 就寫 PASS ＝ 造假，禁止。**
+6. 出報告：\`node skills\\T-telaPipeline\\scripts\\renderAuditReport.mjs --auditDir "${branch}\\T-008\\shots\\${code}"\`
 
 ## 硬性禁止
 
-- **禁止**跑 \`shotConcat\`／合併母版（由 autoFinish 統一處理）。
-- **禁止**發任何對話訊息、禁止 \`gate.mjs deliver\`／\`gate.mjs record\`、禁止 \`shotQueue --approve\`。
-- **禁止**重抽、禁止改提示詞、禁止改 \`shotQueue.json\`、禁止殺進程、禁止取消 job。
-- 只可以新增／更新 \`T-008\` 下的審計產物。
+- 禁止跑 \`shotConcat\`／合併母版；禁止發任何對話訊息；禁止 \`gate.mjs deliver/record\`；禁止 \`shotQueue --approve\`。
+- 禁止重抽、禁止改提示詞、禁止改 \`shotQueue.json\`、禁止殺進程、禁止取消 job。
+- 只可以新增／更新 \`T-008\\shots\\${code}\` 下的審計產物。
 
-完成後在最後一行輸出：
-\`AUTO_AUDIT_DONE ${task.id} ${codes.map((c) => `${c}:?`).join(' ')}\`
-（把 ? 換成實際 PASS／FAIL）。
+完成後最後一行輸出：
+\`AUTO_AUDIT_DONE ${task.id} ${code}:PASS\` 或 \`AUTO_AUDIT_DONE ${task.id} ${code}:FAIL\`
 `;
 }
 
