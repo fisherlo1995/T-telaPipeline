@@ -265,6 +265,39 @@ function evaluateStall(branch, state, stage, cfg) {
   };
 }
 
+// ── G 系列 Step 1Z 劇本審計版（2026-12-30 用戶定）────────────────────────────
+// G 系列首次一采＝「劇本／台詞審閱版」：`G-002/script.json` 的 `approval.status` 仍非 approved 時，
+// 一采全鏡 done 後拼 `T-007\delivery\master_first_labeled.mp4`（帶鏡號）＋三欄台詞表，發原對話叫用戶審台詞。
+// 呢個階段唔做 T-008、唔會產生 master_first 的 approve 記錄，所以舊版 continueWatch 完全唔認，
+// G 項目完成劇本審計版後永遠收唔到「继续」——用戶要手動催。
+function evaluateScriptReview(branch, state) {
+  const g2 = join(branch, 'G-002', 'script.json');
+  if (!existsSync(g2)) return null;
+  const script = readJson(g2);
+  if (!script) return null;
+  const ap = script.approval;
+  const status = String((ap && typeof ap === 'object' ? ap.status : ap) || 'pending').toLowerCase();
+  if (status === 'approved') return { stage: 'script', skipped: true, complete: false, reason: '劇本已 approved（Step 1Z 已過，走 T-008 流程）' };
+  const items = state.items || [];
+  const total = items.length;
+  let done = 0, latestShotMs = 0;
+  for (const it of items) {
+    const info = it.stages?.first || {};
+    if (info.status === 'done' && info.file && existsSync(info.file)) {
+      done += 1;
+      try { latestShotMs = Math.max(latestShotMs, statSync(info.file).mtimeMs, Date.parse(info.finishedAt || '') || 0); } catch {}
+    }
+  }
+  const labeled = join(stageDir(branch), 'delivery', 'master_first_labeled.mp4');
+  const base = { stage: 'script', total, done };
+  if (!existsSync(labeled)) return { ...base, complete: false, reason: '劇本審計版未出（delivery\\master_first_labeled.mp4 不存在）' };
+  if (done !== total) return { ...base, complete: false, reason: `一采鏡頭 ${done}/${total} done（劇本審計版要全鏡）` };
+  let m = 0, sha = '';
+  try { m = statSync(labeled).mtimeMs; sha = sha256File(labeled); } catch { return { ...base, complete: false, reason: '劇本審計版讀取失敗' }; }
+  if (m + 3000 < latestShotMs) return { ...base, complete: false, reason: '劇本審計版早於最後鏡頭（要重拼）' };
+  return { ...base, complete: true, delivered: false, stage: 'script', master: labeled, sha, masterMtime: m, signature: `script1z-${sha.slice(0, 10)}` };
+}
+
 function evaluateBranch(branch, cfg) {
   const queueFile = join(stageDir(branch), 'shotQueue.json');
   const state = readJson(queueFile);
@@ -310,16 +343,20 @@ function decide(branch, cfg, ev) {
   if (!cfg.enabled) { out.reason = 'disabled'; return out; }
   if (!ev.stages || !Object.keys(ev.stages).length) { out.reason = 'shotQueue.json 不存在'; return out; }
   const sentList = Array.isArray(cfg.sent) ? cfg.sent : [];
-  const completed = ['first', 'second', 'upscale', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
+  const completed = ['first', 'second', 'upscale', 'script', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
   const cur = STAGES_WATCH.map((s) => ev.stages[s]).find((x) => x && !x.complete) || null;
-  // 優先：母版已完成但未發過 → 發「继续」交付
+  // 優先：母版（或 G 劇本審計版）已完成但未發過 → 發「继续」交付
   const pending = completed.find((x) => !sentList.some((s) => s.signature === x.signature));
   if (pending) {
+    const prompt = promptForStage(cfg, pending.stage);
     out.action = 'send';
-    out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass}/${pending.total}` };
+    out.prompt = prompt;
+    out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass ?? pending.done}/${pending.total}`, prompt };
     out.reason = pending.stage === 'final'
-      ? `完整成片 T-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`
-      : `${stageLabel(pending.stage)}母版已完成（${pending.done}/${pending.total} done、master_${pending.stage}.mp4 sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${cfg.prompt || '继续'}」`;
+      ? `完整成片 T-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${prompt.slice(0, 40)}…」`
+      : pending.stage === 'script'
+        ? `G 劇本審計版（Step 1Z）已出：delivery\\master_first_labeled.mp4 sha ${pending.sha.slice(0, 10)}（${pending.done}/${pending.total} 鏡）→ 在原對話發一次「${prompt.slice(0, 40)}…」連台詞表`
+        : `${stageLabel(pending.stage)}母版已完成（${pending.done}/${pending.total} done、master_${pending.stage}.mp4 sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${prompt.slice(0, 40)}…」`;
     return out;
   }
   // 其次：空轉缺口（全鏡出片但審計／母版未完成、無進程）→ 也要叫原對話續跑，否則項目永久空轉
