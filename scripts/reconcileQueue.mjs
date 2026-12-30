@@ -251,6 +251,68 @@ async function main() {
     }
   }
 
+  // ── 規則 2b：階段被判作廢後，整段重跑 job 已完成 → 按提示詞指紋拆回各鏡（2026-12-31 r48）──
+  // 場景：`--stage second --auto --force`／批量重抽把整段 job 交去 TELA，但 shotQueue 內 jobId 仍指住
+  // 被判作廢的那個舊 job（漁兵衛 a030d705、爆炸 371d0551）→ job 完成後冇人回寫，階段永久卡住。
+  // 安全閘（全部通過才動）：①只處理**已標 voided** 的階段，正常流程一律不碰；
+  // ②新 job 開始時間必須晚於「被判作廢那批 job」的完成時間；③逐鏡提示詞指紋要對得上；
+  // ④片段 mtime 不早於 job.startedAt − 10 分鐘；⑤幀數要在容差內。
+  {
+    const batchDone = jobs.filter((j) => String(j.status) === 'completed'
+      && Array.isArray(j.request?.shots) && j.request.shots.length >= 2
+      && Array.isArray(j.shotOutputs) && j.shotOutputs.length === j.request.shots.length);
+    for (const stage of ['first', 'second']) {
+      const voided = state.items.filter((it) => it.stages?.[stage]?.status === 'voided');
+      if (voided.length < 2) continue;
+      const voidedJobFinished = Math.max(0, ...voided.map((it) => {
+        const st = it.stages[stage];
+        const j = byId.get(String(st.voided?.jobId || st.jobId || ''));
+        return j ? (Date.parse(j.finishedAt || '') || 0) : 0;
+      }));
+      for (const job of batchDone) {
+        const startedMs = Date.parse(job.startedAt || '') || 0;
+        if (!startedMs) continue;
+        if (voidedJobFinished && startedMs < voidedJobFinished - 60000) continue;
+        const outDir = dirname(String(job.outputPath || ''));
+        const taken = new Set();
+        const plan = [];
+        for (let i = 0; i < job.request.shots.length; i += 1) {
+          const key = promptKey(job.request.shots[i].prompt);
+          if (!key || key.length < 40) continue;
+          const it = voided.find((p) => {
+            if (taken.has(p.code)) return false;
+            const k = promptIdx.get(p.code);
+            if (!k) return false;
+            return key.includes(k.slice(0, 120)) || k.includes(key.slice(0, 120));
+          });
+          if (!it) continue;
+          const o = job.shotOutputs[i] || {};
+          const src = join(outDir, String(o.filename || ''));
+          if (!o.filename || !existsSync(src)) continue;
+          if (mtimeMs(src) + 600000 < startedMs) continue;
+          const frames = probeFrameCount(src);
+          const expected = Number(it.frames);
+          if (!Number.isFinite(frames) || !Number.isFinite(expected) || Math.abs(frames - expected) > framesTolerance(expected)) {
+            log(`${it.code}：${stage} 整段 job ${String(job.id).slice(0, 8)} 第 ${i + 1} 鏡 ${frames} 幀 ≠ 預期 ${expected} 幀，跳過`);
+            continue;
+          }
+          taken.add(it.code);
+          plan.push({ item: it, src, frames, jobId: job.id });
+        }
+        if (!plan.length) continue;
+        for (const p of plan) {
+          if (activeCodes.has(p.item.code)) { log(`${p.item.code}：有新 job 覆蓋中，整段回寫跳過`); continue; }
+          const dst = expectedFile(p.item.code, stage);
+          changes.push(`${p.item.code} ${stage}（整段重跑 job ${String(p.jobId).slice(0, 8)} 已完成未回寫，覆蓋 voided）→ done`);
+          if (!DRY) {
+            copyFileSync(p.src, dst);
+            markDone(p.item, stage, { file: dst, frames: p.frames, jobId: p.jobId, origin: 'batchRegen', why: '整段重跑 job 已完成未回寫', reconciled: 'batchJob' });
+          }
+        }
+      }
+    }
+  }
+
   // ── 規則 3：整段超分 job 已完成 → 按 frames 切回各鏡 ─────────────────────────
   const segments = state.segmentStages || {};
   for (const segId of Object.keys(segments)) {
