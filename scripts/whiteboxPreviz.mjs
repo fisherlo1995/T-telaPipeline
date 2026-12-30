@@ -232,12 +232,14 @@ function validateSpec(spec) {
         const sx = Number(s[0]), sy = Number(s[1]), sz = Number(s[2] ?? 0.5);
         if (![sx, sy, sz].every(Number.isFinite)) return null;
         const p = Array.isArray(it.p) ? it.p : [0, 0, 0];
+        const isModel = !!(it.model || String(it.t || '').toLowerCase() === 'model');
         let rz = Number(it.rz || 0) * Math.PI / 180;
         const swap = Math.abs(Math.sin(rz)) > Math.abs(Math.cos(rz));
         const hx = (swap ? sy : sx) / 2, hy = (swap ? sx : sy) / 2;
-        const z0 = Number(p[2] ?? ((it.t || '').toLowerCase() === 'box' || it.model ? sz / 2 : 0));
-        const isModel = !!(it.model || String(it.t || '').toLowerCase() === 'model');
-        return { cx: Number(p[0]), cy: Number(p[1]), z0, z1: z0 + sz, hx, hy, sx, sy, sz, isModel, name: it.name || it.model || 'item' };
+        // model／parts：p[2] 係底部 z；普通 box／cyl：p[2] 係中心 z（省略時 box 貼地、cyl 當中心）
+        const pz = Number(p[2] ?? (isModel ? 0 : (String(it.t || '').toLowerCase() === 'box' ? sz / 2 : 0)));
+        const z0 = isModel ? pz : pz - sz / 2, z1 = isModel ? pz + sz : pz + sz / 2;
+        return { cx: Number(p[0]), cy: Number(p[1]), z0, z1, hx, hy, sx, sy, sz, isModel, name: it.name || it.model || 'item' };
       };
       for (const [ii, it] of items.entries()) {
         checkParts(`sets.${sn}.items[${ii}]`, it);
