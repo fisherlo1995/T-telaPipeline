@@ -369,8 +369,21 @@ function runNode(script, argv, timeoutMs = 20 * 60 * 1000) {
 
 let LAST_CONCAT_ERR = '';
 function lastConcatError() { return LAST_CONCAT_ERR; }
+// 2026-12-31 修（用戶「檢查是什麼問題導致，然後修正，以免再發生」）：
+// 事故證據：g15 四鏡 findings 04:22 全 PASS，但 T-008/auditIntegrity_first.json 到 04:23 才更新，
+// autoFinish 04:20 就拼母版 → shotConcat 拿舊完整性報告判 A27/A28 FAIL → 合併失敗；
+// 之後要等退避重試或人工才拼得上，觀感就係「審計都完成了，母版一直唔拼、又唔發繼續」。
+// 修法：每次拼母版前先自動重跑 auditIntegrityCheck 刷新報告（純機械，唔需要代理）。
+function refreshIntegrity(branch, stage) {
+  const r = runNode(AUDIT_INTEGRITY, ['--folder', branch, '--stage', stage], 10 * 60 * 1000);
+  const tail = (r.out + r.err).trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' | ');
+  if (r.code !== 0) { LAST_CONCAT_ERR = `審計完整性重跑 exit ${r.code}：${tail}`; log(`✗ 審計完整性重跑失敗（exit ${r.code}）：${tail}`); branchLog(branch, `審計完整性重跑失敗 exit=${r.code}：${tail}`); return false; }
+  log(`· 審計完整性已刷新：${STAGE_LABEL[stage]}｜${tail}`);
+  return true;
+}
 function concatMaster(branch, stage) {
   log(`→ 合併母版：${branch}／${STAGE_LABEL[stage]}`);
+  if (!refreshIntegrity(branch, stage)) return false;
   const r = runNode(CONCAT, ['--folder', branch, '--stage', stage, '--segment', 'all']);
   const tail = (r.out + r.err).trim().split(/\r?\n/).slice(-6).join(' | ');
   if (r.code !== 0) { LAST_CONCAT_ERR = tail; log(`✗ 合併失敗（exit ${r.code}）：${tail}`); branchLog(branch, `合併母版失敗 exit=${r.code}：${tail}`); return false; }
