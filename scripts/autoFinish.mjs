@@ -463,6 +463,10 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     }
     const gen = activeGeneration(branch);
     if (gen.length && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：仍有生成進程（${gen.map((g) => g.pid).join(',')}）→ 等`); continue; }
+    // 2026-12-31 r48（用戶「為什麼還未生成完成，就會發送繼續？」）：整段 job 提交後本地進程會退出，
+    // 生成仍然在 TELA server 側跑；只查進程就會拿已判作廢的舊片去起 T-008 審計／拼母版。
+    const qJobs = telaActiveJobs(branch);
+    if (qJobs.length && !partial) { log(`· ${branch}／${STAGE_LABEL[x.stage]}：TELA 佇列仍有本分支 job（${describeActiveJobs(qJobs)}）→ 仍在生成，等`); continue; }
     // 2026-12-31 修：唔再用「有冇審計 CLI 進程」做段級閘——一鏡一會話之下，A1 的 CLI 在跑唔應該封住 A2–A30。
     // 防重複交給上面按鏡計的 liveCodes 硬閘。
     const agent = activeAuditAgent(branch);

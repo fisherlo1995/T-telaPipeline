@@ -43,6 +43,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { reapHungCli } from './cliWatchdog.mjs';
+import { telaActiveJobs as telaActiveJobsShared, describeActiveJobs } from './telaActivity.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STAGES_WATCH = ['first', 'second', 'upscale'];
