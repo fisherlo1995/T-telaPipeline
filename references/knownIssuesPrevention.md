@@ -111,7 +111,10 @@
 | AUTO-5 審計會話刪唔到、掛 `[STALE]` | 對話列表一堆 `[STALE]` 審計會話，reap 永遠刪唔到 | turn 卡住 → `doubao delete` 永遠 busy；舊邏輯一律標 `stale`，即使 findings 早已齊 | `auditSession.findingsAllDone(rec)` 按 branch／stage／codes 逐鏡查 findings；findings 齊時改標題 `[DONE]`、`status='done_orphan'`；`cmdReap()` 重試條件擴為 `stale || done_orphan`，turn 一收即刪 |
 | AUTO-6 審計全 PASS 但母版唔拼 | 四鏡審計 PASS、母版一直唔更新、又唔發繼續 | `concatMaster()` 直接跑 `shotConcat`，**唔先刷新** `T-008/auditIntegrity_<stage>.json`；findings 04:22 已 PASS，報告 04:23 才更新，04:20 拼母版拿到舊報告 → 判 A27／A28 FAIL | `concatMaster()` 先跑 `auditIntegrityCheck.mjs --folder --stage` 刷新報告，成功才拼；另 `shotConcat` 硬閘判定改**大小寫不敏感且排除 FAIL**，sha 比較轉小寫，錯誤訊息帶出 `overall／shot verdict／fails` 三段，唔會再出現「overall=PASS 但話你 FAIL」 |
 
-> 鐵則：**任何「等自動化」的判斷，只信磁碟上的客觀產物（findings、integrity、母版 mtime／sha、deliveryState），唔信「有沒有進程」「有沒有 spawn」**；進程在 ≠ 在做，進程冇 ≠ 已完成。
+| AUTO-7 原對話「講咗發副本但收唔到」 | 原對話回「這是第 5 版帶鏡號副本…」但對話裡**冇任何媒體段**，用戶以為卡住 | **豆包 CLI 只能發純文字，發唔到 RichMediaCard 媒體卡**；舊「继续」文案叫原對話「把副本發給我」，佢只可能講一句就當交咗 | `promptForStage()`／`promptStall()` 文案改死：明確寫「本對話只能用文字、發不出媒體卡片；帶鏡號副本由『進度／項目處理』控制台對話以卡片交付，不要假裝已發」，並要求原對話只回 Gate 結論 |
+| AUTO-8 成片後仍重複發「继续」＋重複交付 | 專案已出 T-009 成片，仲每輪發「继续」、再交付一次副本 | ①`shotConcat` 拼接非確定性，同一鏡頭集重拼一次 master sha 就變 → `deliveryState.sha256===sha` 判定失效，當成「未交付」②專案冇終態概念 | `evaluateStage()` 交付判定改「sha 相同**或** 交付記錄總幀數＝本階段鏡頭幀數總和」；`decide()` 加專案終態閘：T-009 final 已交付即永不再自動發（要發用 `--force`） |
+
+> 鐵則：**任何「等自動化」的判斷，只信磁碟上的客觀產物（findings、integrity、母版 mtime／sha、deliveryState），唔信「有沒有進程」「有沒有 spawn」**；進程在 ≠ 在做，進程冇 ≠ 已完成。另外，**媒體交付只可以由控制台會話發**（CLI 無媒體能力），自動通知只負責叫原對話做 Gate 結論。
 
 ### H. 跨項目新增（r45：G-15s 劇審版 v1–v5／Alien 60s、60sV2／fullPowerCharger）
 
