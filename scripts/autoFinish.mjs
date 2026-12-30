@@ -149,6 +149,18 @@ function activeAuditAgent(branch) {
   const key = normPath(branch).replace(/\\+$/, '');
   return nodeProcs().filter((x) => /run\.cjs|doubao-cli/.test(x.cmd) && normPath(x.cmd).includes(key));
 }
+// 2026-12-30 硬閘：同分支同階段已有 running 審計會話（auditSession 在冊、30 分鐘內）→ 不再重複起
+function runningAuditSession(branch, stage) {
+  const f = join(TELA_HOME, 'state', 'auditSessions', 'sessions.json');
+  const st0 = readJson(f) || {};
+  const key = normPath(branch).replace(/\\+$/, '');
+  const now = Date.now();
+  return Object.values(st0.tasks || {}).filter((r) => r
+    && r.status === 'running' && r.stage === stage
+    && normPath(r.branch || '').replace(/\\+$/, '') === key
+    && Number.isFinite(Date.parse(r.spawnedAt || ''))
+    && now - Date.parse(r.spawnedAt) < 30 * 60 * 1000);
+}
 
 // ── 審計代理 ──────────────────────────────────────────────────────────────
 function auditTaskMd(branch, stage, codes, task) {
@@ -285,7 +297,7 @@ function evaluateBranch(branch) {
     let masterMtime = 0;
     try { if (masterExists) masterMtime = statSync(master).mtimeMs; } catch {}
     const masterStale = !masterExists || masterMtime + 3000 < latestShot;
-    out.push({ stage, total: state.items.length, done, unfinished, pending, masterExists, masterStale, latestShot, masterMtime });
+    out.push({ stage, total: state.items.length, done, unfinished, pending, pendingSig: pendingSigParts.join(','), masterExists, masterStale, latestShot, masterMtime });
   }
   return out;
 }
