@@ -155,23 +155,52 @@ function main() {
     blocks.push({ code, shotId, frames, clip: clipRel, evidence });
   }
 
+  const branchGuess = resolve(wbDir, '..', '..');
+  const existingRel = (rel) => (isFile(join(branchGuess, rel)) ? rel : null);
+  const scriptFiles = ['T-002/script.json', 'G-002/script.json', 'R-003/script.json']
+    .map(existingRel).filter(Boolean);
+  const storyboardFiles = [
+    'T-003/storyboard60s.json', 'T-003/storyboard.json',
+    'G-002/storyboard_v3.json', 'G-002/storyboard.json',
+    'R-004/storyboard_v3.json', 'R-004/storyboard.json',
+  ].map(existingRel).filter(Boolean);
+  const blockingLockFiles = ['T-006/telaAssets/SCENE_BLOCKING_LOCK.md']
+    .map(existingRel).filter(Boolean);
+
   const template = {
-    schema: 'whitebox-audit-addon.v2',
+    schema: 'whitebox-audit-addon.v3',
     generatedAt: new Date().toISOString(),
     whiteboxDir: wbDir,
     instructions: [
-      '逐張 Read 查看每鏡首／中／尾格及相鄰鏡邊界格；按 T-006/telaAssets/SCENE_BLOCKING_LOCK.md、Space Map、本鏡 anchor 錨圖逐項核對。',
-      'blockingAudit：每鏡 verdict 由 PENDING 改 PASS/FAIL，填 cameraSide／positionOnScreen／facing／leftRightCheck／notes，anchorMatch／notMirrored 必須 true 才可 PASS。',
+      '審計第一步（不可跳）：完整 Read 全部劇本（auditBasis.scriptFiles）、全部分鏡（auditBasis.storyboardFiles）、站位鎖／Space Map／場景鎖（auditBasis.blockingLockFiles），填 readFullScript=true、readFullStoryboard=true 及三份閱讀摘要；未完整讀完不得開始審白模。',
+      '逐張 Read 查看每鏡首／中／尾格及相鄰鏡邊界格；把每鏡放回完整劇本場次、全部分鏡鏡序、scene lock／Space Map／本鏡 anchor 錨圖中核對。',
+      'blockingAudit：每鏡 verdict／sceneVerdict／characterVerdict 由 PENDING 改 PASS/FAIL，填 scriptBasis（對應劇本場次／對白／動作）／storyboardBasis（對應分鏡鏡號及 compositionLock）／sceneCheck（場景幾何、家具擺位、道具、左右錨點）／characterBlocking（人物位置、朝向、距離、相互關係）／cameraSide／positionOnScreen／facing／leftRightCheck／notes；anchorMatch／notMirrored 必須 true 才可 PASS。',
       'transitionAudit：每對相鄰鏡 verdict 由 PENDING 改 PASS/FAIL，sameAxis／screenDirectionMatch／gazeMatch／positionContinuity／actionContinuity／noUnintendedMirror 全部 true 才可 PASS。',
-      '全部 PASS 後，把 blockingAudit／transitionAudit 兩段貼入 whiteboxAudit.json，再跑 node scripts\\storyboardCoverageCheck.mjs --folder "<branch>" --stage first --scope whitebox；FAIL 不得入 T-007 <Video 1>。',
+      '全部 PASS 後，把 auditBasis／blockingAudit／transitionAudit 三段貼入 whiteboxAudit.json，再跑 node scripts\\storyboardCoverageCheck.mjs --folder "<branch>" --stage first --scope whitebox；FAIL 不得入 T-007 <Video 1>。',
     ],
+    auditBasis: {
+      scriptFiles,
+      storyboardFiles,
+      blockingLockFiles,
+      readFullScript: false,
+      readFullStoryboard: false,
+      scriptReadSummary: '',
+      storyboardReadSummary: '',
+      blockingLockSummary: '',
+    },
     blockingAudit: {
-      schema: 'whitebox-blocking-audit.v1',
+      schema: 'whitebox-blocking-audit.v2',
       status: 'PENDING',
       referenceDocs: ['T-006/telaAssets/SCENE_BLOCKING_LOCK.md'],
       shots: blocks.map((b) => ({
         code: b.code,
         shotId: b.shotId,
+        scriptBasis: '',
+        storyboardBasis: '',
+        sceneCheck: '',
+        characterBlocking: '',
+        sceneVerdict: 'PENDING',
+        characterVerdict: 'PENDING',
         cameraSide: '',
         positionOnScreen: '',
         facing: '',
