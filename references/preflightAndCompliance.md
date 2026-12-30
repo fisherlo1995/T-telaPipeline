@@ -144,7 +144,7 @@
 | P12 | `np.txt`／`globalNegativePrompt` 含 §5-H7 全清單（＋白模負面詞＋路人禁令） |
 | P13 | 相鄰新角度／新主體鏡標 hard cut、不接首錨；只有同角度同主體連續鏡才接 `--firstFrame` |
 | P14 | 音頻目標已寫（人聲約 −16 LUFS、true peak ≤ −1 dBTP、不削波、音效低於人聲 12 dB）＋有 `audioGate` 計劃 |
-| P15 | 白模齊備（§0.6：`whitebox_manifest.json`＋`whiteboxAudit.json` PASS＋每鏡 `<Video 1>` 句） |
+| P15 | 白模齊備（§0.6：`whitebox_manifest.json`＋`whiteboxAudit.json` PASS；**2026-12-30 起另須 `blockingAudit.status="PASS"`＋逐鏡站位／朝向／左右／無鏡像 PASS、`transitionAudit.status="PASS"`＋逐相鄰鏡轉接 PASS＋證據格在 `qa/audit/` 存在（見 SKILL 鐵則 21）；未 PASS 不得送 `<Video 1>`**）＋每鏡 `<Video 1>` 句 |
 | P16 | 三處提示詞逐字一致（`videoPrompts.json`／`h3Prompts.*`／`prompts/<code>.txt`）＋ `promptSha256` 已更新 |
 
 停止規則：`PASS` 或 `FIXED`（FAIL 項已修並復檢 PASS）才可進 Step 1；任何 P0／P1 未清 → `pitfallGate.result: "FAIL"`，停止，交回 T-003／T-004／T-005 修正。`§6 grep` 清單只是機械輔助，人工仍要逐句讀。T-008 任何 FAIL 修復時，先改上游對應欄位／鎖句再重抽。
