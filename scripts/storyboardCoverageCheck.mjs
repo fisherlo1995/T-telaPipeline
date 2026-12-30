@@ -155,6 +155,28 @@ export function checkWhiteboxSpecCoverage(branch, spec, opts = {}) {
     const hh = Number(s?.camera?.handheld || 0);
     if (hh !== 0) fails.push(`白模 ${s.code}（${s.shotId || '?'}）camera.handheld=${hh}（必須為 0）`);
   }
+  // 角色固定分色（2026-12-30 事故沉澱）：同一 char 全片必須同色、同高；
+  // 曾因手工修 A4 時把 C01 改成深藍、E2／E3 分色對調，白模 clip 與其他鏡不一致，會誤導 T-007。
+  {
+    const colorByChar = new Map();
+    for (const s of specShots) {
+      const cast = Array.isArray(s?.cast) ? s.cast : [];
+      for (const a of cast) {
+        if (!a || !nonEmptyStr(a.char) || !Array.isArray(a.c)) continue;
+        const color = a.c.map((x) => Number(x).toFixed(3)).join(',');
+        if (!colorByChar.has(a.char)) colorByChar.set(a.char, []);
+        const recs = colorByChar.get(a.char);
+        const hit = recs.find((r) => r.color === color);
+        if (hit) hit.shots.push(String(s.code));
+        else recs.push({ color, shots: [String(s.code)] });
+      }
+    }
+    for (const [ch, recs] of colorByChar) {
+      if (recs.length > 1) {
+        fails.push(`白模角色分色不一致：${ch} 出現 ${recs.length} 種顏色（${recs.map((r) => `${r.color}＠${r.shots.join('/')}`).join('；')}）——同一角色全片必須同色，否則白模 <Video 1> 會把角色認錯`);
+      }
+    }
+  }
   return {
     applicable: true,
     overall: fails.length ? 'FAIL' : 'PASS',
