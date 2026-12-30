@@ -192,6 +192,18 @@ async function scan() {
       // 防重複三查：① 現時狀態已轉 done ② 成片檔已比失敗時間新 ③ TELA 隊列已有同鏡 job
       const dupReason = checkDuplicate(branch, stage, failed, queue);
       if (dupReason) { log(`· ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')} ${dupReason} → 不重投（防重複）`); continue; }
+      if (activeHeads) {
+        const hits = [];
+        for (const f of failed) {
+          const it = queue.items.find((x) => x.code === f.code);
+          const pf = it && it.promptFile;
+          if (pf && fs.existsSync(pf)) {
+            const h = head120(fs.readFileSync(pf, 'utf8'));
+            if (activeHeads.includes(h)) hits.push(f.code);
+          }
+        }
+        if (hits.length) { log(`· ${branch}／${STAGE_LABEL[stage]}：${hits.join(',')} 已在 TELA 隊列有同鏡 job → 不重投（防重複）`); continue; }
+      }
       if (DRY) { log(`[dry-run] 會重投 ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')}（第 ${rec.n + 1} 次）`); continue; }
       try {
         const { cmdFile, logFile } = submit(branch, stage, codes);
@@ -208,7 +220,7 @@ async function scan() {
   if (!acted && !DRY) log(`scan 完成，無需重投（掃了 ${branches.length} 個分支）`);
 }
 
-if (cmd === 'scan') scan();
+if (cmd === 'scan') await scan();
 else if (cmd === 'status') {
   const state = loadState();
   for (const [b, v] of Object.entries(state.branches)) {
