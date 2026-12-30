@@ -267,7 +267,7 @@ function printStatus() {
   // <branch>\G-002\script.json 存在且 approval.status 未 approved → 唔做 T-008 審計，直接合成 master_first 發帶鏡號副本 MP4＋逐鏡台詞表。
   const gScriptFile = join(branch, 'G-002', 'script.json');
   const series = existsSync(gScriptFile)
-    ? { key: 'G', label: 'G 系列', scriptFile: gScriptFile, scriptStep: 'G-002', dirs: 'G-002／G-003／G-004', check: 'g-check-*', dialogue: 'skills\\剧本生成技能\\G-剧情带货15秒技能\\scripts\\g-dialogue-list.mjs' }
+    ? { key: 'G', label: 'G 系列', scriptFile: gScriptFile, scriptStep: 'G-002', dirs: 'G-002／G-003／G-004', check: 'g-check-*', dialogue: 'skills\\剧本生成技能\\G-剧本生成技能\\scripts\\g-dialogue-list.mjs' }
     : null;
   const seriesScriptFile = series ? series.scriptFile : '';
   const seriesScript = series ? readJson(seriesScriptFile) : null;
