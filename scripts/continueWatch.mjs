@@ -362,8 +362,15 @@ function decide(branch, cfg, ev) {
     return String(sig || '').replace(/^((?:stall-)?(?:first|second|upscale|script|final)-[0-9a-f]{8,10})-[0-9a-f]{8,10}$/, '$1');
   }
   const sentListRef = Array.isArray(cfg.sent) ? cfg.sent : [];
-  const sentKeys = new Set(sentListRef.map((s) => sigKey(s.signature)));
+  // 2026-12-31 修：只有「真係發成功／仲喺途」才算已發過。failed／stuck（多為 auth_unavailable
+  // 共用服務斷開、或前一個死 turn 堵住）唔算，否則一次意外失敗就永遠不再補發，原對話永遠收唔到副本。
+  const sentKeys = new Set(
+    sentListRef
+      .filter((s) => s.dryRun || s.status === 'dry-run' || !s.status || s.status === 'done' || s.status === 'spawned')
+      .map((s) => sigKey(s.signature)),
+  );
   const sentHas = (sig) => sentKeys.has(sigKey(sig));
+  const sendAttempts = (sig) => sentListRef.filter((s) => !s.dryRun && s.status !== 'dry-run' && sigKey(s.signature) === sigKey(sig)).length;
   const completed = ['first', 'second', 'upscale', 'script', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
   const cur = STAGES_WATCH.map((s) => ev.stages[s]).find((x) => x && !x.complete) || null;
   // 優先：母版（或 G 劇本審計版）已完成但未發過 → 發「继续」交付
