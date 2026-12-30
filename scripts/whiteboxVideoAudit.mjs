@@ -157,8 +157,19 @@ function main() {
 
   const branchGuess = resolve(wbDir, '..', '..');
   const existingRel = (rel) => (isFile(join(branchGuess, rel)) ? rel : null);
-  const scriptFiles = ['T-002/script.json', 'G-002/script.json', 'R-003/script.json']
-    .map(existingRel).filter(Boolean);
+  const findScripts = () => {
+    const out = [];
+    for (const dirRel of ['T-002', 'G-002', 'R-003']) {
+      try {
+        const names = readdirSync(join(branchGuess, dirRel))
+          .filter((n) => /script/i.test(n) && /\.(md|json|txt)$/i.test(n) && !/candidate|bak|backup/i.test(n))
+          .sort((a, b) => a.length - b.length || a.localeCompare(b));
+        if (names.length) out.push(`${dirRel}/${names[0]}`);
+      } catch { /* 目錄不存在時略過 */ }
+    }
+    return out.filter(existingRel);
+  };
+  const scriptFiles = findScripts();
   const storyboardFiles = [
     'T-003/storyboard60s.json', 'T-003/storyboard.json',
     'G-002/storyboard_v3.json', 'G-002/storyboard.json',
