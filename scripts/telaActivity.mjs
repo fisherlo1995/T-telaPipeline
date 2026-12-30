@@ -25,6 +25,7 @@ const JOBS_FILE = process.env.TELA_JOBS_FILE || join(TELA_HOME, 'data', 'jobs.js
 const ACTIVE_JOB_STATES = new Set(['running', 'queued', 'processing', 'pending']);
 
 let _cache = { mtime: 0, list: [] };
+let _idx = { mtime: 0, map: new Map() };
 
 function readJson(file) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
