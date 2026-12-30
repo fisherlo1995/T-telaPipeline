@@ -176,7 +176,7 @@ function whiteboxEvidencePathExists(wbDir, branch, p) {
 // 白模影片站位／鏡頭轉接審計硬閘（2026-12-30 用戶定）：
 // blockingAudit 逐鏡核站位／朝向／左右／無鏡像；transitionAudit 逐相鄰鏡核軸線／視線／位置／動作／無意外鏡像。
 // 缺欄、status 非 PASS、漏鏡／漏轉接、PENDING／FAIL、flags 非 true、證據格不存在 → FAIL，不得入 T-007 <Video 1>。
-function validateWhiteboxBlockingTransitionAudit(a, wbDir, branch, specShots, fails, report) {
+export function validateWhiteboxBlockingTransitionAudit(a, wbDir, branch, specShots, fails, report) {
   const info = { blockingStatus: null, transitionStatus: null, blockingShots: 0, transitions: 0, fails: [] };
   const fail = (msg) => { addOnce(fails, msg); addOnce(info.fails, msg); };
   const blocking = a?.blockingAudit;
