@@ -248,6 +248,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 > node skills\T-telaPipeline\scripts\auditSession.mjs spawn  --branch "<branch>" --stage first --codes A1,A2 --task afXXXX
 > node skills\T-telaPipeline\scripts\auditSession.mjs adopt  --task afXXXX --conv <會話ID> --branch "<branch>" --stage first --codes A1
 > node skills\T-telaPipeline\scripts\auditSession.mjs delete --task afXXXX   # 或 --branch "<branch>" --stage first
+> node skills\T-telaPipeline\scripts\auditSession.mjs reap   # 審計已落檔即刪（每輪 autoFinish scan 自動執行）
 > node skills\T-telaPipeline\scripts\auditSession.mjs stale  --branch "<branch>" --stage first
 > node skills\T-telaPipeline\scripts\auditSession.mjs prune  --staleHours 24 [--dry-run]
 > node skills\T-telaPipeline\scripts\auditSession.mjs notify --conv <原對話ID> --prompt "…"

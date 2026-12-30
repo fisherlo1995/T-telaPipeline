@@ -416,6 +416,12 @@ function cmdScan() {
     if (!existsSync(join(b, 'T-007'))) continue;
     try { scanBranch(b, quietMs, maxAttempts, st); } catch (e) { log(`✗ ${b}：${e.message}`); }
   }
+  // 審計已落檔即收會話（唔再等母版合併才觸發；FAIL 結論亦同樣收口）
+  if (!DRY) {
+    const rr = runNode(AUDIT_SESSION, ['reap'], 240000);
+    const last = (rr.out || '').trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || '';
+    if (last) log(`  ${last}`);
+  }
   if (!DRY) saveState(st);
 }
 
