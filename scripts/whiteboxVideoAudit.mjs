@@ -12,7 +12,7 @@
 //   <whitebox>/qa/audit/whiteboxAudit.addon.template.json   （--write-template）
 // 退出碼：0=抽格成功；1=有抽格／讀檔失敗；2=用法錯誤。
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 const WHITEBOX_DIRS = ['T-004/whitebox', 'R-004/whitebox', 'G-003/whitebox', 'G-004/whitebox'];
