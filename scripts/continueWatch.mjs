@@ -271,6 +271,8 @@ function evaluateBranch(branch, cfg) {
   const res = { branch, title: cfg.title || '', conversationId: cfg.conversationId, stages: {}, candidate: null, reason: '' };
   if (!state) { res.reason = 'shotQueue.json 不存在'; return res; }
   for (const st of STAGES_WATCH) res.stages[st] = evaluateStage(branch, state, st);
+  const sr = evaluateScriptReview(branch, state);
+  if (sr) res.stages.script = sr;
   // 候選（僅供狀態顯示）：最低階段中尚未完成的階段
   res.candidate = STAGES_WATCH.map((s) => res.stages[s]).find((x) => x && !x.complete) || null;
   const finalDone = existsSync(join(finalDir(branch), 'final_master.mp4'));
