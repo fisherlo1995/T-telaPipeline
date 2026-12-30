@@ -159,7 +159,19 @@ function activeAuditAgent(branch) {
   const key = normPath(branch).replace(/\\+$/, '');
   return nodeProcs().filter((x) => /run\.cjs|doubao-cli/.test(x.cmd) && normPath(x.cmd).includes(key));
 }
-// 2026-12-30 硬閘：同分支同階段已有 running／[STALE] 審計會話（auditSession 在冊、30 分鐘內）→ 不再重複起
+// 2026-12-31 修（用戶「修正」）：逐鏡 T-008 要有 prepareAudit.py 的證據（auditContext.md／sheets／frames）。
+// 證據未齊就起審計會話 = 白開一條對話（冇料可審，最後又變孤兒）。所以先睇 auditManifest.json：
+// 存在、且唔早於該鏡成片，才算「可審」。
+function evidenceReady(branch, code, stage) {
+  const dir = join(branch, 'T-008', 'shots', stage === 'first' ? String(code) : `${code}_${stage}`);
+  const man = join(dir, 'auditManifest.json');
+  if (!existsSync(man)) return false;
+  const clip = join(branch, 'T-007', stage === 'first' ? `${code}.mp4` : `${code}_${stage}.mp4`);
+  try {
+    if (existsSync(clip)) return statSync(man).mtimeMs >= statSync(clip).mtimeMs - 2000;
+  } catch {}
+  return true;
+}
 // 2026-12-30 二次修正：原本只認 running，一旦該會話被標 [STALE]（delete 遇 busy），硬閘即失效，
 // 於是同一批鏡又開一條新 [T-AUDIT] → 列表同時出現 [STALE] 與 [T-AUDIT] 兩條（用戶追問「一時 stable 一時 T-AUDIT」）。
 function runningAuditSession(branch, stage) {
