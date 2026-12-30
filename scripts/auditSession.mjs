@@ -129,8 +129,13 @@ function stageShort(s) { return s === 'second' ? '2' : s === 'upscale' ? 'up' : 
 function makeTitle(branch, stage, codes) {
   const head = `${PREFIX} ${shortName(branch)} ${stageShort(stage)}`;
   const room = TITLE_MAX - head.length - 1;
-  const list = (codes || []).join(',');
-  const tail = list.length <= room ? list : list.slice(0, Math.max(0, room));
+  let tail = '';
+  for (const c of (codes || [])) {
+    const t = tail ? `${tail},${c}` : String(c);
+    if (t.length > room) break; // 寧願少列鏡號，也不要切出半個代號（如 "A4,"）
+    tail = t;
+  }
+  if (!tail && codes && codes.length) tail = String(codes[0]).slice(0, Math.max(0, room));
   return `${head} ${tail}`.slice(0, TITLE_MAX).trim();
 }
 function normBranchPath(b) { return String(b || '').replace(/\//g, '\\').replace(/\\+$/, ''); }
