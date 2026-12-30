@@ -42,6 +42,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
+import { reapHungCli } from './cliWatchdog.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STAGES_WATCH = ['first', 'second', 'upscale'];
