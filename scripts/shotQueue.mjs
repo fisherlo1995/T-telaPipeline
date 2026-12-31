@@ -592,7 +592,6 @@ function applyPerShotResult(item, stage, parsed, savedPath, meta = {}) {
 // （每鏡獨立 prompt／promptNeg／frames／refs，全部 chain:false＝唔勾選「接上上一鏡」），
 // 完成後按各鏡 frames 拆回獨立片段，逐鏡套用 applyPerShotResult（單鏡 lineage：只清該鏡 second/upscale）。
 // 只受 TELA 單次 storyboard ≤32 鏡硬上限；2026-12-27 已移除 60 秒限制（問題鏡合共時長可 >60 秒，>32 鏡才分批）。
-function generateRetakeBatchPlaceholder(){}
 async function generateRetakeBatch(items) {
   if (!items.length) return 0;
   const codes = items.map((it) => it.code);
@@ -663,7 +662,15 @@ async function generateRetakeBatch(items) {
     '--scene', String(args.scene || 'balanced'),
     '--noAutoAudit',
   ];
-  const run = runTela(genArgs);
+  const run = await runTela(genArgs, (jobId) => {
+    for (const it of items) {
+      it.stages.first.jobId = jobId;
+      it.stages.first.batchJobId = jobId;
+      it.stages.first.submittedAt = nowIso();
+    }
+    saveQueueState(branch, state);
+    log(`一采 批量重抽已提交 TELA job ${jobId}：${codes.join('、')} 的 jobId 已即時寫入 shotQueue.json`);
+  });
   if (run.status !== 0) return failAll(`telaGenerate 執行失敗（exit ${run.status}）`);
   const parsed = parseGenOutput(run.stdout);
   const savedPath = resolveSavedPath(parsed);
