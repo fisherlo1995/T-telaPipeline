@@ -138,6 +138,10 @@
 - 解析度／畫幅異常、裁切錯誤、拉伸變形
 - 字幕／UI／水印錯位、遮擋主體、突然消失
 
+> **★ 殘影優先判定（2026-12-31 用戶定；武戲／打鬥戲必做）**：武戲（`scene=action`）／打鬥戲的 FAIL 好多時都係**殘影**（快速運鏡／快速動作造成的時序殘影：主體或兵器半透明重影、多輪廓、拖尾、鬼影、拉絲 smear、動作過快變形）。判 FAIL 前先逐幀看原幀，逐鏡填 `auditFindings.json.residualGhostAudit`（`status`／`isVfxShot`／`ghostFrames`／`kind`／`cause`／`repairRoute`）：
+> - **係殘影（且非 VFX 特效鏡）→ `repairRoute:"temporalRepair"`** → 直接跑 `node T-telaPipeline/scripts/temporalRepair.mjs --folder "<branch>" --codes <code> --reason "殘影/拖影/動作過快變形"`（＝`shotQueue.mjs --stage first --code <code> --force --temporal auto_adaptive_4x`），修完複審該鏡；**唔走普通重抽**。
+> - **唔算殘影**：VFX 特效鏡（爆炸／煙塵／粉塵／粒子／火光／碎片／CG）、錨點 bleed（首幀＝上一鏡尾幀／尾幀＝下一鏡首幀）、正常快門 motion blur、其他結構性問題 → 走普通重抽／上游修正。完整判定口徑與分流表見 `audit-guide.md` 步驟 3.15。
+
 ### J. 文字、Logo 與品牌
 - 畫面文字亂碼、錯字、缺字、筆畫黏連、字體不一致
 - 品牌 Logo 變形、錯色、鏡像、消失、被替換
