@@ -1,22 +1,20 @@
 #!/usr/bin/env node
 // continueWatch.mjs — TELA 對話時限「繼續」監控（2026-12-26 用戶定）
 //
-// 用途：TELA 影片生成（T-007 一采／二采／超分）可能超過豆包對話約 2 小時的時限。
-// 每個生成對話（分支）配一個自己的監控腳本（<分支>/T-007/continue-watch.cmd）＋設定（T-007/continueWatch.json）：
-//   1) 對話開始生成時 register：綁定 分支目錄 ↔ 原對話 conversationId，記錄 startedAt（該輪對話起點）。
-//   2) Windows 計劃任務每 1 小時跑 `run --all`（只讀檢查）：
-//        - 由 register／touch 起（進入 T 技能建立生成任務即登記），不需要等滿 2 小時；
-//        - 只檢查母版是否完成（某階段 first/second/upscale 全部鏡頭 done 且 master_<階段>.mp4 已重拼 mtime ≥ 最後鏡頭；
-//          T-009\final_master.mp4 存在亦算完成），**母版未完成 → 不發任何訊息**；
-//        - **每完成一個階段母版（一采／二采／超分）或完整成片 T-009\final_master.mp4 → 第一次被發現時於原對話發一次「继续」**；
-//          每個階段母版（階段＋母版 sha）只發一次，不重發、不因母版未完成而發。
-//        - **空轉缺口（2026-12-30 新增）**：某階段全部鏡頭 done，但有鏡頭未審計 PASS、或母版不存在／早於最後鏡頭，
-//          且該分支已無 shotQueue／telaGenerate 進程、檔案靜止（stallQuietSeconds，預設 900 秒）→ 發一次「继续」，
-//          叫原對話自己續做 T-008 審計／重拼母版／Gate 交付；同一缺口（stall-<階段>-<未審鏡頭|鏡頭mtime|母版mtime>）只發一次。
-//          （事故背景：重抽鏡出片後無人審計→母版永不重拼→舊邏輯永不發繼續，項目永久空轉）
+// 用途（2026-12-31 用戶定案，全自動鏈路）：
+//   TELA 影片生成（T-007 一采／二采／超分）可能超過豆包對話約 2 小時時限。
+//   每個生成對話（分支）配一個自己的監控腳本（<分支>/T-007/continue-watch.cmd）＋設定（T-007/continueWatch.json）：
+//   1) 對話開始生成時 register：綁定 分支目錄 ↔ 原對話 conversationId（換咗對話就要重新 register）。
+//   2) `run --all` 每隔幾分鐘跑，只做一件事——**某階段全部鏡頭真正出片（shotReallyProduced）→ 在原對話發一次純「继续」**：
+//       之後由 T-telaPipeline 技能喺原對話內全自動接手：
+//       ・T-008 審計 → 全 PASS → 直接發帶鏡號副本＋審計報告；
+//       ・有 FAIL → 按審計報告改上游 → shotQueue --force 重抽 → 重抽出片後指紋改變 → 腳本自動再發一次「继续」。
+//       - 判重：signature = <階段>-hash(鏡號|jobId|幀數|finishedAt)，同一簽名只發一次；只發「继续」兩個字，
+//         唔發任何階段提示／交付提示／stall 提示。
+//       - 生成未完成（有任何鏡未真正出片）→ 不發；已發過 → 不重發。
+//       - 同一簽名連續 3 次送達失敗（auth_unavailable／原對話死 turn 堵住）→ 停手等人工介入。
 //      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "继续"
-//        在原對話以「用戶訊息：继续」續跑，讓原對話裡的豆包自己繼續審計／拼接／交付。
-//   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔、不殺進程；只發「继续」兩個字。
+//   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔、不殺進程；只發「继续」兩個字；判重唔靠母版 sha。
 //
 // 用法：
 //   node continueWatch.mjs register --folder "<分支>" --conv <conversationId> [--title "片名"] [--interval 1] [--quiet 180] [--prompt "继续"] [--workdir "<目錄>"] [--permission-mode always_allow] [--started-at "<ISO>"]
