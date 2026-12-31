@@ -14,7 +14,7 @@
 //
 // 用法：
 //   node reconcileQueue.mjs --folder "<分支目錄>" [--dry-run] [--quiet]
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, copyFileSync, readdirSync, statSync, utimesSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import http from 'node:http';
 import { splitVideoByFrames, probeFrameCount } from './shotPlanLib.mjs';
@@ -481,7 +481,10 @@ async function main() {
       if (isPass(item.code)) continue;
       const srcFirst = norm(join(VIDEO_DIR, `${item.code}.mp4`)).toLowerCase();
       const curFile = expectedFile(item.code, 'second');
-      const curMs = mtimeMs(curFile);
+      // 2026-12-31 r48f：copyFileSync 會保留來源 mtime（13:12:45）——佢早過 job.finishedAt（13:12:46）1 秒，
+      // 所以單睇 mtime 會每 2 分鐘重複命中（15:18:17 就重複回寫一次、再將審計 reset pending，會弄壞進行中的審計）。
+      // 改為同時睇 cur.finishedAt（markDone 會設做 now）＋ copy 後 utimes 設做 now。
+      const curMs = Math.max(mtimeMs(curFile), Date.parse(cur.finishedAt || '') || 0);
       for (const job of orphanJobs) {
         const r = job.request || {};
         const canvas = norm(String(r.canvas || r.secondPassInput || '')).toLowerCase();
@@ -498,6 +501,7 @@ async function main() {
         changes.push(`${item.code} second（孤兒單鏡重抽 job ${String(job.id).slice(0, 8)} 已完成未回寫）→ done（重設審計 pending）`);
         if (!DRY) {
           copyFileSync(src, curFile);
+          try { const nowD = new Date(); utimesSync(curFile, nowD, nowD); } catch {}
           markDone(item, 'second', { file: curFile, frames, jobId: job.id, origin: 'perShot', why: '孤兒單鏡重抽 job 已完成未回寫（提交進程中途死）', reconciled: 'orphanPerShotSecondJob' });
         }
         break;
