@@ -145,7 +145,7 @@ function stageLabel(s) {
 // 現行正確做法（已驗證可用）：先把檔案複製到「本對話自己的 project_directory」，再用 RichMediaCard 發【本地絕對路徑】，
 // 唔壓縮、唔只給路徑或連結。所以「完成 → 原對話收到『继续』→ 由原對話自己發帶鏡號副本＋報告」，唔再由控制台代發。
 const DELIVER_RULE = '发送方式（必须照做）：① 先 manage_environment get_current 取【本对话】当前的 project_directory（每轮路径会变，旧路径移动端读不到）；② 把要发的 mp4 和报告复制进该目录；③ mp4 用 <RichMediaCard>{"refs":["<该目录下的本地绝对路径>"]} 发，报告用 present_files 发；④ 不要压缩（大文件照发），不要只给路径或链接，不要叫别的对话代发，不要假装已发。';
-const DELIVER_ALL = '最终交付清单（整个项目要齐，一项都不能少）：①台词审阅版（G 系列＝剧本生成技能的台词审阅版；R/T 系列＝R-003/台本台词审阅版）；②T-008 审计版（带镜号审计副本＋审计报告）；③一采母版（带镜号）；④二采母版（带镜号）；⑤超分母版（带镜号）。';
+const DELIVER_ALL = '最终交付清单（整个项目要齐，一项都不能少）：①台词审阅版（G 系列＝剧本生成技能的台词审阅版；其它系列＝该项目的剧本／台词审阅版）；②T-008 审计版（带镜号审计副本＋审计报告）；③一采母版（带镜号）；④二采母版（带镜号）；⑤超分母版（带镜号）。';
 function promptForStage(cfg, stage) {
   const base = cfg.prompt || '继续';
   if (stage === 'script') {
