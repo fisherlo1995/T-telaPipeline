@@ -28,7 +28,7 @@
 // 狀態／日誌：
 //   <分支>/T-007/continueWatch.json    該對話的監控設定、sent 記錄、lastCheck
 //   <分支>/T-007/continue-watch.cmd    該對話專屬監控腳本（run --folder）
-//   <分支>/T-007/continueWatch.log     CLI 續跑的 stdout/stderr
+//   <分支>/T-007/continueWatch.<at>.log  每次發送獨立嘅 CLI stdout/stderr（舊 continueWatch.log 係舊版共用日誌）
 //   <TELA_HOME>/state/continueWatch/registry.json   全域登記表（run --all 用）
 //   <TELA_HOME>/state/continueWatch/watch.log       每輪 run 摘要
 
