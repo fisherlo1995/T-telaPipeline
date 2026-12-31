@@ -587,7 +587,7 @@ function applyPerShotResult(item, stage, parsed, savedPath, meta = {}) {
     segmentJobId: null,
     origin: meta.origin || 'perShot',
     file: outFile,
-    frames: item.frames,
+    frames: Number.isFinite(Number(meta.actualFrames)) && Number(meta.actualFrames) > 0 ? Number(meta.actualFrames) : item.frames,
     sourceJobId: meta.sourceJobId || null,
     sourceFile: meta.sourceFile || null,
     ...(meta.batchJobId ? { batchJobId: meta.batchJobId } : {}),
@@ -721,13 +721,14 @@ async function generateRetakeBatch(items) {
     const clip = shotPaths.get(item.code);
     if (!clip || !existsSync(clip)) { console.error(`[shotQueue] ${item.code} 批量輸出缺少此鏡片段`); item.stages.first.status = 'failed'; continue; }
     const frames = probeFrameCount(clip);
-    if (Number.isFinite(frames) && frames !== Number(item.frames)) { console.error(`[shotQueue] ${item.code} 切出片段 ${frames} 幀 ≠ 預期 ${item.frames} 幀；拒絕交付`); item.stages.first.status = 'failed'; continue; }
+    if (Number.isFinite(frames) && frames !== Number(item.frames)) log(`${item.code} 批量切出 ${frames} 幀 ≠ 分鏡 ${item.frames} 幀（差 ${frames - item.frames}）→ 照交付，交 T-008 審計判`);
     applyPerShotResult(item, 'first', parsed, clip, {
       anchorFirst: null,
       anchorLast: null,
       origin: 'retakeBatch',
       batchJobId: parsed.jobId || null,
       batchCodes: codes,
+      actualFrames: frames,
     });
     saveQueueState(branch, state);
     startAudit(item.code, 'first', item.stages.first.file);
