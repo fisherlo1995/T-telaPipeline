@@ -178,26 +178,31 @@ async function main() {
 
   const changes = [];
 
-  // ── 規則 1：逐鏡超分 job（upscaleInput = <code>_second.mp4）已完成 → 回寫 ──────────
-  const upscaleByCode = new Map();
+  // ── 規則 1：逐鏡超分 job（upscaleInput = 本分支 T-007\<code>_second.mp4 全路徑）已完成 → 回寫 ──────────
+  // 2026-12-31 r49 修（缺口 3）：舊版只按 basename（<code>_second）配對 → 跨 branch 同名片會亂配
+  // （外星人 job 830f9608 曾誤配到其他 branch 同名片）；而且只認 T-007\<jobId>.mp4，死進程時 outputs\<jobId>.mp4 冇副本就搵唔到。
+  // 改為：① upscaleInput 正規化全路徑精確等於 join(VIDEO_DIR, code+'_second.mp4')；② 輸出檔 T-007\<id>.mp4 或 TELA_HOME\outputs\<id>.mp4 二選一。
+  const upscaleByInput = new Map();
   for (const job of jobs) {
     if (String(job.status) !== 'completed') continue;
-    const mode = String(job.request?.mode || '');
-    if (!/upscale/i.test(mode)) continue;
-    const input = basename(norm(job.request?.upscaleInput || '')).replace(/\.mp4$/i, '');
-    const m = input.match(/^(.+)_second$/i);
-    if (!m) continue;
-    const out = join(VIDEO_DIR, `${job.id}.mp4`);
-    if (!existsSync(out)) continue;
-    const code = m[1];
-    const prev = upscaleByCode.get(code);
-    if (!prev || mtimeMs(out) > mtimeMs(join(VIDEO_DIR, `${prev.id}.mp4`))) upscaleByCode.set(code, job);
+    if (!/upscale/i.test(String(job.request?.mode || ''))) continue;
+    const inputKey = norm(job.request?.upscaleInput || '').toLowerCase();
+    if (!inputKey) continue;
+    const outLocal = join(VIDEO_DIR, `${job.id}.mp4`);
+    const outOutputs = join(TELA_HOME, 'outputs', `${job.id}.mp4`);
+    const out = existsSync(outLocal) ? outLocal : (existsSync(outOutputs) ? outOutputs : null);
+    if (!out) continue;
+    const prev = upscaleByInput.get(inputKey);
+    if (!prev || mtimeMs(out) > mtimeMs(prev.out)) upscaleByInput.set(inputKey, { job, out });
   }
   for (const item of state.items) {
     const cur = item.stages?.upscale;
     if (!cur || cur.status === 'done') continue;
-    const job = upscaleByCode.get(item.code);
-    if (!job) continue;
+    const inputKey = norm(join(VIDEO_DIR, `${item.code}_second.mp4`)).toLowerCase();
+    const hit = upscaleByInput.get(inputKey);
+    if (!hit) continue;
+    const job = hit.job;
+    const src = hit.out;
     if (activeCodes.has(item.code)) { log(`${item.code}：有新 job 覆蓋中，超分不回寫`); continue; }
     // 超分必須新過它自己的來源片（防止拿上一輪 12-23 的舊超分當新結果）
     const srcSecond = join(VIDEO_DIR, `${item.code}_second.mp4`);
@@ -207,7 +212,6 @@ async function main() {
       log(`${item.code}：超分 job 早於二采片（${basename(srcSecond)}），屬舊輪結果，跳過`);
       continue;
     }
-    const src = join(VIDEO_DIR, `${job.id}.mp4`);
     const dst = expectedFile(item.code, 'upscale');
     const frames = probeFrameCount(src);
     const expectedFrames = Number(item.frames);
@@ -218,6 +222,7 @@ async function main() {
     changes.push(`${item.code} 超分（逐鏡 job ${job.id.slice(0, 8)}）→ done${frames === expectedFrames ? '' : `（${expectedFrames}→${frames} 幀）`}`);
     if (!DRY) {
       copyFileSync(src, dst);
+      try { const nowD = new Date(); utimesSync(dst, nowD, nowD); } catch {}
       markDone(item, 'upscale', { file: dst, frames, jobId: job.id, origin: 'perShot', why: '逐鏡超分 job 已完成未回寫', reconciled: 'perShotUpscaleJob' });
     }
   }
