@@ -639,9 +639,14 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
   // → Windows 11 預設交給 Windows Terminal → 彈出可見終端機視窗。
   // 改為：寫臨時 VBS → wscript（style 0 隱藏）→ cmd.exe /d /s /c "… >> branchLog 2>&1" → node run.cjs → doubao.exe，
   // 整棵進程樹都在隱藏 console 內（實測：無視窗、日誌完整、父進程退出後仍續跑）。
-  const logPath = branchLog(branch);
-  // 打標記：之後 reconcileSent 用佢切出「今次發送之後」的日誌段判斷成功與否
-  try { appendFileSync(logPath, `\n[continueWatch ${entry.at}] SEND stage=${entry.stage || '-'} sig=${entry.signature || '-'}\n`); } catch {}
+  // 2026-12-31 修（偷電事故）：舊版全部 CLI 輸出同 SEND 標記擠落同一個 continueWatch.log；
+  // 上一條 turn 仲跑緊時（cmd >> 鎖住個檔）：標記 appendFileSync 靜默失敗 ＋ 新 cmd 個 >> 重定向開唔到檔 → CLI 從未啟動，
+  // 但 sent 已記 spawned → 之後永遠「已發過 → 不重發」。改為每次發送寫自己一個獨立日誌檔（唔會撞鎖）；
+  // reconcileSent 用 entry.logFile 讀返該次 CLI 有冇 cli_task_finished。
+  const logName = `continueWatch.${String(entry.at).replace(/[^0-9A-Za-z]/g, '')}.log`;
+  const logPath = join(stageDir(branch), logName);
+  entry.logFile = logName;
+  try { writeFileSync(logPath, `[continueWatch ${entry.at}] SEND stage=${entry.stage || '-'} sig=${entry.signature || '-'}\n`); } catch {}
   const q = (s) => `"${String(s).replace(/"/g, '')}"`;
   const cmdline = [q(process.execPath), q(cliEntry()), ...cliArgs.map(q)].join(' ') + ` >> ${q(logPath)} 2>&1`;
   const vbsPath = join(STATE_DIR, `launch-${process.pid}-${Date.now()}.vbs`);
