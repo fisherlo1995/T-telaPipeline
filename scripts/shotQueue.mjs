@@ -1086,7 +1086,7 @@ if (explicit) {
     let okCount = 0;
     log(`一采 批量重抽：${ordered.length} 個問題鏡 → ${chunks.length} 個 Tela storyboard job（每鏡 chain:false 不接上一鏡；每批 ${chunks.map((c) => c.map((it) => it.code).join('+')).join('｜')}）`);
     for (const batch of chunks) {
-      okCount += generateRetakeBatch(batch);
+      okCount += await generateRetakeBatch(batch);
       saveQueueState(branch, state);
     }
     log(`完成 ${okCount}/${explicitCodes.length} 鏡（${STAGE_LABEL[stage]} 批量重抽）`);
@@ -1096,7 +1096,7 @@ if (explicit) {
   }
   let okCount = 0;
   for (const item of eligible) {
-    const ok = generatePerShot(item, stage);
+    const ok = await generatePerShot(item, stage);
     if (ok) okCount += 1;
     saveQueueState(branch, state);
   }
@@ -1150,7 +1150,7 @@ for (const seg of targets) {
   // 2026-12-27 用戶定：常規一采／二采一律整段一個 Tela storyboard job；每鏡自己的場景 CAM_A/B、角色圖、
   // 本鏡白模 clip 透過 shots[].refs 傳入同一 job（不再因 refs 不一致退回逐鏡 job）。
   // 逐鏡 job 僅用於審計後發現問題鏡的 --stage <stage> --code X --force 重抽（上方 explicit 分支）。
-  const ok = generateSegmentStage(seg.id, stage);
+  const ok = await generateSegmentStage(seg.id, stage);
   if (ok) okCount += 1;
   saveQueueState(branch, state);
 }
