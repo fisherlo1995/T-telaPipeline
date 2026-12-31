@@ -352,8 +352,9 @@ function resolveSegmentShotOutputs(savedPath, parsed, items, segmentId, stage) {
       const path = shot && (shot.path || (shot.filename ? join(videoDir, shot.filename) : undefined));
       if (!path || !existsSync(path)) { ok = false; break; }
       const frames = probeFrameCount(path);
+      // 2026-12-31 用戶定案：TELA 已切好嘅逐鏡輸出，幀數差幾多都照收（幀數差交 T-008 審計判），唔可以因此 throw 卡住交付
       if (Number.isFinite(frames) && frames !== Number(item.frames)) {
-        throw new Error(`TELA shotOutputs 鏡 ${i + 1}（${item.code}）${frames} 幀 ≠ 預期 ${item.frames} 幀`);
+        log(`TELA shotOutputs 鏡 ${i + 1}（${item.code}）${frames} 幀 ≠ 預期 ${item.frames} 幀（差 ${frames - item.frames}）→ 照收，交 T-008 審計判`);
       }
       byCode.set(item.code, path);
     }
@@ -528,19 +529,14 @@ async function generateSegmentStage(segId, stage) {
     if (!savedPath) throw new Error('telaGenerate 完成但找不到輸出檔案');
     const actualFrames = probeFrameCount(savedPath);
     let splitItems = items;
-    if (Number.isFinite(actualFrames) && actualFrames !== totalFrames) {
-      // 2026-12-31 用戶定（草船借箭超分 1360 vs 1362 事故）：超分輸出尾段常少 1–4 幀，唔可以因此拒交付／唔發「继续」；
-      // 少幾幀係 T-008 審計去判嘅事。超分階段在容差內（±max(4, 2%)）→ 按比例貼合切鏡照交付；其他階段維持嚴格。
-      const tol = Math.max(4, Math.round(totalFrames * 0.02));
-      if (stage === 'upscale' && Math.abs(actualFrames - totalFrames) <= tol) {
-        splitItems = fitFramesProportional(items, actualFrames);
-        log(`段 ${segId} 超分輸出 ${actualFrames} 幀（分鏡合計 ${totalFrames}，差 ${actualFrames - totalFrames} 幀，在容差 ±${tol} 內）→ 按比例貼合切分，照常交付（幀數差異交 T-008 審計判）`);
-      } else {
-        throw new Error(`段 ${segId} ${STAGE_LABEL[stage]}輸出 ${actualFrames} 幀 ≠ 預期 ${totalFrames} 幀；拒絕交付`);
-      }
+    if (Number.isFinite(actualFrames) && actualFrames > 0 && actualFrames !== totalFrames) {
+      // 2026-12-31 用戶最終定案：只要 TELA 出片就一定要照交付、照發「继续」——少幾多幀都好（唔理係唔係 2%），
+      // 都係 T-008 審計去判嘅事。一律按比例貼合切鏡照交付（唔再 throw「拒絕交付」）。
+      splitItems = fitFramesProportional(items, actualFrames);
+      log(`段 ${segId} ${STAGE_LABEL[stage]}輸出 ${actualFrames} 幀（分鏡合計 ${totalFrames}，差 ${actualFrames - totalFrames} 幀）→ 按比例貼合切分照交付（幀數差異交 T-008 審計判）`);
     }
     const shotPaths = resolveSegmentShotOutputs(savedPath, parsed, splitItems, segId, stage);
-    applySegmentStageToItems(segId, stage, parsed, shotPaths, { allowFrameDelta: stage === 'upscale' });
+    applySegmentStageToItems(segId, stage, parsed, shotPaths, { allowFrameDelta: true });
     const jobCopy = segmentJobFile(videoDir, segId, stage);
     mkdirSync(dirname(jobCopy), { recursive: true });
     copyFileSync(savedPath, jobCopy);
