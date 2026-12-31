@@ -542,7 +542,7 @@ function decide(branch, cfg, ev, opts = {}) {
     return out;
   }
   out.masterComplete = true;
-  out.reason = `已完成階段（${completed.map((x) => `${stageLabel(x.stage)} ${x.sha.slice(0, 10)}`).join('／')}）及缺口均已發過「${cfg.prompt || '继续'}」→ 不重發`;
+  out.reason = `已完成階段（${completed.map((x) => `${stageLabel(x.stage)} ${x.sha.slice(0, 10)}`).join('／')}）及缺口均已發過「${cfg.prompt || '继续'}」→ 不重發${out.stallWhy ? `｜現況：${out.stallWhy}` : ''}`;
   return out;
 }
 
