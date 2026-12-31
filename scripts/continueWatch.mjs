@@ -353,7 +353,14 @@ function evaluateStall(branch, state, stage, cfg) {
   let masterMtime = 0;
   try { if (masterExists) masterMtime = statSync(master).mtimeMs; } catch {}
   const masterStale = !masterExists || masterMtime + 3000 < latestShotMs;
-  if (!pendingAudit.length && !failedAudit.length && !masterStale && !badShots.length) return { stalled: false, reason: '無缺口' };
+  if (!pendingAudit.length && !failedAudit.length && !masterStale && !badShots.length) {
+    return {
+      stalled: false,
+      reason: notProduced.length
+        ? `${stageLabel(stage)} 有 ${notProduced.length} 鏡未出片／未有 T-008 審計結論（未審計唔當過期作廢）→ 等出片，唔算缺口`
+        : '無缺口',
+    };
+  }
   // 2026-12-31 r49（缺口 6：生成完要「即時」發繼續，唔好乾等 15 分鐘）：
   // 舊版 quietMs = cfg.stallQuietSeconds || 900（15 分鐘），渔兵衛／7715／女版悟空 config 仲寫死 900 →
   // 生成完成後要靜足 15 分鐘才發「继续」審計。其實下面已經有「無生成進程＋TELA 佇列無本分支 active job」兩重硬閘，
@@ -385,8 +392,8 @@ function evaluateStall(branch, state, stage, cfg) {
   if (badShots.length) parts.push(`${badShots.length} 鏡片段過期／作廢（${badShots.map((b) => b.code).join('、')}）`);
   if (masterStale) parts.push(masterExists ? '母版早於最後鏡頭（未重拼）' : '母版不存在（未重拼）');
   return {
-    stalled: true, stage, signature: sig, pendingAudit, failedAudit, batch, badShots, masterStale, masterExists, latestShotMs, masterMtime, total,
-    reason: `${stageLabel(stage)} ${total}/${total} 已出片但${parts.join('、')}，且無生成進程 → 空轉缺口`,
+    stalled: true, stage, signature: sig, pendingAudit, failedAudit, batch, badShots, notProduced, masterStale, masterExists, latestShotMs, masterMtime, total,
+    reason: `${stageLabel(stage)} ${total - notProduced.length}/${total} 已出片但${parts.join('、')}，且無生成進程 → 空轉缺口`,
   };
 }
 
