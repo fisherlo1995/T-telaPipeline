@@ -82,8 +82,8 @@ export function findHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20, sampleSeco
   return hung;
 }
 
-export function reapHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20, resumeOnly = false, dryRun = false } = {}) {
-  const hung = findHungCli({ minAgeMinutes, maxCpuSeconds }).filter((h) => (resumeOnly ? h.isResume : true));
+export function reapHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20, resumeOnly = false, dryRun = false, resumeMinAgeMinutes = 120 } = {}) {
+  const hung = findHungCli({ minAgeMinutes, maxCpuSeconds, resumeMinAgeMinutes }).filter((h) => (resumeOnly ? h.isResume : true));
   const killed = [];
   for (const h of hung) {
     if (dryRun) { killed.push({ ...h, killed: false, dryRun: true }); continue; }
