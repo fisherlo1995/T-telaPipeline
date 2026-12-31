@@ -600,3 +600,10 @@
 - 驗證：`node --check` OK；用 fakebranch 重現（A18.second = running + jobId 36b75b92 + pendingRetakeJobId 60a8936f）跑 `--dry-run` → 輸出「A18 second（pendingRetake job 60a8936f 已完成未回寫）→ done（重設審計 pending）」，唔再揀 36b75b92。
 - 教訓：任何「按舊 jobId／舊配對」嘅回寫規則，一律要先讓位俾 `pendingRetakeJobId`；`markDone` 會重建 stage 物件，會清走 pending 欄位。
 - 未決：醫生救食物 A18 現時 shotQueue 狀態已被舊片污染（A18_second.mp4 = 36b75b92 舊片、佢 01:06Z 審計 PASS、二采 Gate2 已過、A superscale c3b5899b 正用緊由舊 A18_second 拼出嚟嘅 A_second.mp4）——要唔要補交付 60a8936f 新片（會令 A18 需重審＋A_second 母版／超分要重做）待用戶定。
+
+**AUTO-20｜整段超分完成後 reconcileQueue 被 2 分鐘 timeout 殺掉 → 30 鏡永遠切唔完 → upscale 永遠 pending → 唔發「继续」（2026-12-31 醫生救食物 c3b5899b）**
+- 現象：整段超分 job `c3b5899b`（`T-007\A_second.mp4`，1425 幀）15:13:04Z 完成，輸出 1423 幀（差 −2，按定案照切）。reconcile.log 23:34／23:45 兩次見到「段 A：超分輸出 1423 幀 ≠ 1425 → 按比例貼合切鏡照回寫」，但 `shotQueue.json` 30 鏡 upscale 一直 pending、`segmentStages.A.upscale.status='failed'`；watch.log 每輪都係「生成完嘅階段（一采 30/30／二采 30/30）已發過」→ 唔發「继续」。
+- 根因：`continueWatch.mjs` L944 用 `spawnSync(node, [reconcileQueue, ...], {timeout:120000})` —— 2 分鐘到就殺 child（連 ffmpeg）；而規則 3 切 30 鏡係逐鏡 ffmpeg 重切（~6–20 秒/鏡，總共 5–10 分鐘）→ 永遠行唔到寫 shotQueue 嗰步。被殺 process 留低 `.reconcile.lock`（只睇 mtime 10 分鐘過期）→ 之後每分鐘都被當「另一個 reconcileQueue 正在處理」跳過 → 10 分鐘後再嚟一次再被殺，無限循環。split 目錄 `_split\reconcile_A_upscale_*` 留下 9／27／30／6 個檔（每次由頭嚟過）。
+- 已修（r54）：① `continueWatch.mjs`：reconcileQueue 改 `spawn(..., {detached:true, stdio:'ignore', windowsHide:true}).unref()` 背景跑，唔阻塞 run --all、唔再被 timeout 殺；互斥全靠 `.reconcile.lock`。② `reconcileQueue.mjs`：lock 加 pid 存活檢查（`process.kill(pid,0)`，死 pid 即刻當過期，唔使等 10 分鐘）＋長任務每 60 秒 `utimesSync` touch lock mtime（防被當過期搶跑）。
+- 驗證：`node --check` OK；手動 Start-Process 新 reconcile（pid 4524）即接管死 pid 12888 留低嘅 stale lock（lock 內容變 `{"pid":4524...}`），切鏡中。
+- 教訓：任何「同步 spawn + 短 timeout」去跑會做 ffmpeg 長任務嘅腳本，都係定時炸彈；鎖唔可以只睇 mtime 唔睇 pid。
