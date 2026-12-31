@@ -140,20 +140,22 @@ function stageLabel(s) {
   if (s === 'script') return '劇本審計版（Step 1Z）';
   return lib?.STAGE_LABEL?.[s] || s;
 }
-// 2026-12-31 修（用戶「草船借箭原對話一直卡，冇發帶鏡號副本」）：
-// 豆包 CLI 只能發純文字，**根本發唔到 RichMediaCard 媒體卡**。舊文案叫原對話「把副本發給我」，
-// 原對話只能回一句「這是副本…」（實際上冇任何媒體段），用戶當然收唔到檔，仲以為卡住。
-// 新文案：講清楚媒體卡由「進度／項目處理」控制台會話交付，原對話只負責 Gate 結論。
+// 2026-12-31 修（用戶：「唔係唔可以發媒體卡，係當時檔案太大，移動端睇唔到；而且交付要留在原對話」）：
+// 舊結論「CLI 只能發純文字、副本一律由控制台發」係錯的。真正原因係當年把成片直接發、檔案太大移動端打唔開。
+// 現行正確做法（已驗證可用）：先把檔案複製到「本對話自己的 project_directory」，再用 RichMediaCard 發【本地絕對路徑】，
+// 唔壓縮、唔只給路徑或連結。所以交付一律留喺原對話，唔再叫控制台代發。
+const DELIVER_RULE = '发送方式（必须照做）：先 manage_environment get_current 取本对话的 project_directory，把文件复制进该目录，再用 RichMediaCard 发【本地绝对路径】；不要压缩、不要只给路径或链接、不要叫别的对话代发、不要假装已发。';
+const DELIVER_ALL = '交付清单（一项不能少）：①剧本生成技能的台词审阅版；②T-008 审计版（带镜号审计副本＋审计报告）；③一采母版（带镜号）；④二采母版（带镜号）；⑤超分母版（带镜号）。';
 function promptForStage(cfg, stage) {
   const base = cfg.prompt || '继续';
   if (stage === 'script') {
     return cfg.promptScript
-      || `${base}：剧本审计版已出（T-007\\delivery\\master_first_labeled.mp4，左上角带镜号；三栏台词表 node scripts\\g-dialogue-list.mjs "<branch>"）。注意：本对话只能用文字，发不出媒体卡片——带镜号副本由「进度／项目处理」控制台对话以卡片交付，你不要假装已发。请直接给我台词审查结论：通过 / 逐条要改哪里；台词未通过前不要进 T-008／二采。`;
+      || `${base}：剧本审计版已出（T-007\\delivery\\master_first_labeled.mp4，左上角带镜号；三栏台词表 node scripts\\g-dialogue-list.mjs "<branch>"）。请直接把这份台词审阅版发给我。${DELIVER_RULE}然后给我台词审查结论：通过 / 逐条要改哪里；台词未通过前不要进 T-008／二采。`;
   }
   const label = stage === 'first' ? '一采' : stage === 'second' ? '二采' : stage === 'upscale' ? '超分' : '完整成片';
   const file = stage === 'final' ? 'T-009\\final_master_labeled.mp4' : `T-007\\delivery\\master_${stage}_labeled.mp4`;
   return cfg.promptStage
-    || `${base}：${label}已完成（${file}，左上角带镜号；干净母版不外发）。注意：本对话只能用文字，发不出媒体卡片——带镜号副本由「进度／项目处理」控制台对话以卡片交付，你不要假装已发。请直接给该项的验收结论与下一步指示。`;
+    || `${base}：${label}已完成（${file}，左上角带镜号；干净母版不外发）。请直接把这个带镜号副本发给我。${DELIVER_RULE}${DELIVER_ALL}请同时给该项的验收结论与下一步指示。`;
 }
 // 階段目錄：一律使用 T 前綴（T-007／T-009）
 function stageDir(branch) { return join(branch, 'T-007'); }
