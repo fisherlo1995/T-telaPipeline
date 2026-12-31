@@ -536,7 +536,7 @@ function decide(branch, cfg, ev, opts = {}) {
     const auditCmd = s.pendingAudit.length
       ? `本轮 T-008 只审这 ${batch.length} 镜：${batch.join('、')}（还有 ${Math.max(0, s.pendingAudit.length - batch.length)} 镜待审，排后批，不要一次审完）。逐镜写 auditFindings.json，这 ${batch.length} 镜落档就立即停手：不要开下一批、不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」接下一批。${badTxt}`
       : `${badTxt}片段要先重抽，重抽完成后再做 T-008。`;
-    out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}已全部出片。${auditCmd}带镜号副本由「进度／项目处理」控制台对话以卡片交付——本对话只能发文字，发不出媒体卡片，不要假装已发。`;
+    out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}已全部出片。${auditCmd}审计档与带镜号副本一律由你直接在本对话发（${'先 manage_environment get_current 取本对话 project_directory，复制进该目录后用 RichMediaCard 发本地绝对路径，不压缩、不只给路径'}）。`;
     out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', batch, pendingAudit: s.pendingAudit, badShots: s.badShots, prompt: out.prompt };
     out.reason = `${s.reason} → 在原對話發一次「${out.prompt.slice(0, 40)}…」叫它續做審計／重拼／交付`;
     return out;
