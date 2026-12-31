@@ -414,7 +414,8 @@ function buildSegmentMaster(segmentId, stage) {
   const items = segmentItems(segmentId);
   const expected = items.reduce((sum, it) => sum + Number(it.frames), 0);
   const actual = probeFrameCount(master);
-  if (Number.isFinite(actual) && actual !== expected) throw new Error(`段 ${segmentId} ${STAGE_LABEL[stage]}母版 ${actual} 幀 ≠ 預期 ${expected} 幀`);
+  // 2026-12-31 用戶定案：母版幀數差（如超分少幾幀按比例貼合後）唔可以擲錯卡住二采／超分，照用、交 T-008 審計判
+  if (Number.isFinite(actual) && actual !== expected) log(`段 ${segmentId} ${STAGE_LABEL[stage]}母版 ${actual} 幀 ≠ 分鏡合計 ${expected} 幀（差 ${actual - expected}）→ 照用，交 T-008 審計判`);
   return master;
 }
 
@@ -694,12 +695,15 @@ async function generateRetakeBatch(items) {
   const savedPath = resolveSavedPath(parsed);
   if (!savedPath) return failAll('telaGenerate 完成但找不到輸出檔案');
   const actualFrames = probeFrameCount(savedPath);
-  if (Number.isFinite(actualFrames) && actualFrames !== totalFrames) {
-    return failAll(`批量輸出 ${actualFrames} 幀 ≠ 預期 ${totalFrames} 幀；拒絕交付`);
+  let splitItems = items;
+  if (Number.isFinite(actualFrames) && actualFrames > 0 && actualFrames !== totalFrames) {
+    // 2026-12-31 用戶定案：批量重抽都唔可以因幀數差拒交付——按比例貼合切分照交付，幀數差交 T-008 審計判
+    splitItems = fitFramesProportional(items, actualFrames);
+    log(`批量重抽輸出 ${actualFrames} 幀（分鏡合計 ${totalFrames}，差 ${actualFrames - totalFrames} 幀）→ 按比例貼合切分照交付（幀數差異交 T-008 審計判）`);
   }
   let shotPaths;
   try {
-    shotPaths = resolveSegmentShotOutputs(savedPath, parsed, items, `retake_${codes.join('-')}`, 'first');
+    shotPaths = resolveSegmentShotOutputs(savedPath, parsed, splitItems, `retake_${codes.join('-')}`, 'first');
   } catch (e) {
     return failAll(e.message);
   }
