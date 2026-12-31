@@ -284,6 +284,7 @@ function evaluateStall(branch, state, stage, cfg) {
   const jobIdx = telaJobIndex();
   let latestShotMs = 0;
   const pendingAudit = [];
+  const badShots = [];
   for (const it of items) {
     const info = it.stages?.[stage] || {};
     const real = shotReallyProduced(info, jobIdx);
@@ -307,7 +308,7 @@ function evaluateStall(branch, state, stage, cfg) {
   let masterMtime = 0;
   try { if (masterExists) masterMtime = statSync(master).mtimeMs; } catch {}
   const masterStale = !masterExists || masterMtime + 3000 < latestShotMs;
-  if (!pendingAudit.length && !masterStale) return { stalled: false, reason: '無缺口' };
+  if (!pendingAudit.length && !masterStale && !badShots.length) return { stalled: false, reason: '無缺口' };
   const quietMs = (Number(cfg.stallQuietSeconds) || 900) * 1000;
   const lastAct = latestActivityMs(branch);
   if (!args.force && lastAct && nowMs() - lastAct < quietMs) {
@@ -321,12 +322,17 @@ function evaluateStall(branch, state, stage, cfg) {
     return { stalled: false, reason: `缺口仍在但 TELA 佇列仍有本分支 job（${queued.map((x) => `${x.id.slice(0, 8)} ${x.status} ${x.progress ?? 0}%`).join('、')}）→ 仍在生成，不發` };
   }
   // 2026-12-31：stall 簽名同樣唔再含母版 mtime（每重拼一次就變 → 會重複催）。
-  const sig = `stall-${stage}-${createHash('sha256').update(`${pendingAudit.join(',')}|${Math.round(latestShotMs)}`).digest('hex').slice(0, 10)}`;
+  // 簽名含「本批鏡號」而唔係全部未審鏡：落檔後本批消失 → 簽名變 → 自然接下一批（用戶定：每批 5 鏡）。
+  const BATCH_SIZE = Number(cfg.auditBatchSize) || 5;
+  const batch = pendingAudit.slice(0, BATCH_SIZE);
+  const badSig = badShots.map((b) => `${b.code}:${String(b.why).slice(0, 24)}`).join('/');
+  const sig = `stall-${stage}-${createHash('sha256').update(`${batch.join(',')}|${Math.round(latestShotMs)}|${badSig}`).digest('hex').slice(0, 10)}`;
   const parts = [];
-  if (pendingAudit.length) parts.push(`${pendingAudit.length} 鏡未審計（${pendingAudit.join('、')}）`);
+  if (pendingAudit.length) parts.push(`${pendingAudit.length} 鏡未審計（本批 ${batch.join('、')}${pendingAudit.length > batch.length ? `，其餘 ${pendingAudit.length - batch.length} 鏡排後` : ''}）`);
+  if (badShots.length) parts.push(`${badShots.length} 鏡片段過期／作廢（${badShots.map((b) => b.code).join('、')}）`);
   if (masterStale) parts.push(masterExists ? '母版早於最後鏡頭（未重拼）' : '母版不存在（未重拼）');
   return {
-    stalled: true, stage, signature: sig, pendingAudit, masterStale, masterExists, latestShotMs, masterMtime,
+    stalled: true, stage, signature: sig, pendingAudit, batch, badShots, masterStale, masterExists, latestShotMs, masterMtime,
     reason: `${stageLabel(stage)} ${total}/${total} 已出片但${parts.join('、')}，且無生成進程 → 空轉缺口`,
   };
 }
