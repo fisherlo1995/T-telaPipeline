@@ -510,3 +510,20 @@
 4. 已存在的 unbound／無 conv 記錄一律標 `failed` ＋ `failedWhy`（用戶要求：過期／作廢必須標注），唔留低「睇落仲 running」的假狀態。
 
 **教訓**：判斷「審計有冇在跑」唔可以只睇 `sessions.json` 的 `running`；要 `auditConv` 非空，並以 `T-008\shots\<code>_<stage>` 內檔案 mtime 佐證（今次 A1 在 07:50 寫 `lipSyncGate_..._preview.json`，證明佢真做緊）。
+
+## AUTO-14｜「原對話批審」閉環：生成完成→原對話發「继续」→每批 5 鏡→落檔自動接下一批→全 PASS 自動拼母版→再發「继续」直接交付（2026-12-31 用戶定，T/Z/R/G 全系列）
+
+**流程（最終版）**
+1. 生成一完成（job completed、reconcile 回寫、無排隊）→ `continueWatch` 的 stall 分支在原對話發「继续」：只審本批 5 鏡（`auditFindings.json` 落檔即停手）。
+2. 本批落檔 → 待審清單變 → stall 簽名變（`stall-<stage>-<hash(batch|latestShotMs|badShots)>`）→ 自動再發「继续」接下一批。
+3. 30 鏡全 PASS → `autoFinish` 自動拼母版 → `pingContinue` → `continueWatch` 的 completed 分支發「继续」：原對話直接把**帶鏡號副本＋gateReport**（＋代表 auditReport.html）發給用戶；發送五步見 SKILL 鐵則 ⑧。
+4. 唔再新開審計會話（`autoFinish` 批審模式下 `continue`；`--spawnAudit` 才保留兜底）。
+
+**今次同時修掉的三個「假卡住」真因**
+- **dry-run 當成已發**：`sentKeys` filter 原本係 `s.dryRun || s.status === 'dry-run' || …` → 試跑一次 dry-run 就永久壓住真實發送。已改為 dry-run 一律唔算已發。
+- **審計檔案當成「仍在活動」**：`latestActivityMs()` 掃 T-007/T-008/T-009 全部檔案，審計代理一路寫證據／findings → `quiet` 計時一路被重置 → 「继续」永遠發唔出。已改為**只認 `.mp4`**（真正生成產物）。
+- **未真正出片就整段靜默**：`evaluateStall()` 原本一見 `shotReallyProduced` 不過就 `return stalled:false`（原對話永遠冇通知）。已改為記入 `badShots`（原因照寫）→ 通知照發並講清邊幾鏡過期／作廢、其餘正常鏡照審。
+
+**其他**
+- `auditSession.mjs` spawn 抓唔到會話 → 記 `status='unbound'`（附 `unboundWhy`），唔再寫 `running`；`autoFinish` 逐鏡 spawn 遇第一鏡失敗即 `break`；起唔到會話記 `spawnFailed` 退避 15 分鐘。
+- CLI 單實例：第一條 auditor turn 未收手時，第二個 spawn 只會回「未抓到」；實測 07:38–07:54 連開 A2/A5/A6 全部空轉。
