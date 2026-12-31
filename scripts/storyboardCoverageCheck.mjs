@@ -561,8 +561,9 @@ export function evaluateStoryboardCoverage(branchInput, opts = {}) {
           const cid = normId(c.shotId || c.code);
           const s = specBySid.get(cid);
           const qIt = queueBySid.get(cid);
-          if (s && Number(c.frames) !== Number(s.frames)) addOnce(fails, `T-007 ${stage} 母版 ${c.code}（${c.shotId || '?'}）${c.frames} 幀 ≠ 白模 spec ${s.frames} 幀`);
-          else if (!s && qIt && Number(c.frames) !== Number(qIt.frames)) addOnce(fails, `T-007 ${stage} 母版 ${c.code}（${c.shotId || '?'}）${c.frames} 幀 ≠ shotQueue ${qIt.frames} 幀`);
+          // 2026-12-31 用戶定案：母版逐鏡幀數差（如超分尾部截斷、按比例貼合後 ±1～2 幀）只警告、唔 FAIL——幀數差係 T-008 審計嘅事
+          if (s && Number(c.frames) !== Number(s.frames)) warnings.push(`T-007 ${stage} 母版 ${c.code}（${c.shotId || '?'}）${c.frames} 幀 ≠ 白模 spec ${s.frames} 幀（幀數差交 T-008 審計判，唔阻母版）`);
+          else if (!s && qIt && Number(c.frames) !== Number(qIt.frames)) warnings.push(`T-007 ${stage} 母版 ${c.code}（${c.shotId || '?'}）${c.frames} 幀 ≠ shotQueue ${qIt.frames} 幀（幀數差交 T-008 審計判，唔阻母版）`);
         }
         const sumFrames = clips.reduce((n, c) => n + (Number(c.frames) || 0), 0);
         if (Number(r.expectedFrames) !== sumFrames) addOnce(fails, `T-007 母版報告 expectedFrames=${r.expectedFrames} ≠ 報告 clips 合計 ${sumFrames}`);

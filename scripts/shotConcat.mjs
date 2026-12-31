@@ -236,10 +236,13 @@ for (const item of selected) {
   }
   const media = probeMedia(file);
   if (!media) { problems.push(`${item.code} 無法 probe：${file}`); continue; }
-  if (Number.isFinite(media.frames) && media.frames !== item.frames) {
-    problems.push(`${item.code} 檔案 ${media.frames} 幀 ≠ 佇列 ${item.frames} 幀（frame-exact 拼接要求 17k+5 對齊一致）：${file}`);
+  // 2026-12-31 用戶最終定案：幀數差（超分尾部截斷、按比例貼合後個別鏡 ±1～2 幀等）係 T-008 審計嘅事，
+  // 唔可以阻母版拼接／交付。逐鏡以檔案實測幀數拼接（frame-exact 對實際內容），差額只記 log。
+  const clipFrames = Number.isFinite(media.frames) && media.frames > 0 ? media.frames : Number(item.frames);
+  if (clipFrames !== Number(item.frames)) {
+    console.log(`[shotConcat] ${item.code} 檔案 ${clipFrames} 幀 ≠ 佇列分鏡 ${item.frames} 幀（差 ${clipFrames - item.frames}）→ 照拼接（以實測幀數計），幀數差交 T-008 審計判`);
   }
-  clips.push({ code: item.code, shotId: item.shotId, file, frames: item.frames, media, replaced });
+  clips.push({ code: item.code, shotId: item.shotId, file, frames: clipFrames, media, replaced });
 }
 if (problems.length) {
   fail(`拼接前檢查失敗：\n  - ${problems.join('\n  - ')}`);
