@@ -23,7 +23,7 @@
 //   node shotQueue.mjs --folder "<分支目錄>" --stage upscale --auto
 //   node shotQueue.mjs --folder "<分支目錄>" --stage upscale --code A5 --force
 //   node shotQueue.mjs --folder "<分支目錄>" --auditStatus
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
