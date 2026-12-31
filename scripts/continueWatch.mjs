@@ -198,6 +198,10 @@ function latestActivityMs(branch) {
       if (e.isDirectory()) { walk(p, depth + 1); continue; }
       if (!e.isFile()) continue;
       if (IGNORE_NAMES.has(e.name.toLowerCase())) continue;
+      // 2026-12-31 修（漁兵衛「卡住」第三個根因）：原本連 T-008 的 auditFindings／證據圖／log 都算「檔案仍在活動」。
+      // 即係審計代理一邊做、quiet 計時一邊被重置 → 「继续」永遠發唔出，原對話就係咁卡住。
+      // 只認真正嘅生成產物（.mp4），審計證據一律唔計。
+      if (!/\.mp4$/i.test(e.name)) continue;
       try { const m = statSync(p).mtimeMs; if (m > latest) latest = m; } catch {}
     }
   };
