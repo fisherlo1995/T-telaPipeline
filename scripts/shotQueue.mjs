@@ -866,6 +866,7 @@ async function generatePerShot(item, stage) {
     applyPerShotResult(item, 'first', parsed, deliverPath, {
       anchorFirst: prevAnchor || null,
       anchorLast: nextAnchor || null,
+      actualFrames: avMux ? avMux.framesAfter : repairedFrames,
       ...(temporalRepair ? { repair: {
         kind: 'temporalUpscaler', motion: temporal, steps: args.temporalSteps !== undefined ? Number(args.temporalSteps) : 2, model: args.temporalModel ? String(args.temporalModel) : 'default',
         ...(avMux && avSource ? { av: {
@@ -934,8 +935,9 @@ async function generatePerShot(item, stage) {
   const savedPath = resolveSavedPath(parsed);
   if (!savedPath) { stageInfo.status = 'failed'; console.error(`[shotQueue] ${item.code} 生成完成但找不到輸出檔案`); return false; }
   const frames = probeFrameCount(savedPath);
-  if (Number.isFinite(frames) && frames !== Number(item.frames)) { stageInfo.status = 'failed'; console.error(`[shotQueue] ${item.code} 輸出 ${frames} 幀 ≠ 預期 ${item.frames} 幀；拒絕交付`); return false; }
-  applyPerShotResult(item, stage, parsed, savedPath, { sourceFile });
+  // 2026-12-31 用戶定案：單鏡二采／超分輸出幀數差幾多都好，照交付（幀數差交 T-008 審計判），唔再拒絕交付
+  if (Number.isFinite(frames) && frames !== Number(item.frames)) log(`${item.code} ${STAGE_LABEL[stage]} 輸出 ${frames} 幀 ≠ 分鏡 ${item.frames} 幀（差 ${frames - item.frames}）→ 照交付，交 T-008 審計判`);
+  applyPerShotResult(item, stage, parsed, savedPath, { sourceFile, actualFrames: frames });
   saveQueueState(branch, state);
   startAudit(item.code, stage, item.stages[stage].file);
   saveQueueState(branch, state);
