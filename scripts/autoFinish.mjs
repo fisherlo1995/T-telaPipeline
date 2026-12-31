@@ -610,7 +610,11 @@ function cmdScan() {
     if (!DRY) {
       const rc = runNode(RECONCILE_QUEUE, ['--folder', b, '--quiet'], 300000);
       const line = (rc.out || '').split(/\r?\n/).find((l) => l.startsWith('RECONCILE'));
-      if (line && !/"changes":0\}/.test(line)) log(`  回寫：${line.replace('RECONCILE ', '')}`);
+      if (line && !/"changes":0\}/.test(line)) {
+        log(`  回寫：${line.replace('RECONCILE ', '')}`);
+        // 2026-12-31 r49（缺口 6）：一有回寫（孤兒 job 回寫 done／重設審計 pending／母版過期）即刻叫 continueWatch 評估一次，唔使等下一分鐘巡邏。
+        pingContinue(b);
+      }
     }
     try { scanBranch(b, quietMs, maxAttempts, st); } catch (e) { log(`✗ ${b}：${e.message}`); }
   }
