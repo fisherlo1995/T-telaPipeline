@@ -232,7 +232,7 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
      node T-telaPipeline/scripts/shotQueue.mjs --folder "<分支目錄>" --stage first --auto
      node T-telaPipeline/scripts/shotQueue.mjs --folder "<分支目錄>" --stage first --segment A --force   # 重跑整段 storyboard
      ```
-     每段呼叫 `telaGenerate 抽卡 --folder <分支> --shotsFile <seg_first_storyboard.json> --refs <段共用≤9張> --aspect <比例> --duration <段秒數> --mp 0.5 --scene balanced --noAutoAudit`；`shotsFile` 的 `shots[]` 依序為 `A1/A2…` 的提示詞全文與 frames，TELA 以原生 storyboard `--shots` **一個 job 一次生成整段**（`saveShots:true` 回傳逐鏡 `shotOutputs`）；沒有 shotOutputs 時本地 ffmpeg 按 frames 精準切分作為保險。每鏡完成自動準備 T-008 單鏡證據。
+     每段呼叫 `telaGenerate 抽卡 --folder <分支> --shotsFile <seg_first_storyboard.json> --refs <段共用≤9張> --aspect <比例> --duration <段秒數> --mp 0.5 --scene balanced --noAutoAudit`（**用戶講「打斗戏／打鬥戲／动作戏／動作戲」→ 呢個 `--scene balanced` 要改做 `--scene action`，二采／重抽同樣帶 `--scene action`**）；`shotsFile` 的 `shots[]` 依序為 `A1/A2…` 的提示詞全文與 frames，TELA 以原生 storyboard `--shots` **一個 job 一次生成整段**（`saveShots:true` 回傳逐鏡 `shotOutputs`）；沒有 shotOutputs 時本地 ffmpeg 按 frames 精準切分作為保險。每鏡完成自動準備 T-008 單鏡證據。
    - **單鏡重抽（電影式，僅審計後問題鏡）**：T-008 審計到某鏡有問題→只改該鏡 `prompts/<code>.txt` 或 `T-008/localRegen/prompts/<code>.txt`→執行 `--stage first --code <鏡> --force`（**只有問題鏡**各自 1 個單鏡 job；不是初次生成流程）：自動抽**同段上一鏡已通過一采成片最後一幀（frame N-1）→ `--firstFrame`**（**單錨；不再自動抽下一鏡首幀 `--lastFrame`，2026-12-24 起避免尾錨幀拼接跳幀**）。成功後自動**撤銷一采及二采用戶確認**、**只清空該鏡自己的下游二采／超分**（舊版本歸檔該鏡 `history`；**其他鏡的二采全部保留——「一采一改」規則，不清空全片二采**），並把該鏡舊 `auditFindings.json` 封存為 `auditFindings.superseded.v<n>.json`。段 job 狀態標 `mixed`（分鏡已被單鏡重抽替換）。
    - **一采用戶確認 Gate（硬 Gate；交付即停）**：一采全片所有分鏡 `first` done 且 T-008 審計 PASS 後：
      ```bash
