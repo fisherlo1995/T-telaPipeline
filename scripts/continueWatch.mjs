@@ -595,8 +595,9 @@ function decide(branch, cfg, ev, opts = {}) {
           ? `${badTxt}片段要先重抽（全部过期／作废镜用同一个 shotQueue 任务：--code ${badShots.map((b) => b.code).join(',')} --force，不要逐镜分开提交），重抽完成后再做 T-008。`
           : `${stageLabel(s.stage)}全部镜已审完并 PASS，但母版仍未拼好（母版不存在或早于最后镜头）。系统会自动重拼；如连续 10 分钟仍未拼好，请检查 shotConcat 报错并重拼，拼好后把带镜号副本＋审计报告发给我。`));
     out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}已全部出片。${auditCmd}`;
+    if (renudgeNo) out.prompt = `${out.prompt}（补催第 ${renudgeNo} 次：上一次「继续」之后缺口完全冇变——无新片、无生成进程、TELA 队列亦无本分支 job。请照上面做：如果重抽 job 已经出片但系统未回写，直接用已出的片做 T-008；若未提交重抽，立即按三步做并提交。）`;
     out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', batch, pendingAudit: s.pendingAudit, failedAudit, badShots: s.badShots, prompt: out.prompt };
-    out.reason = `${s.reason} → 在原對話發一次「${out.prompt.slice(0, 40)}…」叫它續做審計／重拼／交付`;
+    out.reason = `${s.reason}${renudgeNo ? `（已發過，隔咗 ≥${Number(cfg.stallResendMinutes) || 60} 分鐘缺口冇變 → 補催第 ${renudgeNo} 次）` : ''} → 在原對話發一次「${out.prompt.slice(0, 40)}…」叫它續做審計／重拼／交付`;
     return out;
   }
   if (!completed.length) {
