@@ -579,13 +579,15 @@ function decide(branch, cfg, ev, opts = {}) {
   if (ev.stages?.final && ev.stages.final.complete) {
     candidates.push({ stage: 'final', signature: ev.stages.final.signature, done: '1/1' });
   }
-  const pending = candidates.find((x) => !sentHas(x.signature) && !holdStagesAuto.has(x.stage) && !ev.stages?.[x.stage]?.delivered);
+  // 2026-12-31 用戶最終定案：「只要 TELA 視頻完成生成，就必須在原對話發『继续』——少幾多幀都好、咩問題都好，都係審計嘅事。」
+  // 所以 pending 只睇「生成完（genDone）＋呢個簽名未發過」；唔再被 autoAudit.hold、delivered、minGap 等閘攔住。
+  const pending = candidates.find((x) => !sentHas(x.signature));
   if (pending) {
-    // 節流：同一階段兩次「继续」最少隔 minGapMinutes（預設 10 分鐘），免鏡頭指紋抖動時連環催。
+    // 節流只在使用者明確喺 continueWatch.json 設咗 minGapMinutes>0 先生效（預設 0＝唔節流，有新生成就發）
     const sameStage = sentListRef.filter((s) => s.stage === pending.stage && s.status !== 'dry-run');
     const lastAt = sameStage.reduce((m, s) => Math.max(m, Date.parse(s.at || '') || 0), 0);
-    const minGap = (Number(cfg.minGapMinutes) || 10) * 60 * 1000;
-    if (lastAt && now - lastAt < minGap) {
+    const minGap = (Number(cfg.minGapMinutes) || 0) * 60 * 1000;
+    if (minGap > 0 && lastAt && now - lastAt < minGap) {
       out.action = 'none';
       out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done };
       out.reason = `同階段上次「继续」只隔 ${Math.round((now - lastAt) / 60000)} 分鐘（<${Math.round(minGap / 60000)}）→ 本輪不發`;
