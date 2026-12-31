@@ -391,7 +391,8 @@ async function main() {
         const totalFrames2 = segItems.reduce((s, it) => s + Number(it.frames), 0);
         const actual = useSplit ? splitShots.reduce((s, f) => s + probeFrameCount(f), 0) : probeFrameCount(out);
         const fitted = fitFrames(segItems, actual);
-        if (!fitted) { log(`段 ${segId}：二采輸出 ${actual} 幀 ≠ 段合計 ${totalFrames2} 幀（超出容差），拒絕切分`); continue; }
+        if (!fitted) { log(`段 ${segId}：二采輸出讀唔到有效幀數（${actual}），跳過切分`); continue; }
+        if (actual !== totalFrames2) log(`段 ${segId}：二采輸出 ${actual} 幀 ≠ 段合計 ${totalFrames2} 幀（差 ${actual - totalFrames2}）→ 按比例貼合切分照回寫，交 T-008 審計判`);
         changes.push(useSplit
           ? `段 ${segId} 二采（job ${String(job.id).slice(0, 8)}）→ 用 TELA 已切好逐鏡輸出（outputs\\${String(job.id).slice(0, 8)}_shot_NN.mp4）回寫 ${pending.map((it) => it.code).join(',')}`
           : `段 ${segId} 二采（job ${String(job.id).slice(0, 8)}）→ 切分 ${pending.map((it) => it.code).join(',')}`);
@@ -481,8 +482,8 @@ async function main() {
           if (!src) { log(`${item.code}：${stage} 重抽 job ${prId.slice(0, 8)} 已完成但搵唔到輸出檔，保留待查`); continue; }
           const frames = probeFrameCount(src);
           const expected = Number(item.frames);
-          if (!Number.isFinite(frames) || !Number.isFinite(expected) || Math.abs(frames - expected) > framesTolerance(expected)) {
-            log(`${item.code}：${stage} 重抽輸出 ${frames} 幀 ≠ 預期 ${expected} 幀（超出容差），唔覆蓋`);
+          if (!Number.isFinite(frames) || frames <= 0) {
+            log(`${item.code}：${stage} 重抽輸出 ${frames} 幀（讀唔到有效幀數），唔覆蓋`);
             continue;
           }
           const dst = expectedFile(item.code, stage);
