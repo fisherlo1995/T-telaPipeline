@@ -709,18 +709,35 @@ function reconcileSent(branch, cfg, busyProc = null) {
   const sent = Array.isArray(cfg.sent) ? cfg.sent : [];
   const pending = sent.filter((e) => e.status === 'spawned' && e.at);
   if (!pending.length) return false;
-  const tail = readTail(branchLog(branch));
   let changed = false;
   for (const e of pending) {
-    const mark = `[continueWatch ${e.at}] SEND`;
-    const idx = tail.lastIndexOf(mark);
-    if (idx < 0) continue; // 舊記錄（未打標記）→ 不動，交人手
-    const seg = tail.slice(idx + mark.length);
+    let seg = '';
+    if (e.logFile) {
+      // 2026-12-31：每次發送獨立日誌檔（continueWatch.<at>.log），開頭已寫 SEND 標記；讀唔到＝CLI 從未啟動
+      const f = join(stageDir(branch), e.logFile);
+      if (existsSync(f)) { try { seg = readFileSync(f, 'utf8'); } catch {} }
+      if (!seg) {
+        const ageMin = (nowMs() - (Date.parse(e.at) || nowMs())) / 60000;
+        if (ageMin > 5 && !busyProc) {
+          e.status = 'failed';
+          e.verifiedAt = nowIso();
+          e.why = '該次發送的 CLI 日誌檔不存在／空白（spawn 未真正啟動）';
+          changed = true;
+        }
+        continue;
+      }
+    } else {
+      const tail = readTail(branchLog(branch));
+      const mark = `[continueWatch ${e.at}] SEND`;
+      const idx = tail.lastIndexOf(mark);
+      if (idx < 0) continue; // 舊記錄（未打標記）→ 不動，交人手
+      seg = tail.slice(idx + mark.length);
+    }
     if (/cli_task_finished/.test(seg)) {
       const ok = /"code"\s*:\s*"ok"/.test(seg.slice(seg.lastIndexOf('cli_task_finished')));
       e.status = ok ? 'done' : 'failed';
       e.verifiedAt = nowIso();
-      if (!ok) e.why = 'cli_task_finished 非 ok（見 continueWatch.log）';
+      if (!ok) e.why = 'cli_task_finished 非 ok（見該次 continueWatch.<at>.log）';
       changed = true;
       continue;
     }
