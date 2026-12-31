@@ -818,9 +818,16 @@ async function main() {
     // 外星人 job 830f9608 就咁被誤認做本段超分；而且只認 T-007\<id>.mp4（死進程時可能冇副本）。
     // 改為：upscaleInput 正規化全路徑精確等於 join(VIDEO_DIR,'segments',`${segId}_second.mp4`)；輸出檔 T-007\<id>.mp4 或 TELA_HOME\outputs\<id>.mp4。
     const segSecondKey = norm(join(VIDEO_DIR, 'segments', `${segId}_second.mp4`)).toLowerCase();
+    // 2026-12-31 修（草船借箭 g15sTest 事故）：shotQueue 的 buildSegmentMaster→segmentMasterFile 實際寫
+    // T-007\<seg>_second.mp4（唔係 segments\ 子目錄）；舊 filter 只認 segments\ 路徑 → 整段超分 job 配唔到，
+    // shotQueue 進程一死就永遠冇人切鏡回寫 → upscale 全部 pending → continueWatch 永遠唔發「继续」。
+    // 改為同時認：①segments\<seg>_second.mp4（舊寫法）②T-007\<seg>_second.mp4（segmentMasterFile 實際路徑）
+    // ③segmentStages[seg].upscale.jobId 已記錄嘅 job id。
+    const segSecondKeys = new Set([segSecondKey, norm(join(VIDEO_DIR, `${segId}_second.mp4`)).toLowerCase()]);
+    const segRecordedJobId = String(segments[segId]?.upscale?.jobId || '').toLowerCase();
     const segJob = jobs
       .filter((j) => String(j.status) === 'completed' && /upscale/i.test(String(j.request?.mode || '')))
-      .filter((j) => norm(j.request?.upscaleInput || '').toLowerCase() === segSecondKey)
+      .filter((j) => segSecondKeys.has(norm(j.request?.upscaleInput || '').toLowerCase()) || (segRecordedJobId && String(j.id || '').toLowerCase() === segRecordedJobId))
       .sort((a, b) => (Date.parse(b.finishedAt || '') || 0) - (Date.parse(a.finishedAt || '') || 0))[0];
     if (!segJob) continue;
     const segOutLocal = join(VIDEO_DIR, `${segJob.id}.mp4`);
