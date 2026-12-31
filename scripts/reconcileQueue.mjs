@@ -121,12 +121,13 @@ function activeCodesFromJobs(items, activeJobs, promptIdx) {
   return codes;
 }
 
-// 超分會掉少數幀（TELA 超分尾部截斷，實測 -1～-4 幀）→ 容許小偏差，按比例貼合
+// 2026-12-31 用戶最終定案：「只要 TELA 視頻完成生成，就必須在原對話發『继续』——少幾多幀都好，都係 T-008 審計嘅事。」
+// fitFrames 唔再以「超出容差」為由返 null：只要輸出讀到有效幀數，一律按比例貼合切鏡（幀數差寫入 log／交審計）。
 function framesTolerance(expected) { return Math.max(4, Math.round(expected * 0.02)); }
 function fitFrames(items, actualTotal) {
   const expected = items.reduce((s, it) => s + Number(it.frames), 0);
+  if (!Number.isFinite(actualTotal) || actualTotal <= 0 || !expected) return null;
   if (actualTotal === expected) return items.map((it) => ({ code: it.code, frames: Number(it.frames) }));
-  if (Math.abs(actualTotal - expected) > framesTolerance(expected)) return null;
   let cum = 0; let prev = 0;
   return items.map((it) => {
     cum += Number(it.frames);
