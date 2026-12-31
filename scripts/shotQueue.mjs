@@ -431,9 +431,8 @@ function applySegmentStageToItems(segId, stage, parsed, shotPaths, opts = {}) {
     const outFile = expectedStageFile(videoDir, item.code, stage);
     copyFileSync(srcFile, outFile);
     const frames = probeFrameCount(outFile);
-    if (Number.isFinite(frames) && frames !== Number(item.frames) && !opts.allowFrameDelta) {
-      throw new Error(`${item.code} ${STAGE_LABEL[stage]} 分鏡檔 ${frames} 幀 ≠ 預期 ${item.frames} 幀`);
-    }
+    // 2026-12-31 用戶最終定案：幀數差（少幾多都好）係 T-008 審計嘅事，唔可以因此拒交付（照記實際幀數）
+    if (Number.isFinite(frames) && frames !== Number(item.frames)) log(`${item.code} ${STAGE_LABEL[stage]} 分鏡檔 ${frames} 幀 ≠ 分鏡 ${item.frames} 幀（差 ${frames - item.frames}）→ 照交付，交 T-008 審計判`);
     item.stages[stage] = {
       status: 'done',
       jobId: segmentJobId,
