@@ -784,7 +784,10 @@ function lastSendUnsettled(cfg) {
 // 一律以真實進程為準：原對話仍有 --resume 進程 → 唔准再發、亦唔准標 stuck。
 function liveResumeProc(convId) {
   if (!convId) return null;
-  const ps = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='doubao.exe'" | Where-Object { $_.CommandLine -match '--resume\\s+"?${String(convId).replace(/[^0-9]/g, '')}' } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; $c = 0; try { $c = [double]$p.CPU } catch {}; [pscustomobject]@{ pid = $_.ProcessId; ageMin = [math]::Round(((Get-Date) - $_.CreationDate).TotalMinutes, 1); cpuSec = [math]::Round($c, 1) } } | ConvertTo-Json -Compress`;
+  // 2026-12-31 修：spawnContinue 經 VBS 將每個參數都加咗雙引號 → 命令行係 `"--resume" "3846…"`；
+  // 舊 regex `--resume\s+"?` 完全匹配唔到（實測 false）→ liveResumeProc 永遠 null → busyProc 等於冇用。
+  // 改為 `--resume["\s]+"?<id>`，同時接受 `--resume 3846…` 同 `"--resume" "3846…"` 兩種寫法。
+  const ps = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='doubao.exe'" | Where-Object { $_.CommandLine -match '--resume["\\s]+"?${String(convId).replace(/[^0-9]/g, '')}' } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; $c = 0; try { $c = [double]$p.CPU } catch {}; [pscustomobject]@{ pid = $_.ProcessId; ageMin = [math]::Round(((Get-Date) - $_.CreationDate).TotalMinutes, 1); cpuSec = [math]::Round($c, 1) } } | ConvertTo-Json -Compress`;
   try {
     const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, encoding: 'utf8', timeout: 25000 });
     const t = String(r.stdout || '').trim();
