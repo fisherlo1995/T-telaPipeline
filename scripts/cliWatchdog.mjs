@@ -17,8 +17,9 @@
 
 import { spawnSync } from 'node:child_process';
 
-const psScript = (minAge, maxCpu) => `
+const psScript = (minAge, maxCpu, resumeMinAge = 120) => `
 $minAge = ${Number(minAge)};
+$resumeMinAge = ${Number(resumeMinAge)};
 $maxCpu = ${Number(maxCpu)};
 $out = @();
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object {
@@ -29,9 +30,12 @@ Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object {
   $cpu = 0;
   try { $cpu = [double]$p.CPU } catch {}
   $ageMin = ((Get-Date) - $_.CreationDate).TotalMinutes;
-  if ($ageMin -lt $minAge) { return }
-  if ($cpu -gt $maxCpu) { return }
   $isResume = if ($cl -match '--resume') { $true } else { $false }
+  # 2026-12-31：原對話「继续」turn（--resume）做 T-008 批審一次幾十分鐘、CPU 大部分時間係等 LLM 串流 →
+  # 用 40 分鐘門檻會誤殺正常工作中的 turn。resume 一律放寬到 120 分鐘（真正卡死 2 小時一樣會清）。
+  $needAge = if ($isResume) { $resumeMinAge } else { $minAge };
+  if ($ageMin -lt $needAge) { return }
+  if ($cpu -gt $maxCpu) { return }
   $conv = '';
   if ($cl -match '--resume"?\\s+"?(\\d{10,})') { $conv = $Matches[1] }
   $out += [pscustomobject]@{
@@ -43,9 +47,9 @@ Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object {
 $out | ConvertTo-Json -Compress -Depth 3
 `;
 
-export function findHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20, sampleSeconds = 25 } = {}) {
+export function findHungCli({ minAgeMinutes = 40, maxCpuSeconds = 20, sampleSeconds = 25, resumeMinAgeMinutes = 120 } = {}) {
   const sample = () => {
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript(minAgeMinutes, maxCpuSeconds)], {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript(minAgeMinutes, maxCpuSeconds, resumeMinAgeMinutes)], {
       windowsHide: true, encoding: 'utf8', timeout: 40000,
     });
     const txt = String(r.stdout || '').trim();
