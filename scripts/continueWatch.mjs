@@ -41,7 +41,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { reapHungCli } from './cliWatchdog.mjs';
 import { telaActiveJobs as telaActiveJobsShared, telaJobIndex, describeActiveJobs } from './telaActivity.mjs';
 
