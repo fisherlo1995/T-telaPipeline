@@ -129,6 +129,8 @@ metadata:
 
 23. **武戲預設觸發鐵則（v2.8.0，2026-12-31 用戶定；R／G／T 全技能適用）**：用戶講「**打斗戏／打鬥戲／動作戲／动作戏／武戏／武戲**」＝**TELA 生成一律用武戲預設（`scene=action`）**，不是 balanced。一采＝`sampler=er_sde`、`steps=15`、`cfg=1`、固定 knots `1, 0.99, 0.975, 0.95, 0.915, 0.87, 0.81, 0.735, 0.645, 0.545, 0.435, 0.325, 0.22, 0.13, 0.055, 0`（16 節點＝15 步；server 有 knots 就不看 steps）；二采＝`er_sde`、`3 步`、`cfg=1`、`denoise=0.75`（0.92 MP）。**`shotQueue.mjs`／`telaGenerate.mjs`／`segmentQueue.mjs`／`secondBatch.mjs` 的 `--scene` 默認都是 `balanced`——一采、二采、重抽、批量全部要顯式帶 `--scene action`**（唔傳＝靜靜退回 balanced）。注意 `telaGenerate.mjs` 對 `scene=action` 已全面對齊 TELA WebUI 武戲預設：除 sampler／steps／knots／cfg（一采）＋二采 sampler／denoise 外，仲會自動帶 `stepCache=off` 及 `windowFrames=最長鏡幀數`、`windowOverlap=0`（＝WebUI `windowPreset=single` 整鏡一窗；`stepCache=taylor` 只留給 balanced）；二采 clone 一采 request 自動繼承。唯一例外：`--temporal`（殘影修復）因引擎守衛與 windowFrames 互斥，只改 `stepCache=off`、唔傳 windowFrames。
 
+24. **武戲殘影優先判定鐵則（2026-12-31 用戶定；T-008 必做）**：用戶：「T-008 中的設計，特別是打鬥戲，很多時候都因為殘影而 FAIL，所以需要先着重檢查，如果是殘影需要使用殘影修復功能進行修復。」**武戲（`scene=action`）／打鬥戲審計判 FAIL 前必須先做「殘影優先判定」（`references/audit-guide.md` 步驟 3.15）**：逐幀看原幀，確認係唔係快速運鏡／快速動作造成嘅時序殘影（半透明重影／多輪廓／拖尾／鬼影／拉絲／動作過快變形）→ **係（且非 VFX 特效鏡）＝`repairRoute:"temporalRepair"`，直接走殘影修復** `node T-telaPipeline/scripts/temporalRepair.mjs --folder "<branch>" --codes <code> --reason "殘影/拖影/動作過快變形"`（＝`shotQueue.mjs --stage first --code <code> --force --temporal auto_adaptive_4x`），修完複審該鏡，**唔好當普通 FAIL 去改上游＋重抽**。**唔算殘影（唔可入 temporalRepair）**：正常快門 motion blur；錨點 bleed（首幀＝上一鏡尾幀／尾幀＝下一鏡首幀 → 普通批次重抽 chain:false）；VFX 特效鏡（爆炸／煙塵／粉塵／粒子／火光／碎片／CG → `detectVfxPrompt` 會拒，走普通一采重抽唔帶 `--temporal`）；其他結構性問題（身份／場景／動作／台詞／道具 → 上游修正＋普通重抽）。每鏡 `auditFindings.json` 必填 `residualGhostAudit`（`status`／`isVfxShot`／`ghostFrames`／`kind`／`cause`／`repairRoute`），全片匯總 `T-008/residualGhostAudit_<stage>.json`。
+
 ## 三個人工 Gate 一覽
 
 | Gate | 觸發條件 | 要發給用戶（發完即停） | 用戶明確回覆「通過」後（下一輪先 `gate.mjs status`，依序執行） | 然後進入 |
@@ -298,7 +300,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
    ```powershell
    node skills\T-telaPipeline\scripts\renderAuditReport.mjs --auditDir "<branch>\T-008\shots\<code>"
    ```
-6. **快速運鏡／快速動作造成的殘影／拖影／鬼影或動作過快變形**（Step 4 第 9 項）：直接自動單鏡時域去拖影修復（只支援一采）→ 會自動封存舊審計、重跑證據，之後必須複審：
+6. **快速運鏡／快速動作造成的殘影／拖影／鬼影或動作過快變形**（Step 4 第 9 項）：**★ 殘影優先（鐵則 24，2026-12-31 用戶定）：武戲／打鬥戲 FAIL 大多數由殘影造成——判 FAIL 前先做步驟 3.15「殘影優先判定」，`auditFindings.json` 填 `residualGhostAudit`；係殘影（非 VFX 特效鏡）→ 直接走本項殘影修復，唔好走普通重抽。** 直接自動單鏡時域去拖影修復（只支援一采）→ 會自動封存舊審計、重跑證據，之後必須複審：
    ```powershell
    node skills\T-telaPipeline\scripts\temporalRepair.mjs --folder "<branch>" --codes <code> --reason "殘影/拖影/動作過快變形"
    ```
@@ -309,7 +311,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 
 ### Step 3 — 問題鏡重抽（一采，只重抽問題鏡）
 
-1. 判問題類型：台詞重複／缺字（隨機）可再抽 1–2 次；**場景漂移** → 禁止盲目再抽，先回 Step 1.5 修 anchor set／Space Map／提示詞（同 scene 統一錨點後才重抽）；結構性問題 → 先改 prompt（`<branch>\T-006\telaAssets\prompts\<code>.txt` 或 `T-008\localRegen\prompts\<code>.txt`，取較新）。同類問題連續 2 次重抽仍出現 → 停抽改 prompt／改 anchor／改鏡別或補白模；同段累計 ≥5 次 → 停下來回報用戶。
+1. 判問題類型：台詞重複／缺字（隨機）可再抽 1–2 次；**殘影／拖影／鬼影（快速運鏡／快速動作時序殘影、非 VFX 鏡）→ 唔係普通重抽：先做步驟 3.15 殘影優先判定 → 走 `temporalRepair.mjs`／`shotQueue --temporal` 殘影修復（鐵則 24）**；**場景漂移** → 禁止盲目再抽，先回 Step 1.5 修 anchor set／Space Map／提示詞（同 scene 統一錨點後才重抽）；結構性問題 → 先改 prompt（`<branch>\T-006\telaAssets\prompts\<code>.txt` 或 `T-008\localRegen\prompts\<code>.txt`，取較新）。同類問題連續 2 次重抽仍出現 → 停抽改 prompt／改 anchor／改鏡別或補白模；同段累計 ≥5 次 → 停下來回報用戶。
    - **r46 重抽治理（2026-12-29 影院版教訓）**：每次重抽前必須先標根因六類之一（①角色鎖／②影院空間・銀幕內容鎖／③台詞指派與鏡長音節不匹配／④跨鏡動作狀態／⑤鏡別可讀性／⑥複雜連續動作白模），只改對應上游欄位再抽，禁止同一句 prompt 撞運氣；**一句一台詞**並寫 `speakerId`／`onCamera`／`offCamera`／`voiceGender`／`screenLayer`／`listenerLipsClosed`；鏡長預算＝鏡長/24－0.30s，華語 5–5.5 音節/秒（22f 只放 3–4 音節，7–10 音節至少 39–45f，金句尾留 0.4–0.6s）；每鏡寫 `actionState.stateIn/stateOut`，相鄰 `prev.stateOut == next.stateIn`，禁止重複起身；承擔認人或讀嘴型的關鍵句用中近景／特寫；**A10 類多步離場／上樓梯等複雜走位在首次一采前就建白模 previz 作 `<Video 1>`**，不要等重抽多輪才補；詳見 `references\auditFailureDigest.md` §10。
    - **v1.9.0 重抽前先過 Retake 五判**：`keep / fix in post / edit one layer / re-roll / rewrite`；可局部後期修或單層編輯的不得先整鏡重抽；`re-roll` 只限 prompt 合理但抽樣不理想；`rewrite` 必須指出 prompt 結構／容量／因果缺陷並只改缺陷與直接依賴。**一次只改一個變量**；改完 prompt 做污染檢查（當前來源／語義簇／跨欄目歸屬／必要重錨例外／負面詞邊界）。動作鏡重抽後按三通道驗收（靜音／只聽／逐幀關鍵接觸）＋鏡內完成層＋全段狀態層。
 2. 重抽（單鏡雙錨）：
