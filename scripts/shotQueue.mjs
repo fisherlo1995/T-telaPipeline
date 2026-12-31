@@ -717,7 +717,7 @@ async function generateRetakeBatch(items) {
 }
 
 // 審計後問題鏡才單鏡重抽（一采雙錨；二采/超分只重做本階段，不重跑上一階段）
-function generatePerShot(item, stage) {
+async function generatePerShot(item, stage) {
   const stageInfo = item.stages[stage];
   if (stage === 'first') {
     const promptFile = resolvePromptFile(item);
