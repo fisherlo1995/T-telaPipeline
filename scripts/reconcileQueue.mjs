@@ -299,8 +299,8 @@ async function main() {
           if (mtimeMs(src) + 600000 < startedMs) continue;
           const frames = probeFrameCount(src);
           const expected = Number(it.frames);
-          if (!Number.isFinite(frames) || !Number.isFinite(expected) || Math.abs(frames - expected) > framesTolerance(expected)) {
-            log(`${it.code}：${stage} 整段 job ${String(job.id).slice(0, 8)} 第 ${i + 1} 鏡 ${frames} 幀 ≠ 預期 ${expected} 幀，跳過`);
+          if (!Number.isFinite(frames) || frames <= 0) {
+            log(`${it.code}：${stage} 整段 job ${String(job.id).slice(0, 8)} 第 ${i + 1} 鏡 ${frames} 幀（讀唔到有效幀數），跳過`);
             continue;
           }
           taken.add(it.code);
