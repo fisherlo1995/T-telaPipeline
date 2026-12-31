@@ -342,6 +342,9 @@ async function main() {
       const pending = segItems.filter((it) => it.stages?.second?.status !== 'done');
       if (!pending.length) continue;
       const firstDoneMs = Math.max(0, ...segItems.map((it) => Date.parse(it.stages?.first?.finishedAt || '') || 0));
+      // 2026-12-31 r49d（女版悟空 6a9bd02e 一采被誤當二采）：firstDoneMs=0＝該段一采根本未回寫 → 段二采 job 唔可能
+      // 早過一采存在，直接跳過交規則 2e 回寫一采（唔可以靠 `!firstDoneMs` 短路放行，否則一采 job 會被當二采複本）。
+      if (!firstDoneMs) continue;
       const cand = jobs
         .filter((j) => String(j.status) === 'completed'
           && !/upscale/i.test(String(j.request?.mode || ''))
@@ -350,7 +353,7 @@ async function main() {
           if (voidedJobIds.has(String(j.id).replace(/-/g, '').toLowerCase().slice(0, 8))) return false;
           // 一采 job 的提示詞同二采一樣，只能靠「job 建立時間晚於該段一采完成」來排除一采 job
           const created = Date.parse(j.createdAt || j.startedAt || '') || 0;
-          return !firstDoneMs || created > firstDoneMs - 60000;
+          return created > firstDoneMs - 60000;
         })
         .sort((a, b) => (Date.parse(a.createdAt || '') || 0) - (Date.parse(b.createdAt || '') || 0));
       for (const job of cand) {
