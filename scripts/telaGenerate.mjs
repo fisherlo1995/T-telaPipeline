@@ -44,6 +44,8 @@ const DEFAULTS = {
   vaeVideoDecQuant: 'int8',
   spark: 'off',
   stepCache: 'taylor',
+  // 武戲（scene=action）對齊 TELA WebUI 武戲預設：stepCache=off、分窗 single（windowFrames=最長鏡幀數、overlap 0，整鏡一窗）
+  actionStepCache: 'off',
   vramBudget: '8gb',
   saveShots: true,
   audioMode: 'generate',
@@ -1487,6 +1489,19 @@ function baseAccelerationFields() {
   };
 }
 
+// 武戲（scene=action）加速度欄位覆寫，對齊 TELA WebUI 武戲預設（web/src/lib/presets.ts）：
+//   ① stepCache=off（balanced 用預設 taylor）
+//   ② windowPreset=single → windowFrames=最長鏡幀數、windowOverlap=0（整鏡一窗，唔分窗）
+// 時域去拖影 temporalUpscaler 與 windowFrames 互斥（引擎守衛）→ 該情況只改 stepCache、唔傳 windowFrames。
+function actionAccelerationFields(shots, { temporal = false } = {}) {
+  const frameCounts = (shots ?? []).map((shot) => Number(shot?.frames)).filter((n) => Number.isFinite(n) && n > 0);
+  const maxFrames = frameCounts.length ? Math.max(...frameCounts) : 0;
+  return {
+    stepCache: DEFAULTS.actionStepCache,
+    ...(!temporal && maxFrames > 0 ? { windowFrames: maxFrames, windowOverlap: 0 } : {}),
+  };
+}
+
 function modelFields(paths) {
   return {
     checkpoint: paths.checkpoint,
@@ -2065,6 +2080,7 @@ async function runGenerate(command, opts, baseUrl) {
     seed: -1,
     audio: opts.audioMode,
     ...baseAccelerationFields(),
+    ...(scene === 'action' ? actionAccelerationFields(prepared.shots, { temporal: Boolean(temporalUpscaler) }) : {}),
     saveShots: DEFAULTS.saveShots,
     ...(multiShot ? { shots: prepared.shots } : {}),
     ...(isSecondPass ? {
@@ -2311,6 +2327,7 @@ async function runSecondPassCommand(opts, baseUrl, withUpscale = false) {
     seed: -1,
     audio: probe.hasAudio ? source.path : 'none',
     ...baseAccelerationFields(),
+    ...(opts.scene === 'action' ? actionAccelerationFields(prepared.shots) : {}),
     canvas: source.path,
     denoise: secondPass.denoise,
     secondPass,
