@@ -569,6 +569,9 @@ function decide(branch, cfg, ev, opts = {}) {
     const failTxt = failedAudit.length
       ? `另有 ${failedAudit.length} 镜已审 FAIL（${failedAudit.join('、')}），已审过、不用再审；要先整理审计问题、修正上游后再重抽——全部 FAIL 镜用同一个 shotQueue 任务一次过重抽（--code ${failedAudit.join(',')} --force，逗号分隔），不要逐镜分开提交。`
       : '';
+    const retakeAllTxt = s.stage === 'first'
+      ? `③ 上游修好后，全部 ${failedAudit.length} 镜用【同一个】shotQueue 任务一次过重抽：shotQueue --stage first --code ${failedAudit.join(',')} --force（逗号分隔全部 FAIL 镜号，会合成 1 个 Tela storyboard job、每镜 chain:false；禁止逐镜分开提交、禁止 1 镜 1 个 job）。`
+      : `③ 上游修好后，全部 ${failedAudit.length} 镜用同一个命令一次过提交重抽：shotQueue --stage ${s.stage} --code ${failedAudit.join(',')} --force（逗号分隔全部 FAIL 镜号；禁止逐条分开提交）。`;
     const auditCmd = s.pendingAudit.length
       ? `本轮 T-008 一次过审这 ${batch.length} 镜（全部未审镜，不分批、不要分几轮）：${batch.join('、')}。逐镜写 auditFindings.json；这 ${batch.length} 镜全部落档后就立即停手：不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」；全部审完并 PASS 后，系统会自动拼母版并再发「继续」，届时你直接把带镜号副本＋审计报告发给我。${badTxt}${failTxt}`
       : (failedAudit.length
