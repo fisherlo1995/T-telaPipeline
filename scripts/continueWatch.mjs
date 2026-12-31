@@ -295,6 +295,13 @@ function evaluateStall(branch, state, stage, cfg) {
   const total = items.length;
   if (!total) return { stalled: false, reason: 'shotQueue 無鏡頭' };
   const jobIdx = telaJobIndex();
+  // 2026-12-31 r50 修：階段完全未開始（全部鏡 pending、冇 file／冇 jobId，例如未過 Gate 2 嘅超分）唔算「空轉缺口」——
+  // 之前會把 32 個未開始嘅超分鏡當成「片段過期／作廢」發「继续」叫原對話重抽（g15 15:49 誤發）。
+  const started = items.some((it) => {
+    const info = it.stages?.[stage] || {};
+    return (info.status && info.status !== 'pending') || info.file || info.jobId;
+  });
+  if (!started) return { stalled: false, reason: `${stageLabel(stage)}階段未開始（全部 pending）→ 唔算缺口` };
   let latestShotMs = 0;
   const pendingAudit = [];
   const failedAudit = [];
