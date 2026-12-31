@@ -936,9 +936,9 @@ function cmdRun() {
     for (const branch of branches) {
       const cfg = readJson(cfgFile(branch));
       if (!cfg) continue;
-      // 2026-12-31 r50（用戶定：最簡單）— 唔再判斷原對話是否「工作中」（唔睇 --resume 進程、唔睇上一條是否未收尾）：
-      // 每輪先叫 reconcileQueue 偵測 TELA 有冇新完成片段並回寫所屬項目（唔使等 autoFinish 嗰邊），
-      // 之後 evaluate／decide：有階段完成或缺口（未審／FAIL／母版未拼）→ 直接喺原對話發「继续」，判重靠 signature。
+      // 2026-12-31 終版（用戶口徑）：腳本只負責「某階段全部鏡真正出片 → 在原對話發一次『继续』」，之後全自動（T-008 審計→PASS 交付／FAIL 改上游重抽→出片後再發）。
+      // 每輪先叫 reconcileQueue 偵測 TELA 有冇新完成片段並回寫所屬項目；判重靠 evaluateGenComplete 嘅 signature。
+      // 原對話仍有 --resume 進程（批審 turn 可能跑幾十分鐘）→ busyProc 非 null，reconcileSent 唔會把 spawned 標 stuck/failed。
       if (!dry) {
         try {
           const rr = spawnSync(process.execPath, [RECONCILE, '--folder', branch, '--quiet'], { encoding: 'utf8', windowsHide: true, timeout: 120000 });
