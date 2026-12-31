@@ -941,9 +941,11 @@ function cmdRun() {
       // 原對話仍有 --resume 進程（批審 turn 可能跑幾十分鐘）→ busyProc 非 null，reconcileSent 唔會把 spawned 標 stuck/failed。
       if (!dry) {
         try {
-          const rr = spawnSync(process.execPath, [RECONCILE, '--folder', branch, '--quiet'], { encoding: 'utf8', windowsHide: true, timeout: 120000 });
-          const rl = String(rr.stdout || '').split(/\r?\n/).find((l) => l.startsWith('RECONCILE'));
-          if (rl && !/"changes":0\}/.test(rl)) logWatch(`[${nowIso()}] ${cfg.title || branch}｜TELA 回寫：${rl.replace('RECONCILE ', '')}`);
+          // 2026-12-31 r54：以前用 spawnSync(timeout:120000) 等 reconcileQueue → 醫生救食物整段超分要切 30 鏡
+          // （ffmpeg 逐鏡切 ~5–10 分鐘），2 分鐘就俾 spawnSync 殺掉 → 永遠切唔完、upscale 永遠 pending → 唔發「继续」。
+          // 改為 detached 背景跑（互斥交俾 reconcileQueue 自己嘅 .reconcile.lock，佢會定時 touch mtime＋查 pid 存活），唔阻其他分支。
+          const rc = spawn(process.execPath, [RECONCILE, '--folder', branch, '--quiet'], { detached: true, stdio: 'ignore', windowsHide: true });
+          rc.unref();
         } catch {}
       }
       // 2026-12-31 修：之前寫死 null → 冇 --resume 進程都照標 stuck。改為真查進程。
