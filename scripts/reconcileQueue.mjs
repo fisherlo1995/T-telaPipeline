@@ -789,7 +789,6 @@ async function main() {
         plan.forEach((p2, k2) => {
           const dst = expectedFile(p2.item.code, 'first');
           copyFileSync(srcs[k2], dst);
-          try { const nowD = new Date(); utimesSync(dst, nowD, nowD); } catch {}
           const fr = probeFrameCount(dst);
           markDone(p2.item, 'first', {
             file: dst, frames: Number.isFinite(fr) ? fr : Number(p2.item.frames), jobId: job.id,
