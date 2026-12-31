@@ -344,7 +344,12 @@ function evaluateStall(branch, state, stage, cfg) {
   try { if (masterExists) masterMtime = statSync(master).mtimeMs; } catch {}
   const masterStale = !masterExists || masterMtime + 3000 < latestShotMs;
   if (!pendingAudit.length && !failedAudit.length && !masterStale && !badShots.length) return { stalled: false, reason: '無缺口' };
-  const quietMs = (Number(cfg.stallQuietSeconds) || 900) * 1000;
+  // 2026-12-31 r49（缺口 6：生成完要「即時」發繼續，唔好乾等 15 分鐘）：
+  // 舊版 quietMs = cfg.stallQuietSeconds || 900（15 分鐘），渔兵衛／7715／女版悟空 config 仲寫死 900 →
+  // 生成完成後要靜足 15 分鐘才發「继续」審計。其實下面已經有「無生成進程＋TELA 佇列無本分支 active job」兩重硬閘，
+  // quiet 只係防寫盤中讀到半截檔嘅保險 → 改為預設 60 秒、上限 120 秒（config 寫 900 都會被壓到 120）。
+  let quietMs = (Number(cfg.stallQuietSeconds) || 60) * 1000;
+  if (quietMs > 120000) quietMs = 120000;
   const lastAct = latestActivityMs(branch);
   if (!args.force && lastAct && nowMs() - lastAct < quietMs) {
     return { stalled: false, reason: `缺口仍在但檔案仍在活動（${Math.round((nowMs() - lastAct) / 1000)}s 前）→ 不發` };
