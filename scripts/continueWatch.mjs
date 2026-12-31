@@ -462,9 +462,12 @@ function evaluateScriptReview(branch, state) {
 function evaluateBranch(branch, cfg) {
   const queueFile = join(stageDir(branch), 'shotQueue.json');
   const state = readJson(queueFile);
-  const res = { branch, title: cfg.title || '', conversationId: cfg.conversationId, stages: {}, candidate: null, reason: '' };
+  const res = { branch, title: cfg.title || '', conversationId: cfg.conversationId, stages: {}, gen: {}, candidate: null, reason: '' };
   if (!state) { res.reason = 'shotQueue.json 不存在'; return res; }
-  for (const st of STAGES_WATCH) res.stages[st] = evaluateStage(branch, state, st);
+  for (const st of STAGES_WATCH) {
+    res.stages[st] = evaluateStage(branch, state, st);
+    res.gen[st] = evaluateGenComplete(branch, state, st);
+  }
   const sr = evaluateScriptReview(branch, state);
   if (sr) res.stages.script = sr;
   // 候選（僅供狀態顯示）：最低階段中尚未完成的階段
