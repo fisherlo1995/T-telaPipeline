@@ -511,11 +511,11 @@
 
 **教訓**：判斷「審計有冇在跑」唔可以只睇 `sessions.json` 的 `running`；要 `auditConv` 非空，並以 `T-008\shots\<code>_<stage>` 內檔案 mtime 佐證（今次 A1 在 07:50 寫 `lipSyncGate_..._preview.json`，證明佢真做緊）。
 
-## AUTO-14｜「原對話批審」閉環：生成完成→原對話發「继续」→每批 5 鏡→落檔自動接下一批→全 PASS 自動拼母版→再發「继续」直接交付（2026-12-31 用戶定，T/Z/R/G 全系列）
+## AUTO-14｜「原對話批審」閉環：生成完成→原對話發「继续」→**一次過審全部未審鏡（2026-12-31 用戶改：唔再每批 5 鏡、不限鏡數）**→落檔自動接落去→全 PASS 自動拼母版→再發「继续」直接交付（2026-12-31 用戶定，T/Z/R/G 全系列）
 
 **流程（最終版）**
-1. 生成一完成（job completed、reconcile 回寫、無排隊）→ `continueWatch` 的 stall 分支在原對話發「继续」：只審本批 5 鏡（`auditFindings.json` 落檔即停手）。
-2. 本批落檔 → 待審清單變 → stall 簽名變（`stall-<stage>-<hash(batch|latestShotMs|badShots)>`）→ 自動再發「继续」接下一批。
+1. 生成一完成（job completed、reconcile 回寫、無排隊）→ `continueWatch` 的 stall 分支在原對話發「继续」：**一次過審全部未審鏡（`batch = pendingAudit` 全部，唔再 slice 5）**，`auditFindings.json` 全部落檔即停手。
+2. 全部落檔 → 未審清單變（空／只剩新重抽鏡）→ stall 簽名變（`stall-<stage>-<hash(batch|latestShotMs|badShots|failedAudit)>`）→ 自動再發「继续」接落去（重抽／母版）。
 3. 30 鏡全 PASS → `autoFinish` 自動拼母版 → `pingContinue` → `continueWatch` 的 completed 分支發「继续」：原對話直接把**帶鏡號副本＋gateReport**（＋代表 auditReport.html）發給用戶；發送五步見 SKILL 鐵則 ⑧。
 4. 唔再新開審計會話（`autoFinish` 批審模式下 `continue`；`--spawnAudit` 才保留兜底）。
 
