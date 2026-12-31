@@ -846,9 +846,10 @@ async function main() {
     const pendingCodes = new Set(pending.map((it) => it.code));
     const fitted = fitFrames(items, actual);
     if (!fitted) {
-      log(`段 ${segId}：超分輸出 ${actual} 幀 ≠ 段合計 ${totalFrames} 幀（超出容差），拒絕切分`);
+      log(`段 ${segId}：超分輸出讀唔到有效幀數（${actual}），跳過切分`);
       continue;
     }
+    if (actual !== totalFrames) log(`段 ${segId}：超分輸出 ${actual} 幀 ≠ 分鏡合計 ${totalFrames} 幀（差 ${actual - totalFrames}）→ 按比例貼合切鏡照回寫，交 T-008 審計判`);
     changes.push(`段 ${segId} 超分（job ${segJob.id.slice(0, 8)}）→ 切分 ${pending.map((it) => it.code).join(',')}`);
     if (DRY) continue;
     const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_${segId}_upscale_${Date.now()}`);
