@@ -306,20 +306,12 @@ function evaluateStall(branch, state, stage, cfg) {
   const pendingAudit = [];
   const failedAudit = [];
   const badShots = [];
+  const notProduced = [];
   for (const it of items) {
     const info = it.stages?.[stage] || {};
     const real = shotReallyProduced(info, jobIdx);
-    if (!real.ok) {
-      // 2026-12-31（用戶：「要分得清係過期片定咩原因，唔好卡住」）：
-      // 舊版遇到未真正出片就整段靜默 return（＝原對話永遠收唔到任何通知，用戶只見到卡住）。
-      // 現在改成：記住原因，照樣發通知講清邊幾鏡係過期／作廢片、為何、要重抽；
-      // 其餘已真出片的正常鏡照樣送去審計。
-      badShots.push({ code: it.code, why: real.why });
-      continue;
-    }
     let clipMs = 0;
-    try { clipMs = statSync(info.file).mtimeMs; } catch {}
-    try { latestShotMs = Math.max(latestShotMs, clipMs, Date.parse(info.finishedAt || '') || 0); } catch {}
+    try { if (info.file) clipMs = statSync(info.file).mtimeMs; } catch {}
     let verdict = 'pending';
     try {
       if (lib?.shotAuditPassed && lib.shotAuditPassed(branch, it.code, stage)) verdict = 'pass';
@@ -343,6 +335,16 @@ function evaluateStall(branch, state, stage, cfg) {
       const av = String(info.audit?.verdict || '');
       if (fresh && (/FAIL/i.test(v) || ast === 'failed' || /FAIL/i.test(av))) verdict = 'fail';
     }
+    if (!real.ok) {
+      // 2026-12-31 r51（用戶定）：「片段過期／作廢 → 重抽」只准用喺**已做過 T-008 審計**嘅鏡。
+      // 未審計嘅鏡（無 findings／findings 早過條片＝未有結論）唔准當過期／作廢叫重抽：
+      //  ・已審 FAIL 而片未出／片係舊批 → 歸入 failedAudit（照「整理問題→改上游→重抽」流程）；
+      //  ・從未審計（pending／running 未出片）→ 只記 notProduced，唔算缺口、唔發「過期重抽」。
+      if (verdict === 'fail') { failedAudit.push(it.code); continue; }
+      notProduced.push({ code: it.code, why: real.why });
+      continue;
+    }
+    try { latestShotMs = Math.max(latestShotMs, clipMs, Date.parse(info.finishedAt || '') || 0); } catch {}
     if (verdict === 'pass') continue;
     if (verdict === 'fail') failedAudit.push(it.code); else pendingAudit.push(it.code);
   }
