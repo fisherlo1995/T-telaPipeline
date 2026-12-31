@@ -681,6 +681,24 @@ function lastSendUnsettled(cfg) {
 }
 
 // ── 指令 ─────────────────────────────────────────────────────────────────
+// 原對話的「继续」turn 係咪仍然喺度跑（doubao CLI --resume）。
+// 2026-12-31 修（用戶「原對話每批 5 鏡，審完自動接下一批」）：
+// 批審 turn 一次要幾十分鐘；舊 reconcileSent 20 分鐘就當 stuck、lastSendUnsettled 15 分鐘就唔再擋，
+// 於是同一條原對話會被再發一條「继续」→ CLI 單實例下兩條 turn 互踩（實測 spawn 只會回「未抓到」）。
+// 一律以真實進程為準：原對話仍有 --resume 進程 → 唔准再發、亦唔准標 stuck。
+function liveResumeProc(convId) {
+  if (!convId) return null;
+  const ps = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='doubao.exe'" | Where-Object { $_.CommandLine -match '--resume\\s+"?${String(convId).replace(/[^0-9]/g, '')}' } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; $c = 0; try { $c = [double]$p.CPU } catch {}; [pscustomobject]@{ pid = $_.ProcessId; ageMin = [math]::Round(((Get-Date) - $_.CreationDate).TotalMinutes, 1); cpuSec = [math]::Round($c, 1) } } | ConvertTo-Json -Compress`;
+  try {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, encoding: 'utf8', timeout: 25000 });
+    const t = String(r.stdout || '').trim();
+    if (!t) return null;
+    const j = JSON.parse(t);
+    const arr = Array.isArray(j) ? j : [j];
+    return arr.filter((x) => x && x.pid).sort((a, b) => Number(b.cpuSec) - Number(a.cpuSec))[0] || null;
+  } catch { return null; }
+}
+
 function cmdRegister() {
   if (!args.folder) { console.error('缺少 --folder "<分支目錄>"'); process.exit(1); }
   const branch = resolve(String(args.folder));
