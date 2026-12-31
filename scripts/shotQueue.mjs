@@ -368,11 +368,37 @@ function resolveSegmentShotOutputs(savedPath, parsed, items, segmentId, stage) {
   return byCode;
 }
 
-function runTela(argsList) {
-  const run = spawnSync(process.execPath, argsList, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-  if (run.stdout) process.stdout.write(run.stdout);
-  if (run.stderr) process.stderr.write(run.stderr);
-  return run;
+// 2026-12-31 修（用戶「唔可以卡住」根治）：telaGenerate 一提交就會 print「[submit] 已建立任務 <jobId>」，
+// 以前用 spawnSync 等到完成先 parseGenOutput 拎 jobId 回寫 shotQueue.json → 提交後進程一死，jobId 永遠寫唔返，
+// 變成孤兒 job（女版悟空 6a9bd02e 整段一采、爆炸 A4/A5 批量重抽 e0fbf52d 都係咁卡住）。
+// 改為 spawn 流式讀 stdout，一見到 jobId 即 call onJobId(jobId) 由 caller 立即寫入 shotQueue.json，再等完成。
+function runTela(argsList, onJobId) {
+  return new Promise((resolveRun) => {
+    let child;
+    try {
+      child = spawn(process.execPath, argsList, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch (error) {
+      resolveRun({ status: 1, stdout: '', stderr: String(error && error.message ? error.message : error) });
+      return;
+    }
+    let out = '';
+    let err = '';
+    let jobSeen = false;
+    const scan = (text) => {
+      if (jobSeen || typeof onJobId !== 'function') return;
+      const m = /\[submit\] 已建立任務\s+([0-9a-fA-F-]{8,})\b/.exec(text);
+      if (!m) return;
+      jobSeen = true;
+      try { onJobId(m[1]); } catch (error) { console.error(`[shotQueue] onJobId 回調失敗：${error.message}`); }
+    };
+    child.stdout.on('data', (chunk) => { const s = chunk.toString('utf8'); out += s; process.stdout.write(s); scan(s); });
+    child.stderr.on('data', (chunk) => { const s = chunk.toString('utf8'); err += s; process.stderr.write(s); });
+    child.on('error', (error) => { err += String(error && error.message ? error.message : error); });
+    child.on('close', (code) => {
+      if (typeof onJobId === 'function' && !jobSeen && out) scan(out);
+      resolveRun({ status: code === null ? 1 : code, stdout: out, stderr: err });
+    });
+  });
 }
 
 function buildSegmentMaster(segmentId, stage) {
@@ -426,7 +452,7 @@ function applySegmentStageToItems(segId, stage, parsed, shotPaths) {
 }
 
 // 整段一個 job（一采 storyboard／二采 canvas storyboard／超分整段）；成功後才逐鏡審計
-function generateSegmentStage(segId, stage) {
+async function generateSegmentStage(segId, stage) {
   const seg = segmentById(segId);
   if (!seg) { console.error(`[shotQueue] 找不到段 ${segId}`); return false; }
   const items = segmentItems(segId);
