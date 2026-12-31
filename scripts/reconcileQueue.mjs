@@ -484,7 +484,6 @@ async function main() {
           changes.push(`${item.code} ${stage}（pendingRetake job ${prId.slice(0, 8)} 已完成未回寫）→ done（重設審計 pending）`);
           if (!DRY) {
             copyFileSync(src, dst);
-            try { const nowD = new Date(); utimesSync(dst, nowD, nowD); } catch {}
             markDone(item, stage, { file: dst, frames, jobId: job.id, origin: 'perShot', why: '孤兒單鏡重抽 job（pendingRetakeJobId）已完成未回寫', reconciled: 'pendingRetakeJob' });
           }
         } else if (['failed', 'cancelled'].includes(st)) {
@@ -671,7 +670,6 @@ async function main() {
         segItems.forEach((it, i) => {
           const dst = expectedFile(it.code, 'first');
           copyFileSync(srcList[i], dst);
-          try { const nowD = new Date(); utimesSync(dst, nowD, nowD); } catch {}
           const fr = probeFrameCount(dst);
           markDone(it, 'first', {
             file: dst, frames: Number.isFinite(fr) ? fr : Number(it.frames), jobId: job.id, segmentJobId: job.id,
