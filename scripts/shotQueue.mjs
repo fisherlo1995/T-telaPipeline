@@ -417,7 +417,7 @@ function buildSegmentMaster(segmentId, stage) {
   return master;
 }
 
-function applySegmentStageToItems(segId, stage, parsed, shotPaths) {
+function applySegmentStageToItems(segId, stage, parsed, shotPaths, opts = {}) {
   const items = segmentItems(segId);
   const segmentJobId = parsed.jobId || null;
   for (const item of items) {
@@ -431,7 +431,7 @@ function applySegmentStageToItems(segId, stage, parsed, shotPaths) {
     const outFile = expectedStageFile(videoDir, item.code, stage);
     copyFileSync(srcFile, outFile);
     const frames = probeFrameCount(outFile);
-    if (Number.isFinite(frames) && frames !== Number(item.frames)) {
+    if (Number.isFinite(frames) && frames !== Number(item.frames) && !opts.allowFrameDelta) {
       throw new Error(`${item.code} ${STAGE_LABEL[stage]} 分鏡檔 ${frames} 幀 ≠ 預期 ${item.frames} 幀`);
     }
     item.stages[stage] = {
