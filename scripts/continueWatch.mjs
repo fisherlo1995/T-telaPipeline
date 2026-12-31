@@ -462,9 +462,12 @@ function decide(branch, cfg, ev, opts = {}) {
   const sentListRef = Array.isArray(cfg.sent) ? cfg.sent : [];
   // 2026-12-31 修：只有「真係發成功／仲喺途」才算已發過。failed／stuck（多為 auth_unavailable
   // 共用服務斷開、或前一個死 turn 堵住）唔算，否則一次意外失敗就永遠不再補發，原對話永遠收唔到副本。
+  // 2026-12-31 修（第二個坑）：原本 filter 係 `s.dryRun || s.status === 'dry-run' || …`，
+  // 即係 **dry-run 都當成「已發過」**——試跑一次 dry-run 就會永久壓住真實發送，原對話收唔到任何東西。
+  // dry-run 只係預演，一律唔算已發。
   const sentKeys = new Set(
     sentListRef
-      .filter((s) => s.dryRun || s.status === 'dry-run' || !s.status || s.status === 'done' || s.status === 'spawned')
+      .filter((s) => !s.dryRun && s.status !== 'dry-run' && (!s.status || s.status === 'done' || s.status === 'spawned'))
       .map((s) => sigKey(s.signature)),
   );
   const sentHas = (sig) => sentKeys.has(sigKey(sig));
