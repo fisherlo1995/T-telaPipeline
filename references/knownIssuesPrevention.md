@@ -547,3 +547,9 @@
 5. 重抽時 `shotQueue.supersedeAudit()` 會把舊 `auditFindings.json` 改名為 `auditFindings.superseded.v*.json` → 該鏡自動變返 `pending`，唔會俾舊 FAIL 咬住。
 
 **教訓**：任何「已審但唔過」嘅狀態都唔可以同「未審」擺喺同一個 pending 清單；簽名／節流鍵一定要跟「真正會變嘅狀態」（本批鏡號）而唔係「全部未 PASS 鏡」。
+
+**同日追加修正（用戶追問「A4B4、A5 不是未審嗎」）**
+- 爆炸 7 個重抽鏡入面，A4Q～A4B3 係 08:21–08:23 真・新審（FAIL）；但 **A4B4、A5 目錄裡的 `auditFindings.json` 係 03:44:33 舊片結論**（重抽 07:42 出片之後冇被 supersede），本來屬「未審」。第一版分類只睇 verdict 就當 FAIL → 誤報「7 鏡 FAIL」。
+  - 已加**新鮮度閘**（同 `reconcileQueue` 規則 4 一致）：`findings mtime + 2000ms >= 片 mtime` 才算「對得住當前這條片」嘅審計結論；早過條片＝舊結論 → 當 `pending`（未審）。修正後：pending＝A4B4、A5；failed＝A4Q、A4R、A4B1、A4B2、A4B3。
+- **`readTail()` 60KB 太細**：一個批審 turn 嘅 CLI 日誌可達 160KB+ → `[continueWatch <at>] SEND` 標記跌落窗口外 → `reconcileSent()` 搵唔到 mark 直接 `continue` → 條記錄永遠 `spawned` → `lastSendUnsettled()` 咬住「上一條未收尾，唔疊發」15 分鐘（爆炸 00:29 條 turn 其實 50 秒就 `cli_task_finished code=internal_error`「The response was interrupted and is incomplete」）。
+  - 已改 `readTail` 預設讀最後 4MB；00:29 條即標 `failed`，08:33:04 補發正確版「只審 A4B4、A5；另 5 鏡已審 FAIL 要重抽」。
