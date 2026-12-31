@@ -531,6 +531,14 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
       continue;
     }
     const task = { id: `af${Date.now().toString(36)}`, stage: x.stage, codes: batch };
+    // 2026-12-31（用戶定，T/Z/R/G 全系列）：改為「原對話批審」——唔再新開審計會話。
+    // 生成完成即由 continueWatch 在原對話發「继续」，每批 5 鏡、落檔自動接下一批。
+    // 原因：doubao CLI 單實例，一鏡一會話排到 20 小時；而原對話本身已有全部上下文（劇本、台詞、上次 FAIL 原因），審得更準。
+    // 保留 --spawnAudit 作兜底（原對話長期無人回覆時才用）。
+    if (!args.spawnAudit) {
+      log(`· ${branch}／${STAGE_LABEL[x.stage]}：原對話批審模式（每批 5 鏡）→ 交 continueWatch 在原對話發「继续」，本輪唔新開審計會話`);
+      continue;
+    }
     log(`→ ${branch}／${STAGE_LABEL[x.stage]}：本輪起 ${batch.length}/${freeCodes.length} 鏡（${batch.join('、')}；證據齊 ${readyCodes.length}/${x.pending.length}）→ 起審計會話 ${task.id}（第 ${attempts + 1} 次）`);
     const res = spawnAuditAgent(branch, x.stage, batch, task);
     if (res) {
