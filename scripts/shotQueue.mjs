@@ -844,8 +844,7 @@ async function generatePerShot(item, stage) {
     const savedPath = resolveSavedPath(parsed);
     if (!savedPath) { stageInfo.status = 'failed'; console.error(`[shotQueue] ${item.code} 生成完成但找不到輸出檔案`); return false; }
     let repairedFrames = probeFrameCount(savedPath);
-    // 非殘影修復：輸出幀數必須等於分鏡幀數；殘影修復則由下面「對齊原音軌時長」處理（修復引擎會把時間軸膨脹／截斷）
-    if (!temporalRepair && Number.isFinite(repairedFrames) && repairedFrames !== Number(item.frames)) { stageInfo.status = 'failed'; console.error(`[shotQueue] ${item.code} 輸出 ${repairedFrames} 幀 ≠ 預期 ${item.frames} 幀；拒絕交付`); return false; }
+    // 2026-12-31 用戶定案：單鏡重抽輸出幀數差幾多都好，都照交付（幀數差交 T-008 審計判），唔再拒絕交付
     let deliverPath = savedPath;
     let avMux = null;
     if (temporalRepair && avSource) {
@@ -860,7 +859,7 @@ async function generatePerShot(item, stage) {
       }
       if (avMux.conformMode !== 'none') log(`${item.code} 殘影修復畫面時長對齊原音軌：修復輸出 ${avMux.framesBefore} 幀（${avMux.durationBeforeSec}s）→ ${avMux.framesAfter} 幀（${avMux.durationAfterSec}s）＝原音軌 ${avMux.audioSec}s（${avMux.conformMode}）`);
       else log(`${item.code} 殘影修復畫面時長已等於原音軌：${avMux.framesAfter} 幀（${avMux.durationAfterSec}s）`);
-      if (avMux.framesAfter !== Number(item.frames)) { stageInfo.status = 'failed'; console.error(`[shotQueue] ${item.code} 對齊後幀數 ${avMux.framesAfter} ≠ 分鏡 ${item.frames} 幀；拒絕交付`); return false; }
+      if (avMux.framesAfter !== Number(item.frames)) log(`${item.code} 對齊後幀數 ${avMux.framesAfter} ≠ 分鏡 ${item.frames} 幀（差 ${avMux.framesAfter - item.frames}）→ 照交付，交 T-008 審計判`);
       log(`${item.code} 畫面＋原音軌合成完成：${basename(avMux.outFile)}（音軌 ${avMux.audioDurationAfterSec}s 與原音軌 ${avMux.audioSec}s 一致）`);
       deliverPath = avMux.outFile;
     }
