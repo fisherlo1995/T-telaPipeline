@@ -349,8 +349,23 @@ async function main() {
         })
         .sort((a, b) => (Date.parse(a.createdAt || '') || 0) - (Date.parse(b.createdAt || '') || 0));
       for (const job of cand) {
-        const out = join(VIDEO_DIR, `${job.id}.mp4`);
-        if (!existsSync(out)) continue;
+        // 2026-12-31 r48b：TELA 完成 storyboard job 後，整段輸出在 TELA_HOME\outputs\<jobId>.mp4，
+        // 並已按鏡切好 outputs\<jobId>_shot_01..NN.mp4。舊版只認 T-007\<jobId>.mp4 → fd560707（g15 二采
+        // 32 鏡，11:39 完成）永遠尋唔到 → 冇回寫 → continueWatch 誤判「32 鏡過期／作廢」叫重抽。
+        const outLocal = join(VIDEO_DIR, `${job.id}.mp4`);
+        const outOutputs = join(TELA_HOME, 'outputs', `${job.id}.mp4`);
+        const out = existsSync(outLocal) ? outLocal : (existsSync(outOutputs) ? outOutputs : null);
+        let splitShots = [];
+        try {
+          const od = join(TELA_HOME, 'outputs');
+          const prefix = `${job.id}_shot_`;
+          splitShots = readdirSync(od)
+            .filter((n) => n.startsWith(prefix) && /\.mp4$/i.test(n))
+            .sort((a, b) => Number(a.slice(prefix.length).replace(/\D+/g, '')) - Number(b.slice(prefix.length).replace(/\D+/g, '')))
+            .map((n) => join(od, n));
+        } catch {}
+        const useSplit = splitShots.length === segItems.length;
+        if (!out && !useSplit) continue;
         const hits = segItems.filter((it) => {
           const k = promptIdx.get(it.code);
           if (!k) return false;
