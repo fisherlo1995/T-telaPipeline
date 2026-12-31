@@ -145,18 +145,19 @@ function stageLabel(s) {
 // 現行正確做法（已驗證可用）：先把檔案複製到「本對話自己的 project_directory」，再用 RichMediaCard 發【本地絕對路徑】，
 // 唔壓縮、唔只給路徑或連結。所以「完成 → 原對話收到『继续』→ 由原對話自己發帶鏡號副本＋報告」，唔再由控制台代發。
 const DELIVER_RULE = '发送方式（必须照做）：① 先 manage_environment get_current 取【本对话】当前的 project_directory（每轮路径会变，旧路径移动端读不到）；② 把要发的 mp4 和报告复制进该目录；③ mp4 用 <RichMediaCard>{"refs":["<该目录下的本地绝对路径>"]} 发，报告用 present_files 发；④ 不要压缩（大文件照发），不要只给路径或链接，不要叫别的对话代发，不要假装已发。';
-const DELIVER_ALL = '最终交付清单（整个项目要齐，一项都不能少）：①台词审阅版（G 系列＝剧本生成技能的台词审阅版；其它系列＝该项目的剧本／台词审阅版）；②T-008 审计版（带镜号审计副本＋审计报告）；③一采母版（带镜号）；④二采母版（带镜号）；⑤超分母版（带镜号）。';
+// 2026-12-31 用戶更正：唔係要「五項交付清單」一次過列晒，而係【到咗邊個階段就只發嗰個階段嗰樣】——
+// 台詞審閱版階段只發台詞審閱版（帶鏡號）；一采只發一采帶鏡號副本＋一采報告；二采、超分同樣。唔好叫原對話一次過發五項。
 function promptForStage(cfg, stage) {
   const base = cfg.prompt || '继续';
   if (stage === 'script') {
     return cfg.promptScript
-      || `${base}：剧本审计版已出（T-007\\delivery\\master_first_labeled.mp4，左上角带镜号；三栏台词表 node scripts\\g-dialogue-list.mjs "<branch>"）。请在【本对话】直接把这份台词审阅版（＋三栏台词表）发给我。${DELIVER_RULE}然后给我台词审查结论：通过 / 逐条要改哪里；台词未通过前不要进 T-008／二采。`;
+      || `${base}：台词审阅版已出（T-007\\delivery\\master_first_labeled.mp4，左上角带镜号；三栏台词表 node scripts\\g-dialogue-list.mjs "<branch>"）。请在【本对话】只把这一阶段的交付发给我：①这份台词审阅版（带镜号）；②三栏台词表。其他阶段（一采／二采／超分）的副本现在不要发，到该阶段完成时会再叫你。${DELIVER_RULE}然后给我台词审查结论：通过 / 逐条要改哪里；台词未通过前不要进 T-008／二采。`;
   }
   const label = stage === 'first' ? '一采' : stage === 'second' ? '二采' : stage === 'upscale' ? '超分' : '完整成片';
   const file = stage === 'final' ? 'T-009\\final_master_labeled.mp4' : `T-007\\delivery\\master_${stage}_labeled.mp4`;
   const report = stage === 'final' ? 'T-009\\bgmCoverReport.md' : `T-008\\gate\\${stage}\\gateReport.md`;
   return cfg.promptStage
-    || `${base}：${label}已审完并全部 PASS、母版已拼（${file}，左上角带镜号；干净母版不外发）。请在【本对话】直接把这两样发给我：①带镜号副本 ${file}；②审计报告 ${report}（＋1–3 份代表 auditReport.html）。${DELIVER_RULE}${DELIVER_ALL}发齐后请给该项的验收结论与下一步指示。`;
+    || `${base}：${label}已审完并全部 PASS、母版已拼（${file}，左上角带镜号；干净母版不外发）。请在【本对话】只把这一阶段的交付发给我：①${label}带镜号副本 ${file}；②${label}审计报告 ${report}（＋1–3 份代表 auditReport.html）。其他阶段的副本不要发（下一阶段完成时系统会再发一次「继续」）。${DELIVER_RULE}发齐后请给该阶段的验收结论与下一步指示。`;
 }
 // 階段目錄：一律使用 T 前綴（T-007／T-009）
 function stageDir(branch) { return join(branch, 'T-007'); }
