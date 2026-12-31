@@ -553,10 +553,24 @@ function decide(branch, cfg, ev, opts = {}) {
       out.reason = `缺口仍在但 ${stageLabel(st)} 被 autoAudit.hold 封住（${autoHoldWhy}）→ 本輪不發`;
       return out;
     }
+    let renudgeNo = 0;
     if (sentHas(s.signature)) {
-      out.action = 'none';
-      out.reason = `缺口已發過（${s.signature}）→ 不重發：${s.reason}`;
-      return out;
+      // 2026-12-31 r48e（用戶「不要再卡住」）：已發過唔等於永遠唔使再理。
+      // 漁兵衛 A23 教訓：09:18 發過「已審 FAIL 待重抽」之後，原對話 09:27 真係提交咗重抽 job，但 job 完成後
+      // shotQueue 冇回寫（提交進程中途死），缺口簽名完全冇變 → 舊版見「已發過」就永遠唔再發，一卡兩個鐘。
+      // 補救：同簽名「继续」隔咗 stallResendMinutes（預設 60 分鐘）缺口仍然一模一樣（無新 mp4、無生成進程、
+      // 無 TELA 佇列 job），即係上次條 turn 冇真正做嘢或做咗冇落地 → 再補催一次（同一簽名最多 3 次；
+      // 原對話仍有 --resume 進程在跑時 busyProc 會擋；用戶可用 continueHold.json 暫停）。
+      const sameKey = sentListRef.filter((x) => !x.dryRun && x.status !== 'dry-run' && sigKey(x.signature) === sigKey(s.signature));
+      const lastAt = sameKey.reduce((m, x) => Math.max(m, Date.parse(x.at || '') || 0), 0);
+      const gapMs = (Number(cfg.stallResendMinutes) || 60) * 60 * 1000;
+      const spawnedNow = sameKey.some((x) => x.status === 'spawned');
+      if (!lastAt || now - lastAt < gapMs || sameKey.length >= 3 || spawnedNow) {
+        out.action = 'none';
+        out.reason = `缺口已發過（${s.signature}）→ 不重發：${s.reason}`;
+        return out;
+      }
+      renudgeNo = sameKey.length + 1;
     }
     out.action = 'send';
     out.kind = 'stall';
