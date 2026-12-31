@@ -627,7 +627,7 @@ function readTail(file, bytes = 60000) {
     return buf.toString('utf8');
   } catch { return ''; }
 }
-function reconcileSent(branch, cfg) {
+function reconcileSent(branch, cfg, busyProc = null) {
   const sent = Array.isArray(cfg.sent) ? cfg.sent : [];
   const pending = sent.filter((e) => e.status === 'spawned' && e.at);
   if (!pending.length) return false;
@@ -657,7 +657,8 @@ function reconcileSent(branch, cfg) {
       continue;
     }
     const ageMin = (nowMs() - (Date.parse(e.at) || nowMs())) / 60000;
-    if (ageMin > 20) {
+    // 2026-12-31：原對話個 --resume 進程仲喺度（批審要幾十分鐘）→ 唔可以標 stuck，否則會重複發。
+    if (ageMin > 20 && !busyProc) {
       e.status = 'stuck';
       e.verifiedAt = nowIso();
       e.why = `發送後 ${Math.round(ageMin)} 分鐘未見 cli_task_finished（原對話可能被卡住的 turn 堵住）`;
@@ -837,14 +838,20 @@ function cmdRun() {
     for (const branch of branches) {
       const cfg = readJson(cfgFile(branch));
       if (!cfg) continue;
+      // 原對話的「继续」turn 仲喺度跑（--resume 進程存在）→ 唔標 stuck、唔准再發（CLI 單實例）
+      const busyProc = (!dry && !args.force) ? liveResumeProc(cfg.conversationId) : null;
       // 先核對上一輪「继续」有冇真的送到／跑完（spawned → done/failed/stuck）
-      if (!dry && reconcileSent(branch, cfg)) {
+      if (!dry && reconcileSent(branch, cfg, busyProc)) {
         const tailS = (cfg.sent || []).slice(-3).map((e) => `${e.status}@${String(e.at || '').slice(11, 19)}`).join(' ');
         logWatch(`[${nowIso()}] ${cfg.title || branch}｜發送核對更新：${tailS}`);
       }
       const ev = evaluateBranch(branch, cfg);
       const d = decide(branch, cfg, ev, { force });
       let entry = null;
+      if (d.action === 'send' && busyProc) {
+        d.action = 'none';
+        d.reason = `原對話的「继续」turn 仍然在跑（pid ${busyProc.pid}，已 ${busyProc.ageMin} 分鐘、CPU ${busyProc.cpuSec}s）→ 等佢收尾再發，唔疊加`;
+      }
       if (d.action === 'send') {
         const unsettled = !dry ? lastSendUnsettled(cfg) : null;
         if (unsettled) {
