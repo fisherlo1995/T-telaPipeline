@@ -662,6 +662,11 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
       if (!f.startsWith('launch-') || !f.endsWith('.vbs')) continue;
       try { const fp = join(STATE_DIR, f); if (Date.now() - statSync(fp).mtimeMs > 86400000) unlinkSync(fp); } catch {}
     }
+    // 清 14 日前的舊 send 日誌（continueWatch.<at>.log）
+    for (const f of readdirSync(stageDir(branch))) {
+      if (!/^continueWatch\.[0-9A-Za-z]+\.log$/.test(f)) continue;
+      try { const fp = join(stageDir(branch), f); if (Date.now() - statSync(fp).mtimeMs > 14 * 86400000) unlinkSync(fp); } catch {}
+    }
   } catch (e) {
     try { appendFileSync(branchLog(branch), `\n[continueWatch ${nowIso()}] launcher vbs error: ${e.message}\n`); } catch {}
   }
