@@ -140,22 +140,23 @@ function stageLabel(s) {
   if (s === 'script') return '劇本審計版（Step 1Z）';
   return lib?.STAGE_LABEL?.[s] || s;
 }
-// 2026-12-31 修（用戶：「唔係唔可以發媒體卡，係當時檔案太大，移動端睇唔到；而且交付要留在原對話」）：
+// 2026-12-31 修（用戶：「唔係唔可以發媒體卡，係當時檔案太大，移動端睇唔到；交付要留在原對話，由原對話發」）：
 // 舊結論「CLI 只能發純文字、副本一律由控制台發」係錯的。真正原因係當年把成片直接發、檔案太大移動端打唔開。
 // 現行正確做法（已驗證可用）：先把檔案複製到「本對話自己的 project_directory」，再用 RichMediaCard 發【本地絕對路徑】，
-// 唔壓縮、唔只給路徑或連結。所以交付一律留喺原對話，唔再叫控制台代發。
-const DELIVER_RULE = '发送方式（必须照做）：先 manage_environment get_current 取本对话的 project_directory，把文件复制进该目录，再用 RichMediaCard 发【本地绝对路径】；不要压缩、不要只给路径或链接、不要叫别的对话代发、不要假装已发。';
-const DELIVER_ALL = '交付清单（一项不能少）：①剧本生成技能的台词审阅版；②T-008 审计版（带镜号审计副本＋审计报告）；③一采母版（带镜号）；④二采母版（带镜号）；⑤超分母版（带镜号）。';
+// 唔壓縮、唔只給路徑或連結。所以「完成 → 原對話收到『继续』→ 由原對話自己發帶鏡號副本＋報告」，唔再由控制台代發。
+const DELIVER_RULE = '发送方式（必须照做）：① 先 manage_environment get_current 取【本对话】当前的 project_directory（每轮路径会变，旧路径移动端读不到）；② 把要发的 mp4 和报告复制进该目录；③ mp4 用 <RichMediaCard>{"refs":["<该目录下的本地绝对路径>"]} 发，报告用 present_files 发；④ 不要压缩（大文件照发），不要只给路径或链接，不要叫别的对话代发，不要假装已发。';
+const DELIVER_ALL = '最终交付清单（整个项目要齐，一项都不能少）：①台词审阅版（G 系列＝剧本生成技能的台词审阅版；R/T 系列＝R-003/台本台词审阅版）；②T-008 审计版（带镜号审计副本＋审计报告）；③一采母版（带镜号）；④二采母版（带镜号）；⑤超分母版（带镜号）。';
 function promptForStage(cfg, stage) {
   const base = cfg.prompt || '继续';
   if (stage === 'script') {
     return cfg.promptScript
-      || `${base}：剧本审计版已出（T-007\\delivery\\master_first_labeled.mp4，左上角带镜号；三栏台词表 node scripts\\g-dialogue-list.mjs "<branch>"）。请直接把这份台词审阅版发给我。${DELIVER_RULE}然后给我台词审查结论：通过 / 逐条要改哪里；台词未通过前不要进 T-008／二采。`;
+      || `${base}：剧本审计版已出（T-007\\delivery\\master_first_labeled.mp4，左上角带镜号；三栏台词表 node scripts\\g-dialogue-list.mjs "<branch>"）。请在【本对话】直接把这份台词审阅版（＋三栏台词表）发给我。${DELIVER_RULE}然后给我台词审查结论：通过 / 逐条要改哪里；台词未通过前不要进 T-008／二采。`;
   }
   const label = stage === 'first' ? '一采' : stage === 'second' ? '二采' : stage === 'upscale' ? '超分' : '完整成片';
   const file = stage === 'final' ? 'T-009\\final_master_labeled.mp4' : `T-007\\delivery\\master_${stage}_labeled.mp4`;
+  const report = stage === 'final' ? 'T-009\\bgmCoverReport.md' : `T-008\\gate\\${stage}\\gateReport.md`;
   return cfg.promptStage
-    || `${base}：${label}已完成（${file}，左上角带镜号；干净母版不外发）。请直接把这个带镜号副本发给我。${DELIVER_RULE}${DELIVER_ALL}请同时给该项的验收结论与下一步指示。`;
+    || `${base}：${label}已审完并全部 PASS、母版已拼（${file}，左上角带镜号；干净母版不外发）。请在【本对话】直接把这两样发给我：①带镜号副本 ${file}；②审计报告 ${report}（＋1–3 份代表 auditReport.html）。${DELIVER_RULE}${DELIVER_ALL}发齐后请给该项的验收结论与下一步指示。`;
 }
 // 階段目錄：一律使用 T 前綴（T-007／T-009）
 function stageDir(branch) { return join(branch, 'T-007'); }
