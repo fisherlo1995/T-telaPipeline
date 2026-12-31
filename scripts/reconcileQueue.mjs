@@ -14,7 +14,7 @@
 //
 // 用法：
 //   node reconcileQueue.mjs --folder "<分支目錄>" [--dry-run] [--quiet]
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, copyFileSync, readdirSync, statSync, utimesSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, copyFileSync, readdirSync, statSync, utimesSync, unlinkSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import http from 'node:http';
 import { splitVideoByFrames, probeFrameCount } from './shotPlanLib.mjs';
