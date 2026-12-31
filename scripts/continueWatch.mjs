@@ -305,7 +305,9 @@ function evaluateStall(branch, state, stage, cfg) {
       badShots.push({ code: it.code, why: real.why });
       continue;
     }
-    try { latestShotMs = Math.max(latestShotMs, statSync(info.file).mtimeMs, Date.parse(info.finishedAt || '') || 0); } catch {}
+    let clipMs = 0;
+    try { clipMs = statSync(info.file).mtimeMs; } catch {}
+    try { latestShotMs = Math.max(latestShotMs, clipMs, Date.parse(info.finishedAt || '') || 0); } catch {}
     let verdict = 'pending';
     try {
       if (lib?.shotAuditPassed && lib.shotAuditPassed(branch, it.code, stage)) verdict = 'pass';
@@ -314,18 +316,20 @@ function evaluateStall(branch, state, stage, cfg) {
       // 2026-12-31 修（爆炸一采卡死根因）：舊版 pendingAudit = 所有非 PASS 的鏡 →
       // 已審但 verdict FAIL 嘅鏡永遠霸住「本批 5 個」名額 → 簽名（由本批鏡號算出）永遠唔變 →
       // sentHas() 咬住「已發過」→ 系統永遠唔再發「继续」，後面未審嘅鏡永遠冇人審。
-      // 新規則：分清楚「未審（無 findings）」同「已審 FAIL（要重抽）」——FAIL 移出本批，另行催重抽；
-      // pendingAudit 只保留真・未審嘅鏡，咁本批落檔後簽名必變，自然接下一批。
+      // 新規則：分清楚「未審（無 findings 或 findings 早過條片＝舊結論）」同「已審 FAIL（要重抽）」——
+      // FAIL 移出本批，另行催重抽；pendingAudit 只保留真・未審嘅鏡，咁本批落檔後簽名必變，自然接下一批。
+      // 鐵律（同 reconcileQueue 規則 4 一致）：結論必須「對得住當前這條片」——findings mtime 早過片 mtime 一律當舊結論、唔算已審。
       let v = '';
+      let fMs = 0;
       try {
         const suffix = stage === 'second' ? '_second' : stage === 'upscale' ? '_upscale' : '';
         const f = join(resolve(branch), 'T-008', 'shots', `${it.code}${suffix}`, 'auditFindings.json');
-        const d = existsSync(f) ? readJson(f) : null;
-        v = String(d?.verdict || '');
+        if (existsSync(f)) { const d = readJson(f) || {}; v = String(d.verdict || ''); fMs = statSync(f).mtimeMs; }
       } catch {}
+      const fresh = fMs && (!clipMs || fMs + 2000 >= clipMs);
       const ast = String(info.audit?.status || '').toLowerCase();
       const av = String(info.audit?.verdict || '');
-      if (/FAIL/i.test(v) || ast === 'failed' || /FAIL/i.test(av)) verdict = 'fail';
+      if (fresh && (/FAIL/i.test(v) || ast === 'failed' || /FAIL/i.test(av))) verdict = 'fail';
     }
     if (verdict === 'pass') continue;
     if (verdict === 'fail') failedAudit.push(it.code); else pendingAudit.push(it.code);
