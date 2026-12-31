@@ -567,3 +567,10 @@
 - 爆炸 r87 的教训：原对话收到 FAIL 提示后先用 `for %%C in (...) do shotQueue --code %%C --force` 逐镜提交，变成 7 个独立 job（其中 1 个还卡未开始、要取消重来），用户明确纠正：**所有 FAIL 镜在审计完成后必须用同一个任务（同一个 Tela storyboard job）一次过重抽**。
 - 已改 `continueWatch.mjs` FAIL 分支第 ③ 步（一采）：「全部 N 镜用【同一个】shotQueue 任务一次过重抽：`shotQueue --stage first --code <全部 FAIL 号，逗号分隔> --force`（会合成 1 个 Tela storyboard job、每镜 chain:false；禁止逐镜分开提交、禁止 1 镜 1 个 job）」；batch 分支的 failTxt 与 badShots 提示同样写明「用同一个 shotQueue 任务一次过重抽（--code a,b,c --force，逗号分隔），不要逐镜分开提交」。二采／超分暂只支持同一命令逐镜提交（shotQueue 的批量合并 `canBatch` 只限 stage==='first'），文案写「用同一个命令一次过提交」。
 - 工具事实：`shotQueue.mjs` `--code` 用逗号分隔多镜；`canBatch = stage==='first' && !temporal && !--noBatch && !--firstFrame && !--lastFrame && eligible.length>=2` → `generateRetakeBatch` 合成同一个 job（超 32 镜才按 `partitionShots` 切多个），完成后按各镜 frames 拆回独立片段；单镜／--temporal 才走逐镜路径。
+
+**AUTO-17｜TELA storyboard job 完成但輸出喺 TELA_HOME\outputs\（唔係 T-007\）→ reconcile 冇回寫 → continueWatch 誤判「32 鏡過期／作廢」→ 誤發重抽（2026-12-31 草船借箭 g15sTest）**
+- 現象：二采整段 job `fd560707` 11:39:53 已完成（32 鏡，`D:\Los-TELA-WebUI-Windows\outputs\fd560707…mp4`＋已切好 `_shot_01..32.mp4`），但 `shotQueue.json` 仍 32 鏡 pending、`segmentStages.A.second.status='running'`、`jobId=null`；15:03 continueWatch 發「32 鏡片段過期／作廢（未 done 或檔案不存在）…需重抽」。
+- 根因：① `reconcileQueue.mjs` 規則 2c 只認 `T-007\<jobId>.mp4`，TELA 實際放 `TELA_HOME\outputs\<jobId>.mp4`（同埋逐鏡 `_shot_NN.mp4`）→ `if(!existsSync(out)) continue` 靜默跳過 → 永不回寫。② 同日 11:41–15:02 `continueWatch.mjs` 因 `badShots` 未定義（應為 `s.badShots`）拋 ReferenceError 停跑，全部分支斷監。
+- 已修：規則 2c 加讀 `outputs\<jobId>_shot_NN.mp4`（數量＝段鏡數就逐鏡 copy 去 `T-007\<code>_second.mp4`、寫 markDone）；`--dry-run` 後實跑，回寫 32/32 二采 done、段 A 二采 done（fd560707，1401 幀）。
+- 教訓：誤發嘅「重抽」**「继续」原對話會當真**——15:03 條 turn 真係執行咗 `shotQueue --stage second --auto --force`，15:07:09 交咗整段重抽 job `f6dce04a`（32 鏡 queued）。所以一發現誤判要即刻 kill 埋該 turn 嘅本地子進程；job 已排隊按 TELA 鐵則 15 唔可自行 cancel，要問用戶授權（今次用戶批准，`POST /api/jobs/<id>/cancel` → cancelled）。另外條誤發 sent 記錄要手動改 `status:'voided'`，否則 `lastSendUnsettled` 會擋住下一條真「继续」。
+- 檢查：`node reconcileQueue.mjs --folder <branch> --dry-run` 要見「用 TELA 已切好逐鏡輸出回寫…」；回寫後 continueWatch 會發「二采已全部出片。本轮 T-008 一次过审这 N 镜（全部未审镜，不分批…）」。
