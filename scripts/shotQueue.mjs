@@ -451,6 +451,20 @@ function applySegmentStageToItems(segId, stage, parsed, shotPaths, opts = {}) {
   }
 }
 
+// 超分尾部截斷（實測 -1～-4 幀）時按比例貼合各鏡幀數（同 reconcileQueue.fitFrames 同一條公式）
+function fitFramesProportional(items, actualTotal) {
+  const expected = items.reduce((s, it) => s + Number(it.frames), 0);
+  if (actualTotal === expected) return items;
+  if (!expected || !actualTotal) return items;
+  let cum = 0; let prev = 0;
+  return items.map((it) => {
+    cum += Number(it.frames);
+    const b = Math.round((cum / expected) * actualTotal);
+    const n = b - prev; prev = b;
+    return { ...it, frames: n };
+  });
+}
+
 // 整段一個 job（一采 storyboard／二采 canvas storyboard／超分整段）；成功後才逐鏡審計
 async function generateSegmentStage(segId, stage) {
   const seg = segmentById(segId);
@@ -514,11 +528,20 @@ async function generateSegmentStage(segId, stage) {
     const savedPath = resolveSavedPath(parsed);
     if (!savedPath) throw new Error('telaGenerate 完成但找不到輸出檔案');
     const actualFrames = probeFrameCount(savedPath);
+    let splitItems = items;
     if (Number.isFinite(actualFrames) && actualFrames !== totalFrames) {
-      throw new Error(`段 ${segId} ${STAGE_LABEL[stage]}輸出 ${actualFrames} 幀 ≠ 預期 ${totalFrames} 幀；拒絕交付`);
+      // 2026-12-31 用戶定（草船借箭超分 1360 vs 1362 事故）：超分輸出尾段常少 1–4 幀，唔可以因此拒交付／唔發「继续」；
+      // 少幾幀係 T-008 審計去判嘅事。超分階段在容差內（±max(4, 2%)）→ 按比例貼合切鏡照交付；其他階段維持嚴格。
+      const tol = Math.max(4, Math.round(totalFrames * 0.02));
+      if (stage === 'upscale' && Math.abs(actualFrames - totalFrames) <= tol) {
+        splitItems = fitFramesProportional(items, actualFrames);
+        log(`段 ${segId} 超分輸出 ${actualFrames} 幀（分鏡合計 ${totalFrames}，差 ${actualFrames - totalFrames} 幀，在容差 ±${tol} 內）→ 按比例貼合切分，照常交付（幀數差異交 T-008 審計判）`);
+      } else {
+        throw new Error(`段 ${segId} ${STAGE_LABEL[stage]}輸出 ${actualFrames} 幀 ≠ 預期 ${totalFrames} 幀；拒絕交付`);
+      }
     }
-    const shotPaths = resolveSegmentShotOutputs(savedPath, parsed, items, segId, stage);
-    applySegmentStageToItems(segId, stage, parsed, shotPaths);
+    const shotPaths = resolveSegmentShotOutputs(savedPath, parsed, splitItems, segId, stage);
+    applySegmentStageToItems(segId, stage, parsed, shotPaths, { allowFrameDelta: stage === 'upscale' });
     const jobCopy = segmentJobFile(videoDir, segId, stage);
     mkdirSync(dirname(jobCopy), { recursive: true });
     copyFileSync(savedPath, jobCopy);
