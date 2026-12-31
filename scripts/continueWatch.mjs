@@ -509,7 +509,8 @@ function decide(branch, cfg, ev, opts = {}) {
   const state = readJson(join(stageDir(branch), 'shotQueue.json')) || { items: [] };
   for (const st of STAGES_WATCH) {
     const s = evaluateStall(branch, state, st, cfg);
-    if (!s.stalled) continue;
+    // 2026-12-31 診斷：唔 stall 時都要留低原因，否則用戶／我只見到「已發過」，查唔到係 quiet 未到定別的原因。
+    if (!s.stalled) { out.stallWhy = `${st}: ${s.reason}`; continue; }
     if (holdStagesAuto.has(st)) {
       out.action = 'none';
       out.reason = `缺口仍在但 ${stageLabel(st)} 被 autoAudit.hold 封住（${autoHoldWhy}）→ 本輪不發`;
