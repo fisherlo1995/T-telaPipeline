@@ -564,10 +564,24 @@ function decide(branch, cfg, ev, opts = {}) {
   );
   const sentHas = (sig) => sentKeys.has(sigKey(sig));
   const sendAttempts = (sig) => sentListRef.filter((s) => !s.dryRun && s.status !== 'dry-run' && sigKey(s.signature) === sigKey(sig)).length;
-  const completed = ['first', 'second', 'upscale', 'script', 'final'].map((s) => ev.stages[s]).filter((x) => x && x.complete);
-  const cur = STAGES_WATCH.map((s) => ev.stages[s]).find((x) => x && !x.complete) || null;
-  // 優先：母版（或 G 劇本審計版）已完成但未發過 → 發「继续」交付
-  const pending = completed.find((x) => !sentHas(x.signature) && !holdStagesAuto.has(x.stage));
+  // ── 2026-12-31 用戶定（最終簡化版）：腳本唯一職責＝TELA 生成完 → 原對話發一次「继续」 ──────
+  // 原對話收到「继续」後，按 T-telaPipeline 技能全自動做落去：
+  //   ・一次過審計全部未審鏡；全 PASS → 自己 shotConcat → 發帶鏡號副本＋auditReport 給用戶（Gate）；
+  //   ・有 FAIL → 按 auditReport 改上游 → shotQueue --force 重抽 → 等生成完（屆時腳本再發「继续」）。
+  // 唔再發「一次过审 N 镜／已审 FAIL 待重抽／母版未拼／請交付」等提示——嗰啲提示叫原對話「停手等系統再發」，
+  // 反而打斷技能嘅全自動流程（2026-12-31 偷電事故：審完 FAIL 後冇咗下一步）。
+  const candidates = [];
+  for (const st of STAGES_WATCH) {
+    const g = ev.gen?.[st];
+    if (g && g.genDone) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}` });
+  }
+  if (ev.stages?.script && ev.stages.script.complete) {
+    candidates.push({ stage: 'script', signature: ev.stages.script.signature, done: `${ev.stages.script.done}/${ev.stages.script.total}` });
+  }
+  if (ev.stages?.final && ev.stages.final.complete) {
+    candidates.push({ stage: 'final', signature: ev.stages.final.signature, done: '1/1' });
+  }
+  const pending = candidates.find((x) => !sentHas(x.signature) && !holdStagesAuto.has(x.stage) && !ev.stages?.[x.stage]?.delivered);
   if (pending) {
     // 節流：同一階段兩次「继续」最少隔 minGapMinutes（預設 10 分鐘），免鏡頭指紋抖動時連環催。
     const sameStage = sentListRef.filter((s) => s.stage === pending.stage && s.status !== 'dry-run');
@@ -575,94 +589,33 @@ function decide(branch, cfg, ev, opts = {}) {
     const minGap = (Number(cfg.minGapMinutes) || 10) * 60 * 1000;
     if (lastAt && now - lastAt < minGap) {
       out.action = 'none';
-      out.candidate = { stage: pending.stage, signature: pending.signature, done: `${pending.done}/${pending.total}` };
+      out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done };
       out.reason = `同階段上次「继续」只隔 ${Math.round((now - lastAt) / 60000)} 分鐘（<${Math.round(minGap / 60000)}）→ 本輪不發`;
       return out;
     }
-    const prompt = promptForStage(cfg, pending.stage);
+    const prompt = cfg.prompt || '继续';
     const tries = sendAttempts(pending.signature);
     if (tries >= 3) {
       out.action = 'none';
-      out.candidate = { stage: pending.stage, signature: pending.signature, done: `${pending.done}/${pending.total}` };
+      out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done };
       out.reason = `同簽名已試 ${tries} 次仍未成功送達（多為 auth_unavailable／原對話被死 turn 堵住）→ 停手等人工介入`;
       return out;
     }
     out.action = 'send';
     out.prompt = prompt;
-    out.candidate = { stage: pending.stage, signature: pending.signature, sha: pending.sha, done: `${pending.done}/${pending.total}`, pass: `${pending.pass ?? pending.done}/${pending.total}`, prompt };
-    out.reason = pending.stage === 'final'
-      ? `完整成片 T-009\\final_master.mp4 已完成（sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${prompt.slice(0, 40)}…」`
-      : pending.stage === 'script'
-        ? `G 劇本審計版（Step 1Z）已出：delivery\\master_first_labeled.mp4 sha ${pending.sha.slice(0, 10)}（${pending.done}/${pending.total} 鏡）→ 在原對話發一次「${prompt.slice(0, 40)}…」連台詞表`
-        : `${stageLabel(pending.stage)}母版已完成（${pending.done}/${pending.total} done、master_${pending.stage}.mp4 sha ${pending.sha.slice(0, 10)}）→ 在原對話發一次「${prompt.slice(0, 40)}…」`;
+    out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done, prompt };
+    out.reason = `${stageLabel(pending.stage)}生成完（${pending.done} 真正出片）→ 在原對話發一次「${prompt}」叫佢做 T-008 審計（之後 PASS 交付／FAIL 改上游重抽，由技能全自動）`;
     return out;
   }
-  // 其次：空轉缺口（全鏡出片但審計／母版未完成、無進程）→ 也要叫原對話續跑，否則項目永久空轉
-  const state = readJson(join(stageDir(branch), 'shotQueue.json')) || { items: [] };
-  for (const st of STAGES_WATCH) {
-    const s = evaluateStall(branch, state, st, cfg);
-    // 2026-12-31 診斷：唔 stall 時都要留低原因，否則用戶／我只見到「已發過」，查唔到係 quiet 未到定別的原因。
-    if (!s.stalled) { out.stallWhy = `${st}: ${s.reason}`; continue; }
-    if (holdStagesAuto.has(st)) {
-      out.action = 'none';
-      out.reason = `缺口仍在但 ${stageLabel(st)} 被 autoAudit.hold 封住（${autoHoldWhy}）→ 本輪不發`;
-      return out;
-    }
-    let renudgeNo = 0;
-    if (sentHas(s.signature)) {
-      // 2026-12-31 r48e（用戶「不要再卡住」）：已發過唔等於永遠唔使再理。
-      // 漁兵衛 A23 教訓：09:18 發過「已審 FAIL 待重抽」之後，原對話 09:27 真係提交咗重抽 job，但 job 完成後
-      // shotQueue 冇回寫（提交進程中途死），缺口簽名完全冇變 → 舊版見「已發過」就永遠唔再發，一卡兩個鐘。
-      // 補救：同簽名「继续」隔咗 stallResendMinutes（預設 60 分鐘）缺口仍然一模一樣（無新 mp4、無生成進程、
-      // 無 TELA 佇列 job），即係上次條 turn 冇真正做嘢或做咗冇落地 → 再補催一次（同一簽名最多 3 次；
-      // 原對話仍有 --resume 進程在跑時 busyProc 會擋；用戶可用 continueHold.json 暫停）。
-      const sameKey = sentListRef.filter((x) => !x.dryRun && x.status !== 'dry-run' && sigKey(x.signature) === sigKey(s.signature));
-      const lastAt = sameKey.reduce((m, x) => Math.max(m, Date.parse(x.at || '') || 0), 0);
-      const gapMs = (Number(cfg.stallResendMinutes) || 60) * 60 * 1000;
-      const spawnedNow = sameKey.some((x) => x.status === 'spawned');
-      if (!lastAt || now - lastAt < gapMs || sameKey.length >= 3 || spawnedNow) {
-        out.action = 'none';
-        out.reason = `缺口已發過（${s.signature}）→ 不重發：${s.reason}`;
-        return out;
-      }
-      renudgeNo = sameKey.length + 1;
-    }
-    out.action = 'send';
-    out.kind = 'stall';
-    const batch = s.batch || [...s.pendingAudit];
-    const failedAudit = s.failedAudit || [];
-    const badShots = s.badShots || [];
-    const passN = Math.max(0, (s.total || 0) - (s.pendingAudit || []).length - failedAudit.length - badShots.length - (s.notProduced || []).length);
-    const badTxt = (s.badShots || []).length
-      ? `另有 ${s.badShots.length} 镜片段过期／作废（${s.badShots.map((b) => `${b.code}：${String(b.why).slice(0, 40)}`).join('；')}），请勿审计、需重抽。`
-      : '';
-    const failTxt = failedAudit.length
-      ? `另有 ${failedAudit.length} 镜已审 FAIL（${failedAudit.join('、')}），已审过、不用再审；要先整理审计问题、修正上游后再重抽——全部 FAIL 镜用同一个 shotQueue 任务一次过重抽（--code ${failedAudit.join(',')} --force，逗号分隔），不要逐镜分开提交。`
-      : '';
-    const retakeAllTxt = s.stage === 'first'
-      ? `③ 上游修好后，全部 ${failedAudit.length} 镜用【同一个】shotQueue 任务一次过重抽：shotQueue --stage first --code ${failedAudit.join(',')} --force（逗号分隔全部 FAIL 镜号，会合成 1 个 Tela storyboard job、每镜 chain:false；禁止逐镜分开提交、禁止 1 镜 1 个 job）。`
-      : `③ 上游修好后，全部 ${failedAudit.length} 镜用同一个命令一次过提交重抽：shotQueue --stage ${s.stage} --code ${failedAudit.join(',')} --force（逗号分隔全部 FAIL 镜号；禁止逐条分开提交）。`;
-    const auditCmd = s.pendingAudit.length
-      ? `本轮 T-008 一次过审这 ${batch.length} 镜（全部未审镜，不分批、不要分几轮）：${batch.join('、')}。逐镜写 auditFindings.json；这 ${batch.length} 镜全部落档后就立即停手：不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」；全部审完并 PASS 后，系统会自动拼母版并再发「继续」，届时你直接把带镜号副本＋审计报告发给我。${badTxt}${failTxt}`
-      : (failedAudit.length
-        ? `${stageLabel(s.stage)}已全部审完：PASS ${passN}／FAIL ${failedAudit.length}（${failedAudit.join('、')}）。不要立刻重抽，请按这个顺序做：① 逐镜整理这 ${failedAudit.length} 镜 auditFindings.json／auditReport 里的问题（哪一帧、什么错、根因），汇总成「FAIL 问题清单＋根因」；② 按根因修正对应上游（提示词 promptFile／negative、白模 previz、refs／站位锁、分镜／台词等，改完要过白模审计／提示词闸）；${retakeAllTxt}重抽出片后系统会自动再发「继续」叫你审；重抽完成前不要拼母版。请把「问题清单＋改了哪些上游文件」写回本对话。${badTxt}`
-        : (badShots.length
-          ? `${badTxt}片段要先重抽（全部过期／作废镜用同一个 shotQueue 任务：--code ${badShots.map((b) => b.code).join(',')} --force，不要逐镜分开提交），重抽完成后再做 T-008。`
-          : `${stageLabel(s.stage)}全部镜已审完并 PASS，但母版仍未拼好（母版不存在或早于最后镜头）。系统会自动重拼；如连续 10 分钟仍未拼好，请检查 shotConcat 报错并重拼，拼好后把带镜号副本＋审计报告发给我。`));
-    out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}已全部出片。${auditCmd}`;
-    if (renudgeNo) out.prompt = `${out.prompt}（补催第 ${renudgeNo} 次：上一次「继续」之后缺口完全冇变——无新片、无生成进程、TELA 队列亦无本分支 job。请照上面做：如果重抽 job 已经出片但系统未回写，直接用已出的片做 T-008；若未提交重抽，立即按三步做并提交。）`;
-    out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', batch, pendingAudit: s.pendingAudit, failedAudit, badShots: s.badShots, prompt: out.prompt };
-    out.reason = `${s.reason}${renudgeNo ? `（已發過，隔咗 ≥${Number(cfg.stallResendMinutes) || 60} 分鐘缺口冇變 → 補催第 ${renudgeNo} 次）` : ''} → 在原對話發一次「${out.prompt.slice(0, 40)}…」叫它續做審計／重拼／交付`;
-    return out;
-  }
-  if (!completed.length) {
+  if (!candidates.length) {
     out.masterComplete = false;
-    out.candidate = cur ? { stage: cur.stage, done: `${cur.done}/${cur.total}`, pass: `${cur.pass}/${cur.total}` } : null;
-    out.reason = `母版未完成（${cur ? `${stageLabel(cur.stage)} ${cur.done}/${cur.total} done` : '尚未有 done 鏡頭'}）→ 不發「${cfg.prompt || '继续'}」`;
+    const cur = STAGES_WATCH.map((s) => ev.gen?.[s]).find((g) => g && !g.genDone) || null;
+    out.candidate = cur ? { stage: cur.stage, done: `${cur.done}/${cur.total}` } : null;
+    out.reason = `生成未完成（${cur ? `${stageLabel(cur.stage)} ${cur.done}/${cur.total} 真正出片` : '尚未有 done 鏡頭'}）→ 不發「${cfg.prompt || '继续'}」`;
     return out;
   }
   out.masterComplete = true;
-  out.reason = `已完成階段（${completed.map((x) => `${stageLabel(x.stage)} ${x.sha.slice(0, 10)}`).join('／')}）及缺口均已發過「${cfg.prompt || '继续'}」→ 不重發${out.stallWhy ? `｜現況：${out.stallWhy}` : ''}`;
+  out.reason = `生成完嘅階段（${candidates.map((x) => `${stageLabel(x.stage)} ${x.done}`).join('／')}）已發過「${cfg.prompt || '继续'}」→ 不重發（等原對話全自動：審計→PASS 交付／FAIL 改上游重抽）`;
   return out;
 }
 
