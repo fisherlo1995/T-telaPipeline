@@ -46,6 +46,7 @@ import { reapHungCli } from './cliWatchdog.mjs';
 import { telaActiveJobs as telaActiveJobsShared, telaJobIndex, describeActiveJobs } from './telaActivity.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const RECONCILE = join(here, 'reconcileQueue.mjs');
 const STAGES_WATCH = ['first', 'second', 'upscale'];
 const IGNORE_NAMES = new Set(['continuewatch.json', 'continuewatch.log', 'continue-watch.cmd']);
 
