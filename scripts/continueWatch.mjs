@@ -556,17 +556,17 @@ function decide(branch, cfg, ev, opts = {}) {
     }
     out.action = 'send';
     out.kind = 'stall';
-    const batch = s.batch || s.pendingAudit.slice(0, 5);
+    const batch = s.batch || [...s.pendingAudit];
     const failedAudit = s.failedAudit || [];
     const passN = Math.max(0, (s.total || 0) - (s.pendingAudit || []).length - failedAudit.length - (s.badShots || []).length);
     const badTxt = (s.badShots || []).length
       ? `另有 ${s.badShots.length} 镜片段过期／作废（${s.badShots.map((b) => `${b.code}：${String(b.why).slice(0, 40)}`).join('；')}），请勿审计、需重抽。`
       : '';
     const failTxt = failedAudit.length
-      ? `另有 ${failedAudit.length} 镜已审 FAIL（${failedAudit.join('、')}），不属本批、不用再审，需要重抽。`
+      ? `另有 ${failedAudit.length} 镜已审 FAIL（${failedAudit.join('、')}），已审过、不用再审，需要重抽。`
       : '';
     const auditCmd = s.pendingAudit.length
-      ? `本轮 T-008 只审这 ${batch.length} 镜：${batch.join('、')}（还有 ${Math.max(0, s.pendingAudit.length - batch.length)} 镜待审，排后批，不要一次审完）。逐镜写 auditFindings.json；这 ${batch.length} 镜落档就立即停手：不要开下一批、不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」接下一批；全部审完并 PASS 后，系统会自动拼母版并再发「继续」，届时你直接把带镜号副本＋审计报告发给我。${badTxt}${failTxt}`
+      ? `本轮 T-008 一次过审这 ${batch.length} 镜（全部未审镜，不分批、不要分几轮）：${batch.join('、')}。逐镜写 auditFindings.json；这 ${batch.length} 镜全部落档后就立即停手：不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」；全部审完并 PASS 后，系统会自动拼母版并再发「继续」，届时你直接把带镜号副本＋审计报告发给我。${badTxt}${failTxt}`
       : (failedAudit.length
         ? `${stageLabel(s.stage)}已全部审完：PASS ${passN}／FAIL ${failedAudit.length}（${failedAudit.join('、')}）。请把 FAIL 的这 ${failedAudit.length} 镜重抽（shotQueue 单镜 --code <镜号> --stage ${s.stage} --force 提交新 TELA job）；重抽出片后系统会自动再发「继续」叫你审。重抽完成前不要拼母版。${badTxt}`
         : (badShots.length
