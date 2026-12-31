@@ -241,6 +241,12 @@ async function main() {
       const cur = item.stages?.[stage];
       if (!cur || cur.status === 'done') continue;
       if (!['running', 'queued', 'failed', 'pending'].includes(String(cur.status))) continue;
+      // 2026-12-31 r53（醫生救食物 A18 事故）：有 pendingRetakeJobId＝新重抽 job 已提交 → 必須交規則 2g 回寫。
+      // 冇呢個守衛：新 job 一完成、activeCodes 一放行，呢度就會用「舊 jobId」搶先 markDone（配舊片），
+      // 蓋走 pendingRetakeJobId → 新輸出永遠唔交付（A18 second：舊 36b75b92 蓋走新 60a8936f，10:12:09Z）。
+      if (cur.pendingRetakeJobId) continue;
+      // 重抽 job 已明確 failed／cancelled（規則 2g 標咗 retakeError）→ 保持 failed 等重抽，唔准用舊 completed jobId 復活舊片。
+      if (cur.retakeError) continue;
       const jobId = String(cur.jobId || cur.batchJobId || '');
       if (!jobId) continue;
       const job = byId.get(jobId);
