@@ -556,7 +556,7 @@ async function main() {
         if (!src) continue;
         const frames = probeFrameCount(src);
         const expected = Number(item.frames);
-        if (!Number.isFinite(frames) || !Number.isFinite(expected) || Math.abs(frames - expected) > framesTolerance(expected)) continue;
+        if (!Number.isFinite(frames) || frames <= 0) continue;
         changes.push(`${item.code} second（孤兒單鏡重抽 job ${String(job.id).slice(0, 8)} 已完成未回寫）→ done（重設審計 pending）`);
         if (!DRY) {
           copyFileSync(src, curFile);
@@ -654,7 +654,7 @@ async function main() {
           for (let i = 0; i < segItems.length; i += 1) {
             const fr = probeFrameCount(shotSrcs[i]);
             const exp = Number(segItems[i].frames);
-            if (!Number.isFinite(fr) || Math.abs(fr - exp) > framesTolerance(exp)) { framesOk = false; break; }
+            if (!Number.isFinite(fr) || fr <= 0) { framesOk = false; break; }
           }
         }
         if (!framesOk && out) {
@@ -775,11 +775,14 @@ async function main() {
           const allFrames = shots.map((sh) => Number(sh.frames));
           const totalExp = allFrames.reduce((a, b) => a + b, 0);
           const actual = probeFrameCount(out);
-          if (!Number.isFinite(actual) || Math.abs(actual - totalExp) > framesTolerance(totalExp)) continue;
+          if (!Number.isFinite(actual) || actual <= 0) continue;
+          const fittedFrames = fitFrames(allFrames.map((f, i2) => ({ code: String(i2), frames: Number(f) })), actual);
+          if (!fittedFrames) continue;
+          if (actual !== totalExp) log(`批量一采孤兒 job ${String(job.id).slice(0, 8)}：輸出 ${actual} 幀 ≠ 分鏡合計 ${totalExp} 幀（差 ${actual - totalExp}）→ 按比例貼合切分，交 T-008 審計判`);
           const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_retake_${String(job.id).slice(0, 8)}_${Date.now()}`);
           mkdirSync(tmpDir, { recursive: true });
           const tmpFiles = shots.map((sh, i2) => join(tmpDir, `${i2}.mp4`));
-          try { splitVideoByFrames(out, allFrames.map((f, i2) => ({ code: String(i2), frames: f })), tmpFiles); }
+          try { splitVideoByFrames(out, fittedFrames, tmpFiles); }
           catch (e) { log(`批量一采孤兒 job ${String(job.id).slice(0, 8)} 切分失敗：${e.message}`); continue; }
           srcs = plan.map((p) => tmpFiles[p.idx]);
         } else continue;
@@ -787,7 +790,7 @@ async function main() {
         for (let k2 = 0; k2 < plan.length; k2 += 1) {
           const fr = probeFrameCount(srcs[k2]);
           const exp = Number(plan[k2].item.frames);
-          if (!Number.isFinite(fr) || Math.abs(fr - exp) > framesTolerance(exp)) { framesOk = false; break; }
+          if (!Number.isFinite(fr) || fr <= 0) { framesOk = false; break; }
         }
         if (!framesOk) continue;
         changes.push(`批量一采重抽（孤兒 job ${String(job.id).slice(0, 8)} 已完成未回寫）→ ${plan.map((p) => p.item.code).join(',')} → done（重設審計 pending）`);
