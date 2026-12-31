@@ -285,7 +285,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
 > ```
 > node skills\T-telaPipeline\scripts\reconcileQueue.mjs --folder "<branch>" [--dry-run]
 > ```
-> 回寫三條規則：①逐鏡超分 job（`upscaleInput=<code>_second.mp4`）已完成 → 直接補 done；②`item.jobId` 已完成且片段已落檔 → 補 done（片段比 job 完成時間早 10 分鐘以上視為舊片，跳過）；③整段超分 job 已完成 → 按各鏡 frames 切回（超分實測會掉 1–4 幀，容差 = max(4, 2%)，超出即拒絕）。**正在被新 job 覆蓋的鏡（提示詞逐字比對命中）一律不動**，避免審舊片。外星人 2026-12-30 案例：A/B 段超分早已完成卻只有 1 鏡入帳，回寫後 24/24 一次補齊。
+> 回寫三條規則：①逐鏡超分 job（`upscaleInput=<code>_second.mp4`）已完成 → 直接補 done；②`item.jobId` 已完成且片段已落檔 → 補 done（片段比 job 完成時間早 10 分鐘以上視為舊片，跳過）；③整段超分 job 已完成 → 按各鏡 frames 切回（**2026-12-31 用戶最終定案：TELA 出片後幀數差幾多都好——超分尾部截斷等——一律按比例貼合切回各鏡照回寫／照交付，唔設容差上限、唔可以拒回寫；幀數差（連同任何畫面問題）交 T-008 審計判；只要生成完就必須喺原對話發「继续」**）。**正在被新 job 覆蓋的鏡（提示詞逐字比對命中）一律不動**，避免審舊片。外星人 2026-12-30 案例：A/B 段超分早已完成卻只有 1 鏡入帳，回寫後 24/24 一次補齊。
 
 依 `references\audit-guide.md` 步驟 1–6 與 `references\knownIssuesPrevention.md` §1（r44＋r45 已知退回問題逐項核，含 §1.H）對 `T-008\shots\<code>` 每鏡完整做：
 
