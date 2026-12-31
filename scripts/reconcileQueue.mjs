@@ -216,10 +216,11 @@ async function main() {
     const dst = expectedFile(item.code, 'upscale');
     const frames = probeFrameCount(src);
     const expectedFrames = Number(item.frames);
-    if (!Number.isFinite(frames) || Math.abs(frames - expectedFrames) > framesTolerance(expectedFrames)) {
-      log(`${item.code}：超分輸出 ${frames} 幀 ≠ 預期 ${expectedFrames} 幀（超出容差），跳過（不覆蓋）`);
+    if (!Number.isFinite(frames) || frames <= 0) {
+      log(`${item.code}：超分輸出 ${frames} 幀（讀唔到有效幀數），跳過（不覆蓋）`);
       continue;
     }
+    if (frames !== expectedFrames) log(`${item.code}：超分輸出 ${frames} 幀 ≠ 分鏡 ${expectedFrames} 幀（差 ${frames - expectedFrames}）→ 照回寫，幀數差交 T-008 審計判`);
     changes.push(`${item.code} 超分（逐鏡 job ${job.id.slice(0, 8)}）→ done${frames === expectedFrames ? '' : `（${expectedFrames}→${frames} 幀）`}`);
     if (!DRY) {
       copyFileSync(src, dst);
