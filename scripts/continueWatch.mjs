@@ -292,6 +292,7 @@ function evaluateStall(branch, state, stage, cfg) {
   const jobIdx = telaJobIndex();
   let latestShotMs = 0;
   const pendingAudit = [];
+  const failedAudit = [];
   const badShots = [];
   for (const it of items) {
     const info = it.stages?.[stage] || {};
@@ -305,18 +306,36 @@ function evaluateStall(branch, state, stage, cfg) {
       continue;
     }
     try { latestShotMs = Math.max(latestShotMs, statSync(info.file).mtimeMs, Date.parse(info.finishedAt || '') || 0); } catch {}
-    let passed = false;
+    let verdict = 'pending';
     try {
-      passed = lib?.shotAuditPassed ? !!lib.shotAuditPassed(branch, it.code, stage) : info.audit?.status === 'done';
-    } catch { passed = false; }
-    if (!passed) pendingAudit.push(it.code);
+      if (lib?.shotAuditPassed && lib.shotAuditPassed(branch, it.code, stage)) verdict = 'pass';
+    } catch {}
+    if (verdict !== 'pass') {
+      // 2026-12-31 修（爆炸一采卡死根因）：舊版 pendingAudit = 所有非 PASS 的鏡 →
+      // 已審但 verdict FAIL 嘅鏡永遠霸住「本批 5 個」名額 → 簽名（由本批鏡號算出）永遠唔變 →
+      // sentHas() 咬住「已發過」→ 系統永遠唔再發「继续」，後面未審嘅鏡永遠冇人審。
+      // 新規則：分清楚「未審（無 findings）」同「已審 FAIL（要重抽）」——FAIL 移出本批，另行催重抽；
+      // pendingAudit 只保留真・未審嘅鏡，咁本批落檔後簽名必變，自然接下一批。
+      let v = '';
+      try {
+        const suffix = stage === 'second' ? '_second' : stage === 'upscale' ? '_upscale' : '';
+        const f = join(resolve(branch), 'T-008', 'shots', `${it.code}${suffix}`, 'auditFindings.json');
+        const d = existsSync(f) ? readJson(f) : null;
+        v = String(d?.verdict || '');
+      } catch {}
+      const ast = String(info.audit?.status || '').toLowerCase();
+      const av = String(info.audit?.verdict || '');
+      if (/FAIL/i.test(v) || ast === 'failed' || /FAIL/i.test(av)) verdict = 'fail';
+    }
+    if (verdict === 'pass') continue;
+    if (verdict === 'fail') failedAudit.push(it.code); else pendingAudit.push(it.code);
   }
   const master = join(stageDir(branch), `master_${stage}.mp4`);
   const masterExists = existsSync(master);
   let masterMtime = 0;
   try { if (masterExists) masterMtime = statSync(master).mtimeMs; } catch {}
   const masterStale = !masterExists || masterMtime + 3000 < latestShotMs;
-  if (!pendingAudit.length && !masterStale && !badShots.length) return { stalled: false, reason: '無缺口' };
+  if (!pendingAudit.length && !failedAudit.length && !masterStale && !badShots.length) return { stalled: false, reason: '無缺口' };
   const quietMs = (Number(cfg.stallQuietSeconds) || 900) * 1000;
   const lastAct = latestActivityMs(branch);
   if (!args.force && lastAct && nowMs() - lastAct < quietMs) {
