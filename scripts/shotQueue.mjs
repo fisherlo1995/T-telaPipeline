@@ -842,6 +842,7 @@ function generatePerShot(item, stage) {
       telaScript, '二采', '--folder', branch,
       '--source', sourceFile,
       '--promptFile', promptFile,
+      ...(item.negativePromptFile && existsSync(item.negativePromptFile) ? ['--negativePromptFile', item.negativePromptFile] : []),
       '--duration', String(item.alignedSec),
       ...(refs.length ? ['--refs', refs.join(',')] : []),
       '--scene', String(args.scene || 'balanced'),
