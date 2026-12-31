@@ -288,7 +288,12 @@ function evaluateStall(branch, state, stage, cfg) {
     const info = it.stages?.[stage] || {};
     const real = shotReallyProduced(info, jobIdx);
     if (!real.ok) {
-      return { stalled: false, reason: `${stageLabel(stage)}仍有鏡頭未真正出片（${it.code}：${real.why}）` };
+      // 2026-12-31（用戶：「要分得清係過期片定咩原因，唔好卡住」）：
+      // 舊版遇到未真正出片就整段靜默 return（＝原對話永遠收唔到任何通知，用戶只見到卡住）。
+      // 現在改成：記住原因，照樣發通知講清邊幾鏡係過期／作廢片、為何、要重抽；
+      // 其餘已真出片的正常鏡照樣送去審計。
+      badShots.push({ code: it.code, why: real.why });
+      continue;
     }
     try { latestShotMs = Math.max(latestShotMs, statSync(info.file).mtimeMs, Date.parse(info.finishedAt || '') || 0); } catch {}
     let passed = false;
