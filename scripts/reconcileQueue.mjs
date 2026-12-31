@@ -453,6 +453,55 @@ async function main() {
     }
   }
 
+  // ── 規則 2g：提交即寫嘅 pendingRetakeJobId（單鏡一采／二采／超分重抽）—— job 完成／失敗後回寫 ──────
+  // 2026-12-31 r49（缺口 4）：shotQueue 改為 spawn 流式，一見 jobId 即寫 item.stages[stage].pendingRetakeJobId
+  // （刻意唔改 status，避免生成途中被 continueWatch 當成「過期／作廢」而亂發通知）。
+  // 提交進程中途死 → 呢條規則收尾：completed → 輸出檔覆蓋該鏡並 markDone；failed／cancelled → 清 pending、標 failed。
+  {
+    const outputsDir = join(TELA_HOME, 'outputs');
+    for (const item of state.items) {
+      for (const stage of ['first', 'second', 'upscale']) {
+        const cur = item.stages?.[stage];
+        const prId = cur && cur.pendingRetakeJobId ? String(cur.pendingRetakeJobId) : '';
+        if (!prId) continue;
+        if (activeCodes.has(item.code)) continue;
+        const job = byId.get(prId);
+        if (!job) { log(`${item.code}：${stage} pendingRetakeJobId ${prId.slice(0, 8)} 喺 /api/jobs 搵唔到，保留待查`); continue; }
+        const st = String(job.status || '');
+        if (st === 'completed') {
+          const outLocal = join(VIDEO_DIR, `${job.id}.mp4`);
+          const outOutputs = join(outputsDir, `${job.id}.mp4`);
+          const outPath = job.outputPath && existsSync(String(job.outputPath)) ? String(job.outputPath) : null;
+          const src = [outPath, existsSync(outOutputs) ? outOutputs : null, existsSync(outLocal) ? outLocal : null].filter(Boolean)[0] || null;
+          if (!src) { log(`${item.code}：${stage} 重抽 job ${prId.slice(0, 8)} 已完成但搵唔到輸出檔，保留待查`); continue; }
+          const frames = probeFrameCount(src);
+          const expected = Number(item.frames);
+          if (!Number.isFinite(frames) || !Number.isFinite(expected) || Math.abs(frames - expected) > framesTolerance(expected)) {
+            log(`${item.code}：${stage} 重抽輸出 ${frames} 幀 ≠ 預期 ${expected} 幀（超出容差），唔覆蓋`);
+            continue;
+          }
+          const dst = expectedFile(item.code, stage);
+          changes.push(`${item.code} ${stage}（pendingRetake job ${prId.slice(0, 8)} 已完成未回寫）→ done（重設審計 pending）`);
+          if (!DRY) {
+            copyFileSync(src, dst);
+            try { const nowD = new Date(); utimesSync(dst, nowD, nowD); } catch {}
+            markDone(item, stage, { file: dst, frames, jobId: job.id, origin: 'perShot', why: '孤兒單鏡重抽 job（pendingRetakeJobId）已完成未回寫', reconciled: 'pendingRetakeJob' });
+          }
+        } else if (['failed', 'cancelled'].includes(st)) {
+          changes.push(`${item.code} ${stage}（pendingRetake job ${prId.slice(0, 8)} ${st}）→ 清 pending、標 failed`);
+          if (!DRY) {
+            cur.status = 'failed';
+            delete cur.pendingRetakeJobId;
+            delete cur.pendingRetakeAt;
+            cur.retakeError = String(job.error || st).slice(0, 300);
+          }
+        } else {
+          log(`${item.code}：${stage} 重抽 job ${prId.slice(0, 8)} 仍係 ${st}，等`);
+        }
+      }
+    }
+  }
+
   // ── 規則 2d：孤兒單鏡重抽 job（二采）已完成但 shotQueue 冇記錄（提交進程喺 runTela 等待途中死）──
   // 2026-12-31 r48c：漁兵衛 A23 於 09:27 用 shotQueue --stage second --code A23 --force 提交（job 793dc892），
   // 但 shotQueue 單鏡重抽係 runTela() 阻塞等到完成之後才 saveQueueState → 進程中途死咗 → shotQueue.json
