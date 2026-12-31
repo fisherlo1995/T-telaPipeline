@@ -1,6 +1,6 @@
 ---
 name: T-telaPipeline
-display_name: "Tela 影片生成審計後期流水線"
+display_name: "影片生成 審計 後期 T7-T8-T9 一鍵流水線自包含"
 version: 2.7.2
 description: |
   T-telaPipeline v2.7.2：Tela 影片生成・逐鏡審計・後期一鍵流水線（自包含，不依賴任何 V 技能；原 T-007 生成、T-008 逐鏡審計、T-009 後期已內建）。流程：T-007 一采生成 → T-008 逐鏡逐幀審計 → 全部 PASS 後合成母版 → 人工 Gate 發 MP4 與報告，用戶回覆「通過」才進下一階段（一采 → 二采 → 超分 → T-009 後期）。每階段母版合成後須用 FileBatchUpload→<RichMediaCard> 發給用戶，同時用 present_files 發報告並寫交付摘要，然後立即結束該回覆（交付即停）；下一輪先跑 gate.mjs status 由磁盤狀態續跑。G 系列入口（G-002/script.json 未 approved）走 Step 1Z 首輪一采台詞審閱版。交付一律用帶鏡號審閱副本（master_*_labeled.mp4／final_master_labeled.mp4），母版保持乾淨。所有 TELA 生成必須用 launchHidden.vbs 經 wscript.exe 隱藏背景啟動，任何時候不得顯示命令行窗口。當使用者提到 T7T8T9、合併流程、全流程、一鍵生成到後期、一采、二采、超分、T-007、T-008、T-009、Tela 生成、逐幀審計、影片後期、發布文案、Hashtag 或標籤時使用。
