@@ -394,6 +394,44 @@ python skills\T-telaPipeline\scripts\continuityGate.py --folder "<分支目錄>"
 6. **全片匯總 `T-008/logicContinuity_<stage>.json`**：由各鏡人手 findings 匯總，必含 `overall`（PASS／FAIL）、`shots[]`（`code`、`verdict`、`videoSha256`、`summary`、`issues`）、`dialogueMatrix[]`（每句計劃 vs ASR vs 說話人 vs 是否重複）、`continuityChain[]`（A1→A2→…→A30 的 stateOut→stateIn 與 cut 類型）、`fails[]`。`auditIntegrityCheck.mjs` 見到此檔即硬檢：每鏡 `logicContinuityAudit.status=PASS`、各項 boolean 全 true、`evidenceFrames≥2` 實檔存在、summary 每鏡 PASS 且 `videoSha256` 對當前成片；缺／FAIL → 該鏡 FAIL、overall FAIL，gate 不得 PASS。
 7. **Gate 報告**：Gate 1／二采交付報告必加「鏡頭連貫性＋動作邏輯」一節（H3 `(Sx)` 格式核對結果、逐鏡台詞矩陣（重複=0）、動作邏輯逐鏡 PASS、白模 vs prompt 根因註記），並同 `auditReport.html` 一併交付。
 
+### 步驟 3.15 — 殘影優先判定硬閘（RESIDUAL-GHOST FIRST GATE；2026-12-31 用戶定，武戲／打鬥戲必做，不可跳）
+
+> **背景（2026-12-31 用戶定）**：「T-008 中的設計，特別是打鬥戲，很多時候都因為殘影而 FAIL，所以需要先着重檢查，如果是殘影需要使用殘影修復功能進行修復。」武戲（`scene=action`）的快動作（揮棍／刀劍／拳腳／奔跑／甩鏡 whip pan）最常出現**時序殘影（ghosting）**；殘影係 T-008 內建可修復項，一判到就應該用**殘影修復**（`temporalRepair.mjs`／`shotQueue --temporal`），唔好當普通 FAIL 去改上游＋普通重抽。
+
+**A. 每一鏡判 FAIL 之前，先做「殘影優先判定」（先於其他 FAIL 分類）**：
+1. 對每鏡（尤其武戲／動作鏡）**逐幀看原幀 `frames/shotXX/f_XXXXXX.jpg`（唔可以只睇 sheet 縮圖）**，覆蓋快速動作段：兵器接觸前後 ±4 幀、揮動／身體快速位移／甩鏡的全部幀。
+2. **殘影（residual ghost）定義**：相鄰幀或同一幀出現主體或兵器的**半透明重影、多輪廓、拖尾、鬼影、拉絲（smear）**——例：一根棍同時出現兩個位置、手／腳多咗半透明副本、臉／身體邊緣殘留前一姿態。判定句：**係唔係「快速運鏡／快速動作」造成嘅時序殘影（ghost／拖影／鬼影／動作過快變形）？**
+3. **唔算殘影（唔可入 temporalRepair）**：
+   - 正常快門 motion blur（連續、方向一致、無另一個可辨輪廓）；
+   - **錨點 bleed**（首幀＝上一鏡尾幀／尾幀＝下一鏡首幀，headBleed／tailBleed）＝接鏡／chain 問題 → 返 Step 3 普通重抽（批次 `chain:false`），唔係時序殘影；
+   - **VFX 特效鏡（爆炸／煙塵／粉塵／粒子／火光／碎片／CG）** → 即使睇落似殘影都唔准入 temporalRepair（`detectVfxPrompt` 守衛），改普通一采單鏡重抽（不帶 `--temporal`）；
+   - 其他結構性問題（身份漂移、場景漂移、動作／台詞錯、道具缺失／變形…）→ 上游修正＋普通重抽。
+
+**B. FAIL 分流（repairRoute）**：
+
+| FAIL 主因 | repairRoute | 動作 |
+| --- | --- | --- |
+| 殘影（非 VFX 鏡） | `temporalRepair` | **優先**走殘影修復：`node T-telaPipeline/scripts/temporalRepair.mjs --folder "<branch>" --codes <code> --reason "殘影/拖影/動作過快變形"`（預設 `auto_adaptive_4x`；自動 A/V 分離保留原音軌、封存舊審計、重跑 `prepareAudit.py` 證據），修完必須複審該鏡 |
+| 殘影＋其他問題並存 | 先 `temporalRepair` | 先修殘影→複審；其他問題仍在 → 再按原流程上游修正＋普通重抽 |
+| VFX 鏡殘影／其他結構性 FAIL | `normalRetake` | 按 Step 3 上游修正＋`shotQueue.mjs --stage first --code … --force --scene action`（非 VFX 鏡；武戲重抽要帶 `--scene action`） |
+
+**C. 寫入 `auditFindings.json`**：每鏡必填 `residualGhostAudit`（人手按原幀填，不准灌 PASS）：
+
+```json
+{
+  "status": "PASS | FAIL | N/A",
+  "isVfxShot": false,
+  "ghostFrames": [12, 13],
+  "kind": "motionGhost | dragGhost | smear | afterimage",
+  "cause": "快速揮棍時序殘影",
+  "repairRoute": "temporalRepair | normalRetake | none"
+}
+```
+
+FAIL 時 `issues` 必須有一條 `failureClass:"residualGhost"`（S1）＋`repairRoute:"temporalRepair"`（非 VFX 鏡）並註明幀號；`auditReport` 要寫「殘影優先判定」一節。
+
+**D. 全片匯總** `T-008/residualGhostAudit_<stage>.json`：`{ overall, shots: [{ code, verdict, status, ghostFrames, repairRoute }] }`；凡 `repairRoute:"temporalRepair"` 的鏡未經 `temporalRepair.mjs` 修復＋複審 PASS，唔得 gate PASS。
+
 ### 步驟 4：逐項檢查（詳見 `references/auditChecklist.md`）
 
 至少檢查以下大類，**每一類都要主動找問題**，不要只找明顯大錯：
