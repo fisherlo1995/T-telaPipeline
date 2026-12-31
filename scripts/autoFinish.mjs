@@ -69,6 +69,7 @@ const AUDIT_INTEGRITY = join(here, 'auditIntegrityCheck.mjs');
 const CONTINUE = join(here, 'continueWatch.mjs');
 const AUDIT_SESSION = join(here, 'auditSession.mjs');
 const RECONCILE_QUEUE = join(here, 'reconcileQueue.mjs');
+const PREPARE_AUDIT = join(here, 'prepareAudit.py');
 const LAUNCH_VBS = join(here, 'launchHidden.vbs');
 
 const CLI_ENTRY_CANDIDATES = [
@@ -176,6 +177,24 @@ function evidenceReady(branch, code, stage) {
     if (existsSync(clip)) return statSync(man).mtimeMs >= statSync(clip).mtimeMs - 2000;
   } catch {}
   return true;
+}
+// 2026-12-31 r49（缺口 5：reconcile 回寫嘅鏡永遠「證據未生成 → 等」）：
+// shotQueue 嘅 startAudit（prepareAudit.py）只喺 shotQueue 進程親手落片時才跑；經 reconcileQueue 回寫 done 嘅鏡
+// （孤兒 job／段超分切鏡／pendingRetake 等）冇人跑 prepareAudit → auditManifest 永遠唔存在 → autoFinish 每輪只 log「等」→ 卡死。
+// 呢度對「已 done 但證據缺失／過期」嘅待審鏡自動補跑 prepareAudit（同 shotQueue 完全同一組參數）。
+function prepareEvidence(branch, stage, code) {
+  const clip = join(branch, 'T-007', stage === 'first' ? `${code}.mp4` : `${code}_${stage}.mp4`);
+  const outDir = join(branch, 'T-008', 'shots', stage === 'first' ? String(code) : `${code}_${stage}`);
+  if (!existsSync(clip)) { log(`  prepareAudit ${code} 略過：成片唔存在（${clip}）`); return false; }
+  if (!existsSync(PREPARE_AUDIT)) { log('  prepareAudit.py 唔存在，略過'); return false; }
+  try { ensureDir(outDir); } catch {}
+  const r = spawnSync('py', ['-3', PREPARE_AUDIT, '--video', clip, '--folder', branch, '--projectDir', branch, '--output', outDir, '--asr', '--asrModel', 'small'], {
+    cwd: TELA_HOME, encoding: 'utf8', windowsHide: true, timeout: 10 * 60 * 1000, maxBuffer: 64 * 1024 * 1024,
+  });
+  try { writeFileSync(join(outDir, 'auditRun.log'), `${r.stdout || ''}${r.stderr ? `\n${r.stderr}` : ''}`, 'utf8'); } catch {}
+  const ok = r.status === 0 && existsSync(join(outDir, 'auditManifest.json'));
+  log(`  prepareAudit ${code}（${STAGE_LABEL[stage]}）：${ok ? '證據已備妥' : `失敗 exit ${r.status}`}${ok ? '' : `｜${String((r.stderr || r.stdout || '').trim().split(/\r?\n/).slice(-1)[0] || '').slice(0, 160)}`}`);
+  return ok;
 }
 // 2026-12-30 二次修正：原本只認 running，一旦該會話被標 [STALE]（delete 遇 busy），硬閘即失效，
 // 於是同一批鏡又開一條新 [T-AUDIT] → 列表同時出現 [STALE] 與 [T-AUDIT] 兩條（用戶追問「一時 stable 一時 T-AUDIT」）。
