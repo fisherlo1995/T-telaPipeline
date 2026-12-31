@@ -527,3 +527,23 @@
 **其他**
 - `auditSession.mjs` spawn 抓唔到會話 → 記 `status='unbound'`（附 `unboundWhy`），唔再寫 `running`；`autoFinish` 逐鏡 spawn 遇第一鏡失敗即 `break`；起唔到會話記 `spawnFailed` 退避 15 分鐘。
 - CLI 單實例：第一條 auditor turn 未收手時，第二個 spawn 只會回「未抓到」；實測 07:38–07:54 連開 A2/A5/A6 全部空轉。
+
+---
+
+## AUTO-15｜「已審 FAIL」被當成「未審」→ 本批 5 個名額永遠唔換 → 簽名下鎖 → 系統永遠唔再發「继续」（2026-12-31 爆炸一采事故）
+
+**症狀**：爆炸一采 26/26 已出片、T-008 已逐批審完（19 PASS／7 FAIL：A4Q、A4R、A4B1、A4B2、A4B3、A4B4、A5），`watch.log` 卻一直寫「缺口已發過（stall-first-49234fc6ec）→ 不重發：7 鏡未審計（本批 A4Q…A4B3）」，原對話收唔到下一條「继续」。
+
+**根因**：`evaluateStall()` 原本 `pendingAudit` = **所有 `shotAuditPassed()===false` 的鏡**，即係「已審但 verdict FAIL」同「根本未審」混為一談。已審 FAIL 嘅 5 鏡永遠留在 `pendingAudit.slice(0, 5)` 裏面 → 本批鏡號唔變 → stall 簽名（由本批鏡號算出）唔變 → `sentHas(signature)` 咬住「已發過」→ 唔再發通知，後面未審嘅鏡亦永遠冇人審（等於永久卡死）。
+
+**修正（`continueWatch.mjs` `evaluateStall()`）**：
+1. 逐鏡分三類：`pass`（`shotAuditPassed` 真）／`fail`（`auditFindings.json` verdict 含 FAIL，或 `stages[stage].audit.status==='failed'`／`verdict` 含 FAIL）／`pending`（兩者皆無）。
+2. `pendingAudit` **只放 pending**；`failedAudit` 另列。
+3. stall 簽名加入 `failedAudit`：`stall-<stage>-hash(batch|latestShotMs|badShots|failedAudit)`，本批落檔→批次變→簽名必變→自動接下一批。
+4. 文案分開講：
+   - 仲有未審 → 「本輪只審這 N 鏡…（另已審 FAIL：…，不用再審，要重抽）」；
+   - 全部審完、有 FAIL → 「已全部审完：PASS x／FAIL y（codes）。請把 FAIL 嘅鏡重抽（`shotQueue --code <鏡號> --stage <stage> --force`）；重抽出片後系統會自動再發『继续』叫你審；重抽完成前唔好拼母版」；
+   - 全部 PASS 但母版未拼 → 原本重拼提示。
+5. 重抽時 `shotQueue.supersedeAudit()` 會把舊 `auditFindings.json` 改名為 `auditFindings.superseded.v*.json` → 該鏡自動變返 `pending`，唔會俾舊 FAIL 咬住。
+
+**教訓**：任何「已審但唔過」嘅狀態都唔可以同「未審」擺喺同一個 pending 清單；簽名／節流鍵一定要跟「真正會變嘅狀態」（本批鏡號）而唔係「全部未 PASS 鏡」。
