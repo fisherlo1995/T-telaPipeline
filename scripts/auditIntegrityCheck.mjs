@@ -142,6 +142,15 @@ const gateFile = join(T008, `continuityGate_${stage}.json`);
 let gate = null;
 if (existsSync(gateFile)) { try { gate = readJson(gateFile); } catch { gate = null; } }
 const gateShots = new Map((gate && gate.shots ? gate.shots : []).map((s) => [s.code, s]));
+// 用戶手動合格登記（2026-12-31）：只覆蓋指定鏡、指定階段、指定成片 sha 的明確接受，機器原始 FAIL 保留供追溯。
+const manualFile = join(T008, 'manualAcceptances.json');
+let manualAcceptances = [];
+if (existsSync(manualFile)) {
+  try {
+    const mj = readJson(manualFile);
+    if (Array.isArray(mj && mj.manualAcceptances)) manualAcceptances = mj.manualAcceptances;
+  } catch { manualAcceptances = []; }
+}
 
 // lipSyncGate（2026-12-25 用戶退回「男主說話沒有對口型」後新增）：真量測檔，manifest lipSyncRequired=true 的鏡必檢
 const lipFile = join(T008, `lipSyncGate_${stage}.json`);
@@ -245,6 +254,15 @@ for (const it of selected) {
 
   if (!existsSync(video)) fails.push(`找不到成片 ${video}`);
   else { videoSha = sha256(video); videoMtime = statSync(video).mtimeMs; }
+  const manualAcceptance = videoSha ? manualAcceptances.find((a) => a
+    && String(a.stage || '') === stage
+    && String(a.code || '') === code
+    && String(a.approvedBy || '') === 'user'
+    && String(a.quote || '').trim().length > 0
+    && Number.isFinite(Date.parse(a.approvedAt || ''))
+    && String(a.videoSha256 || '') === videoSha) || null : null;
+  const acceptedIssueIds = new Set(manualAcceptance && Array.isArray(manualAcceptance.acceptedIssueIds)
+    ? manualAcceptance.acceptedIssueIds.map(String) : []);
   let aspectRes = null;
   if (existsSync(video)) {
     const ar = spawnSync('py', ['-3', join(HERE, 'aspectGate.py'), '--video', video, '--aspect', projectAspect], {
@@ -277,24 +295,37 @@ for (const it of selected) {
     const verdictRaw = String(findings.verdict || '').trim().toUpperCase();
     if (verdictRaw !== 'PASS') fails.push(`verdict 不是純 PASS（${findings.verdict || '空'}）`);
     const issues = Array.isArray(findings.issues) ? findings.issues : [];
-    const blocking = issues.filter((x) => /^S[0-2]$/i.test(String(x && x.severity || '').trim()));
+    const blocking = issues.filter((x) => /^S[0-2]$/i.test(String(x && x.severity || '').trim())
+      && !(manualAcceptance && acceptedIssueIds.has(String(x && x.id || ''))));
     if (blocking.length) fails.push(`仍有 S0–S2 issue ×${blocking.length}，不得 PASS`);
+    const acceptedBlocking = issues.filter((x) => /^S[0-2]$/i.test(String(x && x.severity || '').trim())
+      && manualAcceptance && acceptedIssueIds.has(String(x && x.id || '')));
+    if (acceptedBlocking.length) {
+      warnings.push(`用戶手動合格（${manualAcceptance.approvedAt}，quote「${manualAcceptance.quote}」）已接受 issue：${acceptedBlocking.map((x) => `${x.id || '?'}(${x.severity})`).join('、')}；原始 FAIL 保留於審計檔`);
+    }
 
     // 2. 審計時間晚於成片
     const auditTime = Date.parse(findings.reviewedAt || findings.generatedAt || '');
     if (!Number.isFinite(auditTime)) fails.push('缺少可解析的 reviewedAt/generatedAt');
     else if (videoMtime && auditTime + 2000 < videoMtime) fails.push(`審計早於當前成片（審計 ${new Date(auditTime).toISOString()} < 成片 ${new Date(videoMtime).toISOString()}）→ 重抽後未重審`);
 
-    // 3. continuityGate
+    // 3. continuityGate（用戶手動合格只可按 manualAcceptances.json 逐項 fail 字串精確覆蓋；其餘一律硬 FAIL）
+    const acceptedFails = new Set(manualAcceptance && Array.isArray(manualAcceptance.overriddenFails)
+      ? manualAcceptance.overriddenFails.map(String) : []);
     if (!gate) fails.push(`缺少 continuityGate_${stage}.json（先跑 continuityGate.py）`);
     else {
-      if (String(gate.verdict || '').toUpperCase() !== 'PASS') fails.push(`continuityGate overall=${gate.verdict}`);
       const gs = gateShots.get(code);
+      const gsFails = (gs && Array.isArray(gs.fails)) ? gs.fails.map(String) : [];
+      const gateAcceptedForShot = Boolean(manualAcceptance && gsFails.length && gsFails.every((f) => acceptedFails.has(f)));
+      if (String(gate.verdict || '').toUpperCase() !== 'PASS' && !gateAcceptedForShot) fails.push(`continuityGate overall=${gate.verdict}`);
       if (!gs) fails.push('continuityGate 結果缺此鏡');
-      else if (String(gs.verdict || '').toUpperCase() !== 'PASS') fails.push(`continuityGate 該鏡 verdict=${gs.verdict} fails=${(gs.fails || []).join(';')}`);
+      else if (String(gs.verdict || '').toUpperCase() !== 'PASS' && !gateAcceptedForShot) fails.push(`continuityGate 該鏡 verdict=${gs.verdict} fails=${(gs.fails || []).join(';')}`);
+      else if (String(gs.verdict || '').toUpperCase() !== 'PASS' && gateAcceptedForShot) warnings.push(`continuityGate ${code} 機器 FAIL [${gsFails.join(';')}] 已由用戶手動合格 ${manualAcceptance.approvedAt}（quote「${manualAcceptance.quote}」）`);
     }
     const cg = findings.continuityGate;
-    if (!cg || String(cg.verdict || '').toUpperCase() !== 'PASS') fails.push('findings.continuityGate 區塊缺失或非 PASS');
+    const cgFails = (cg && Array.isArray(cg.fails)) ? cg.fails.map(String) : [];
+    const cgAccepted = Boolean(manualAcceptance && cgFails.length && cgFails.every((f) => acceptedFails.has(f)));
+    if (!cg || (String(cg.verdict || '').toUpperCase() !== 'PASS' && !cgAccepted)) fails.push('findings.continuityGate 區塊缺失或非 PASS');
     if (cg && gateShots.get(code) && Number.isFinite(Number(cg.frames)) && Number(cg.frames) !== Number(gateShots.get(code).frames)) {
       fails.push(`findings.continuityGate.frames=${cg.frames} ≠ gate.frames=${gateShots.get(code).frames}（對應的是舊版審計）`);
     }
@@ -833,6 +864,13 @@ for (const it of selected) {
     verdict: fails.length ? 'FAIL' : 'PASS',
     dialogueSimilarity: sim,
     aspect: aspectRes,
+    manualAcceptance: manualAcceptance ? {
+      approvedBy: manualAcceptance.approvedBy,
+      approvedAt: manualAcceptance.approvedAt,
+      quote: manualAcceptance.quote,
+      acceptedIssueIds: [...acceptedIssueIds],
+      overriddenFails: [...acceptedFails],
+    } : null,
     fails,
     warnings,
   });

@@ -46,8 +46,9 @@ def check(video, aspect):
         return {"verdict": "FAIL", "fails": [f"不支援的 aspect={aspect}"], "width": w, "height": h}
     fails = []
     ratio = w / h
-    # TELA 以 32 對齊輸出（16:9 → 928x544=1.706），容差需覆蓋對齊捨入，但仍遠小於錯方向（16:9↔9:16 差 >1.1）
-    if abs(ratio - want) > 0.08:
+    # TELA 以 32 對齊輸出（16:9 一采 928x544=1.706；16:9 二采 720P 1248x736=1.696），
+    # 容差需覆蓋 32 對齊捨入（1248x736 與名義 16:9 相差 0.082），但仍遠小於錯方向（16:9↔9:16 差 >1.1）
+    if abs(ratio - want) > 0.09:
         fails.append(f"畫幅不符：實測 {w}x{h}={ratio:.3f}，專案 aspect={aspect}（要求 {want:.3f}）")
 
     ff = find_tool("ffmpeg")
