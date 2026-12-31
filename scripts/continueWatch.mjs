@@ -946,7 +946,9 @@ function cmdRun() {
           if (rl && !/"changes":0\}/.test(rl)) logWatch(`[${nowIso()}] ${cfg.title || branch}｜TELA 回寫：${rl.replace('RECONCILE ', '')}`);
         } catch {}
       }
-      const busyProc = null;
+      // 2026-12-31 修：之前寫死 null → 冇 --resume 進程都照標 stuck。改為真查進程。
+      const busyProc = liveResumeProc(cfg.conversationId);
+      if (busyProc) logWatch(`[${nowIso()}] ${cfg.title || branch}｜原對話 --resume 進程仲喺度（pid=${busyProc.pid} ageMin=${busyProc.ageMin}）→ 本輪唔標 stuck、唔重發`);
       // 先核對上一輪「继续」有冇真的送到／跑完（spawned → done/failed/stuck）
       if (!dry && reconcileSent(branch, cfg, busyProc)) {
         const tailS = (cfg.sent || []).slice(-3).map((e) => `${e.status}@${String(e.at || '').slice(11, 19)}`).join(' ');
