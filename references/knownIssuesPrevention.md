@@ -562,3 +562,8 @@
   3. 上游修好后，才用 `shotQueue 单镜 --code <镜号> --stage <stage> --force` 提交重抽 TELA job；并把「问题清单＋改了哪些上游文件」写回本对话。
 - 与 SKILL 铁则 17（「任何 T-008 FAIL 修复时，先改上游对应栏位／锁句再重抽，不得只重抽同一句撞运气」）一致；`autoFinish.mjs` 的批审兜底消息同样走这条流程。
 - 生效检查：`node --check continueWatch.mjs` → `continueWatch.mjs status --folder <branch>` 的 stall prompt 含「不要立刻重抽」「修正对应上游」。
+
+**AUTO-16 追加（2026-12-31「所有 FAIL 镜用同一个任务一次过重抽，不要逐镜」）**
+- 爆炸 r87 的教训：原对话收到 FAIL 提示后先用 `for %%C in (...) do shotQueue --code %%C --force` 逐镜提交，变成 7 个独立 job（其中 1 个还卡未开始、要取消重来），用户明确纠正：**所有 FAIL 镜在审计完成后必须用同一个任务（同一个 Tela storyboard job）一次过重抽**。
+- 已改 `continueWatch.mjs` FAIL 分支第 ③ 步（一采）：「全部 N 镜用【同一个】shotQueue 任务一次过重抽：`shotQueue --stage first --code <全部 FAIL 号，逗号分隔> --force`（会合成 1 个 Tela storyboard job、每镜 chain:false；禁止逐镜分开提交、禁止 1 镜 1 个 job）」；batch 分支的 failTxt 与 badShots 提示同样写明「用同一个 shotQueue 任务一次过重抽（--code a,b,c --force，逗号分隔），不要逐镜分开提交」。二采／超分暂只支持同一命令逐镜提交（shotQueue 的批量合并 `canBatch` 只限 stage==='first'），文案写「用同一个命令一次过提交」。
+- 工具事实：`shotQueue.mjs` `--code` 用逗号分隔多镜；`canBatch = stage==='first' && !temporal && !--noBatch && !--firstFrame && !--lastFrame && eligible.length>=2` → `generateRetakeBatch` 合成同一个 job（超 32 镜才按 `partitionShots` 切多个），完成后按各镜 frames 拆回独立片段；单镜／--temporal 才走逐镜路径。
