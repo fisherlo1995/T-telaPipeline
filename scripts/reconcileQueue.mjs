@@ -222,7 +222,7 @@ async function main() {
     changes.push(`${item.code} 超分（逐鏡 job ${job.id.slice(0, 8)}）→ done${frames === expectedFrames ? '' : `（${expectedFrames}→${frames} 幀）`}`);
     if (!DRY) {
       copyFileSync(src, dst);
-      try { const nowD = new Date(); utimesSync(dst, nowD, nowD); } catch {}
+      // r50：保留來源 mtime（＝TELA 出片完成時間），continueWatch 的 quiet 才唔會被回寫時間誤當「仍在活動」而遲發继续
       markDone(item, 'upscale', { file: dst, frames, jobId: job.id, origin: 'perShot', why: '逐鏡超分 job 已完成未回寫', reconciled: 'perShotUpscaleJob' });
     }
   }
