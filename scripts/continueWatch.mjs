@@ -649,7 +649,11 @@ function logWatch(line) { try { ensureDir(STATE_DIR); appendFileSync(WATCH_LOG, 
 // 而監控仍以為「已發過 → 不重發」，用戶只能自己發現。
 // 修法：每次發送前向 continueWatch.log 打一行 `[continueWatch <at>] SEND …` 標記；
 // 之後每輪用該標記之後的日誌判斷：見到 cli_task_finished＋code ok＝done；超 20 分鐘仍未完成＝stuck。
-function readTail(file, bytes = 60000) {
+// 2026-12-31 修（爆炸 00:29 條 turn 死咗但系統仍當「仲未收尾」）：舊 readTail 只讀最後 60KB，
+// 但一個批審 turn 嘅 CLI 日誌可以成 160KB+ → SEND 標記跌落窗口之外 → idx<0 → reconcileSent 直接 continue，
+// 條記錄永遠 stay 'spawned' → lastSendUnsettled 咬住「上一條未收尾，唔疊發」15 分鐘。
+// 改為讀最後 4MB（足夠蓋住一條 turn 嘅全部日誌）。
+function readTail(file, bytes = 4 * 1024 * 1024) {
   try {
     const st = statSync(file);
     const len = Math.min(bytes, st.size);
