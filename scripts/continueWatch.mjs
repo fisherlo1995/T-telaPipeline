@@ -353,13 +353,15 @@ function evaluateStall(branch, state, stage, cfg) {
   const BATCH_SIZE = Number(cfg.auditBatchSize) || 5;
   const batch = pendingAudit.slice(0, BATCH_SIZE);
   const badSig = badShots.map((b) => `${b.code}:${String(b.why).slice(0, 24)}`).join('/');
-  const sig = `stall-${stage}-${createHash('sha256').update(`${batch.join(',')}|${Math.round(latestShotMs)}|${badSig}`).digest('hex').slice(0, 10)}`;
+  const failSig = failedAudit.join(',');
+  const sig = `stall-${stage}-${createHash('sha256').update(`${batch.join(',')}|${Math.round(latestShotMs)}|${badSig}|${failSig}`).digest('hex').slice(0, 10)}`;
   const parts = [];
   if (pendingAudit.length) parts.push(`${pendingAudit.length} 鏡未審計（本批 ${batch.join('、')}${pendingAudit.length > batch.length ? `，其餘 ${pendingAudit.length - batch.length} 鏡排後` : ''}）`);
+  if (failedAudit.length) parts.push(`${failedAudit.length} 鏡已審 FAIL 待重抽（${failedAudit.join('、')}）`);
   if (badShots.length) parts.push(`${badShots.length} 鏡片段過期／作廢（${badShots.map((b) => b.code).join('、')}）`);
   if (masterStale) parts.push(masterExists ? '母版早於最後鏡頭（未重拼）' : '母版不存在（未重拼）');
   return {
-    stalled: true, stage, signature: sig, pendingAudit, batch, badShots, masterStale, masterExists, latestShotMs, masterMtime,
+    stalled: true, stage, signature: sig, pendingAudit, failedAudit, batch, badShots, masterStale, masterExists, latestShotMs, masterMtime, total,
     reason: `${stageLabel(stage)} ${total}/${total} 已出片但${parts.join('、')}，且無生成進程 → 空轉缺口`,
   };
 }
@@ -551,16 +553,23 @@ function decide(branch, cfg, ev, opts = {}) {
     out.action = 'send';
     out.kind = 'stall';
     const batch = s.batch || s.pendingAudit.slice(0, 5);
+    const failedAudit = s.failedAudit || [];
+    const passN = Math.max(0, (s.total || 0) - (s.pendingAudit || []).length - failedAudit.length - (s.badShots || []).length);
     const badTxt = (s.badShots || []).length
       ? `另有 ${s.badShots.length} 镜片段过期／作废（${s.badShots.map((b) => `${b.code}：${String(b.why).slice(0, 40)}`).join('；')}），请勿审计、需重抽。`
       : '';
+    const failTxt = failedAudit.length
+      ? `另有 ${failedAudit.length} 镜已审 FAIL（${failedAudit.join('、')}），不属本批、不用再审，需要重抽。`
+      : '';
     const auditCmd = s.pendingAudit.length
-      ? `本轮 T-008 只审这 ${batch.length} 镜：${batch.join('、')}（还有 ${Math.max(0, s.pendingAudit.length - batch.length)} 镜待审，排后批，不要一次审完）。逐镜写 auditFindings.json；这 ${batch.length} 镜落档就立即停手：不要开下一批、不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」接下一批；全部审完并 PASS 后，系统会自动拼母版并再发「继续」，届时你直接把带镜号副本＋审计报告发给我。${badTxt}`
-      : (badShots.length
-        ? `${badTxt}片段要先重抽，重抽完成后再做 T-008。`
-        : `${stageLabel(s.stage)}全部镜已审完并 PASS，但母版仍未拼好（母版不存在或早于最后镜头）。系统会自动重拼；如连续 10 分钟仍未拼好，请检查 shotConcat 报错并重拼，拼好后把带镜号副本＋审计报告发给我。`);
+      ? `本轮 T-008 只审这 ${batch.length} 镜：${batch.join('、')}（还有 ${Math.max(0, s.pendingAudit.length - batch.length)} 镜待审，排后批，不要一次审完）。逐镜写 auditFindings.json；这 ${batch.length} 镜落档就立即停手：不要开下一批、不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」接下一批；全部审完并 PASS 后，系统会自动拼母版并再发「继续」，届时你直接把带镜号副本＋审计报告发给我。${badTxt}${failTxt}`
+      : (failedAudit.length
+        ? `${stageLabel(s.stage)}已全部审完：PASS ${passN}／FAIL ${failedAudit.length}（${failedAudit.join('、')}）。请把 FAIL 的这 ${failedAudit.length} 镜重抽（shotQueue 单镜 --code <镜号> --stage ${s.stage} --force 提交新 TELA job）；重抽出片后系统会自动再发「继续」叫你审。重抽完成前不要拼母版。${badTxt}`
+        : (badShots.length
+          ? `${badTxt}片段要先重抽，重抽完成后再做 T-008。`
+          : `${stageLabel(s.stage)}全部镜已审完并 PASS，但母版仍未拼好（母版不存在或早于最后镜头）。系统会自动重拼；如连续 10 分钟仍未拼好，请检查 shotConcat 报错并重拼，拼好后把带镜号副本＋审计报告发给我。`));
     out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}已全部出片。${auditCmd}`;
-    out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', batch, pendingAudit: s.pendingAudit, badShots: s.badShots, prompt: out.prompt };
+    out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', batch, pendingAudit: s.pendingAudit, failedAudit, badShots: s.badShots, prompt: out.prompt };
     out.reason = `${s.reason} → 在原對話發一次「${out.prompt.slice(0, 40)}…」叫它續做審計／重拼／交付`;
     return out;
   }
