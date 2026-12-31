@@ -259,6 +259,10 @@ function evaluateStage(branch, state, stage) {
   }
   const base = { stage, total, done, pass };
   if (done !== total) return { ...base, complete: false, reason: `鏡頭 ${done}/${total} 真正出片` };
+  // 2026-12-31 修（用戶：「审计完成后，需要在原对话中发送继续审计已完成…」）：
+  // 「完成」一定要全部鏡 T-008 PASS——舊版只睇 done==total＋母版存在／夠新，就算有鏡審計 FAIL 都會
+  // 當 complete 發「已审完并全部 PASS」；加硬閘：pass !== total 一律未完成（交返 stall 分支去催審計／重抽）。
+  if (pass !== total) return { ...base, complete: false, reason: `審計未全 PASS（${pass}/${total}）` };
   const master = join(stageDir(branch), `master_${stage}.mp4`);
   if (!existsSync(master)) return { ...base, complete: false, reason: '母版未重拼（master 不存在）' };
   let masterMtime = 0, sha = '';
