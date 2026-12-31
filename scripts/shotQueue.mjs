@@ -809,7 +809,13 @@ async function generatePerShot(item, stage) {
       '--noAutoAudit',
     ];
     log(`一采 單鏡重抽 ${item.code}（${item.shotId}）：${item.frames} 幀／${item.alignedSec}s，${refs.length} 張參考圖【審計後問題鏡，${temporalRepair ? `時域去拖影修復 motion=${temporal}` : '雙錨'}】`);
-    const run = runTela(genArgs);
+    const run = await runTela(genArgs, (jobId) => {
+      stageInfo.pendingRetakeJobId = jobId;
+      stageInfo.pendingRetakeAt = nowIso();
+      saveQueueState(branch, state);
+      log(`一采 單鏡重抽 ${item.code} 已提交 TELA job ${jobId}：jobId 即時寫入 shotQueue.json（pendingRetakeJobId；進程中途死，reconcileQueue 可按 jobId 回寫）`);
+    });
+    if (stageInfo.pendingRetakeJobId) { delete stageInfo.pendingRetakeJobId; delete stageInfo.pendingRetakeAt; saveQueueState(branch, state); }
     if (run.status !== 0) { stageInfo.status = 'failed'; console.error(`[shotQueue] ${item.code} 一采重抽失敗（exit ${run.status}）`); return false; }
     const parsed = parseGenOutput(run.stdout);
     const savedPath = resolveSavedPath(parsed);
@@ -894,7 +900,13 @@ async function generatePerShot(item, stage) {
     genArgs = [telaScript, '超分', '--folder', branch, '--source', sourceFile, '--noAutoAudit'];
     log(`超分 單鏡重抽 ${item.code}：來源＝該鏡已通過二采分鏡檔 ${basename(sourceFile)}（不重跑一采／二采）【審計後問題鏡】`);
   }
-  const run = runTela(genArgs);
+  const run = await runTela(genArgs, (jobId) => {
+    stageInfo.pendingRetakeJobId = jobId;
+    stageInfo.pendingRetakeAt = nowIso();
+    saveQueueState(branch, state);
+    log(`${STAGE_LABEL[stage]} 單鏡重抽 ${item.code} 已提交 TELA job ${jobId}：jobId 即時寫入 shotQueue.json（pendingRetakeJobId；進程中途死，reconcileQueue 可按 jobId 回寫）`);
+  });
+  if (stageInfo.pendingRetakeJobId) { delete stageInfo.pendingRetakeJobId; delete stageInfo.pendingRetakeAt; saveQueueState(branch, state); }
   if (run.status !== 0) { stageInfo.status = 'failed'; console.error(`[shotQueue] ${item.code} ${STAGE_LABEL[stage]}失敗（exit ${run.status}）`); return false; }
   const parsed = parseGenOutput(run.stdout);
   const savedPath = resolveSavedPath(parsed);
