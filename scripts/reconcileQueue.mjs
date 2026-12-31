@@ -448,6 +448,63 @@ async function main() {
     }
   }
 
+  // ── 規則 2d：孤兒單鏡重抽 job（二采）已完成但 shotQueue 冇記錄（提交進程喺 runTela 等待途中死）──
+  // 2026-12-31 r48c：漁兵衛 A23 於 09:27 用 shotQueue --stage second --code A23 --force 提交（job 793dc892），
+  // 但 shotQueue 單鏡重抽係 runTela() 阻塞等到完成之後才 saveQueueState → 進程中途死咗 → shotQueue.json
+  // 完全冇寫過 jobId/status；job 13:12 完成之後 reconcile 規則 2 只認 cur.jobId（仍係舊 36b75b92）→
+  // 永遠唔會回寫 → 新片擺喺 outputs 冇人審 → continueWatch 一直見舊 FAIL「已審 FAIL 待重抽」而且已發過 → 卡死。
+  // 判據（全部要中）：① job completed、單鏡（shots ≤ 1）、非超分；② request.canvas/secondPassInput 精確等於
+  // 本 branch T-007\<code>.mp4（即二采來源＝一采分鏡）；③ job 完成時間晚過現有 <code>_second.mp4 的 mtime；
+  // ④ 輸出檔存在、幀數等於 item.frames（±容差）；⑤ 該鏡二采目前唔係 PASS（讀 auditFindings verdict）。
+  {
+    const outputsDir = join(TELA_HOME, 'outputs');
+    const isPass = (code) => {
+      try {
+        const f = join(branch, 'T-008', 'shots', `${code}_second`, 'auditFindings.json');
+        if (!existsSync(f)) return false;
+        const d = readJson(f) || {};
+        if (!/pass/i.test(String(d.verdict || ''))) return false;
+        return statSync(f).mtimeMs + 2000 >= mtimeMs(expectedFile(code, 'second'));
+      } catch { return false; }
+    };
+    const orphanJobs = jobs.filter((j) => {
+      if (String(j.status) !== 'completed') return false;
+      const r = j.request || {};
+      if (/upscale/i.test(String(r.mode || ''))) return false;
+      const n = Array.isArray(r.shots) ? r.shots.length : 0;
+      return n <= 1;
+    });
+    for (const item of state.items) {
+      const cur = item.stages?.second;
+      if (!cur || cur.status !== 'done') continue;
+      if (activeCodes.has(item.code)) continue;
+      if (isPass(item.code)) continue;
+      const srcFirst = norm(join(VIDEO_DIR, `${item.code}.mp4`)).toLowerCase();
+      const curFile = expectedFile(item.code, 'second');
+      const curMs = mtimeMs(curFile);
+      for (const job of orphanJobs) {
+        const r = job.request || {};
+        const canvas = norm(String(r.canvas || r.secondPassInput || '')).toLowerCase();
+        if (!canvas || canvas !== srcFirst) continue;
+        const jt = Date.parse(job.finishedAt || job.startedAt || '') || 0;
+        if (!jt || jt <= curMs) continue;
+        const out = join(outputsDir, String(job.outputFilename || `${job.id}.mp4`));
+        const outAlt = join(VIDEO_DIR, `${job.id}.mp4`);
+        const src = existsSync(out) ? out : (existsSync(outAlt) ? outAlt : null);
+        if (!src) continue;
+        const frames = probeFrameCount(src);
+        const expected = Number(item.frames);
+        if (!Number.isFinite(frames) || !Number.isFinite(expected) || Math.abs(frames - expected) > framesTolerance(expected)) continue;
+        changes.push(`${item.code} second（孤兒單鏡重抽 job ${String(job.id).slice(0, 8)} 已完成未回寫）→ done（重設審計 pending）`);
+        if (!DRY) {
+          copyFileSync(src, curFile);
+          markDone(item, 'second', { file: curFile, frames, jobId: job.id, origin: 'perShot', why: '孤兒單鏡重抽 job 已完成未回寫（提交進程中途死）', reconciled: 'orphanPerShotSecondJob' });
+        }
+        break;
+      }
+    }
+  }
+
   // ── 規則 3：整段超分 job 已完成 → 按 frames 切回各鏡 ─────────────────────────
   const segments = state.segmentStages || {};
   for (const segId of Object.keys(segments)) {
