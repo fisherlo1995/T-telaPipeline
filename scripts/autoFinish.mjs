@@ -69,7 +69,6 @@ const AUDIT_INTEGRITY = join(here, 'auditIntegrityCheck.mjs');
 const CONTINUE = join(here, 'continueWatch.mjs');
 const AUDIT_SESSION = join(here, 'auditSession.mjs');
 const RECONCILE_QUEUE = join(here, 'reconcileQueue.mjs');
-const PREPARE_AUDIT = join(here, 'prepareAudit.py');
 const LAUNCH_VBS = join(here, 'launchHidden.vbs');
 
 const CLI_ENTRY_CANDIDATES = [
@@ -426,18 +425,6 @@ function scanBranch(branch, quietMs, maxAttempts, st) {
     // 例如 g15 B14 被 B16 重抽卡住 1 小時）。只准「審已完成的待審鏡」，不准拼母版。
     const partial = x.unfinished && needAudit;
     if (x.unfinished && !partial) continue;
-    // 2026-12-31 r49（缺口 5）：已 done 但證據缺失／過期（auditManifest 唔存在或早過成片）嘅待審鏡 → 冇生成 job 時自動補跑 prepareAudit。
-    // 冇呢步：經 reconcileQueue 回寫 done 嘅鏡永遠「證據未生成 → 等」→ 唔會有人審 → 母版／繼續永遠卡住。
-    if (needAudit && !DRY) {
-      const missingEv = x.pending.filter((c) => !evidenceReady(branch, c, x.stage));
-      if (missingEv.length && !telaActiveJobs(branch).length) {
-        const maxPrep = Number(args.prepareMax) || 4;
-        const batchPrep = missingEv.slice(0, maxPrep);
-        let prepped = 0;
-        for (const c of batchPrep) { if (prepareEvidence(branch, x.stage, c)) prepped += 1; }
-        log(`· ${branch}／${STAGE_LABEL[x.stage]}：證據缺失／過期 ${missingEv.length} 鏡 → 本輪自動補跑 prepareAudit ${batchPrep.length} 鏡（成功 ${prepped}${missingEv.length > maxPrep ? `；餘 ${missingEv.length - maxPrep} 鏡下輪繼續` : ''}）`);
-      }
-    }
     if (!needAudit && !x.masterStale) {
       if (local[x.stage]?.auditConv) {
         log(`→ ${branch}／${STAGE_LABEL[x.stage]}：審計全 PASS、母版 OK → 清審計會話`);
