@@ -553,3 +553,12 @@
   - 已加**新鮮度閘**（同 `reconcileQueue` 規則 4 一致）：`findings mtime + 2000ms >= 片 mtime` 才算「對得住當前這條片」嘅審計結論；早過條片＝舊結論 → 當 `pending`（未審）。修正後：pending＝A4B4、A5；failed＝A4Q、A4R、A4B1、A4B2、A4B3。
 - **`readTail()` 60KB 太細**：一個批審 turn 嘅 CLI 日誌可達 160KB+ → `[continueWatch <at>] SEND` 標記跌落窗口外 → `reconcileSent()` 搵唔到 mark 直接 `continue` → 條記錄永遠 `spawned` → `lastSendUnsettled()` 咬住「上一條未收尾，唔疊發」15 分鐘（爆炸 00:29 條 turn 其實 50 秒就 `cli_task_finished code=internal_error`「The response was interrupted and is incomplete」）。
   - 已改 `readTail` 預設讀最後 4MB；00:29 條即標 `failed`，08:33:04 補發正確版「只審 A4B4、A5；另 5 鏡已審 FAIL 要重抽」。
+
+**AUTO-16｜T-008 FAIL → 先整理审计问题 → 修正上游 → 再重抽（2026-12-31 用户定）**
+- 旧版 `continueWatch.mjs` stall 分支在「全部审完、有 FAIL」时只写「请把 FAIL 的这 y 镜重抽（shotQueue 单镜 --code … --force）」，原对话照做就会用同一句提示词／同一份白模／同一批 refs 直接重抽，撞运气、同类 FAIL 重复发生（爆炸 A4Q／A4R／A4B1–B4／A5 就是例子：粉雾时序早 2 帧、粉雾形态「绒球状」非干粉、A4R 音频电平、A4Q／A5 嘴形早开）。
+- 已改文案（两个分支）：batch 分支的 failTxt 写「要先整理审计问题、修正上游后再重抽」；FAIL-only 分支改为三步顺序：
+  1. 逐镜整理 FAIL 镜 `auditFindings.json`／`auditReport` 的问题（哪一帧、什么错、根因），汇总「FAIL 问题清单＋根因」；
+  2. 按根因修正对应上游（提示词 promptFile／negative、白模 previz、refs／站位锁、分镜／台词等，改完要过白模审计／提示词闸）；
+  3. 上游修好后，才用 `shotQueue 单镜 --code <镜号> --stage <stage> --force` 提交重抽 TELA job；并把「问题清单＋改了哪些上游文件」写回本对话。
+- 与 SKILL 铁则 17（「任何 T-008 FAIL 修复时，先改上游对应栏位／锁句再重抽，不得只重抽同一句撞运气」）一致；`autoFinish.mjs` 的批审兜底消息同样走这条流程。
+- 生效检查：`node --check continueWatch.mjs` → `continueWatch.mjs status --folder <branch>` 的 stall prompt 含「不要立刻重抽」「修正对应上游」。
