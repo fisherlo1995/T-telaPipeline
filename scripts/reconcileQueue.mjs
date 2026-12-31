@@ -938,4 +938,26 @@ async function main() {
   console.log(`RECONCILE ${JSON.stringify({ branch: basename(branch), changes: changes.length })}`);
 }
 
-main().catch((e) => { log(`異常：${e.message}`); process.exitCode = 1; });
+// 2026-12-31 加鎖：continueWatch 每分鐘 run --all 同 autoFinish scan 都會 spawn reconcileQueue，
+// 一次整段超分切 31 鏡要 ~100 秒 → 兩支同時跑會鬥寫 shotQueue（第二次 markDone 會刷新 finishedAt →
+// continueWatch 簽名變 → 重複發「继续」）。用 T-007\.reconcile.lock 互斥，10 分鐘自動過期。
+const LOCK_FILE = join(VIDEO_DIR, '.reconcile.lock');
+const LOCK_STALE_MS = 10 * 60 * 1000;
+function lockHeldByOther() {
+  try { return Date.now() - statSync(LOCK_FILE).mtimeMs < LOCK_STALE_MS; } catch { return false; }
+}
+function releaseLock() {
+  try {
+    const d = JSON.parse(readFileSync(LOCK_FILE, 'utf8'));
+    if (d.pid === process.pid) unlinkSync(LOCK_FILE);
+  } catch {}
+}
+if (DRY) {
+  main().catch((e) => { log(`異常：${e.message}`); process.exitCode = 1; });
+} else if (lockHeldByOther()) {
+  log('另一個 reconcileQueue 正在處理（.reconcile.lock 新鮮）→ 本輪跳過，唔重複切分');
+} else {
+  try { writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), 'utf8'); } catch {}
+  process.on('exit', releaseLock);
+  main().then(releaseLock).catch((e) => { log(`異常：${e.message}`); releaseLock(); process.exitCode = 1; });
+}
