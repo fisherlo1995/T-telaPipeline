@@ -904,8 +904,17 @@ function cmdRun() {
     for (const branch of branches) {
       const cfg = readJson(cfgFile(branch));
       if (!cfg) continue;
-      // 原對話的「继续」turn 仲喺度跑（--resume 進程存在）→ 唔標 stuck、唔准再發（CLI 單實例）
-      const busyProc = (!dry && !args.force) ? liveResumeProc(cfg.conversationId) : null;
+      // 2026-12-31 r50（用戶定：最簡單）— 唔再判斷原對話是否「工作中」（唔睇 --resume 進程、唔睇上一條是否未收尾）：
+      // 每輪先叫 reconcileQueue 偵測 TELA 有冇新完成片段並回寫所屬項目（唔使等 autoFinish 嗰邊），
+      // 之後 evaluate／decide：有階段完成或缺口（未審／FAIL／母版未拼）→ 直接喺原對話發「继续」，判重靠 signature。
+      if (!dry) {
+        try {
+          const rr = spawnSync(process.execPath, [RECONCILE, '--folder', branch, '--quiet'], { encoding: 'utf8', windowsHide: true, timeout: 120000 });
+          const rl = String(rr.stdout || '').split(/\r?\n/).find((l) => l.startsWith('RECONCILE'));
+          if (rl && !/"changes":0\}/.test(rl)) logWatch(`[${nowIso()}] ${cfg.title || branch}｜TELA 回寫：${rl.replace('RECONCILE ', '')}`);
+        } catch {}
+      }
+      const busyProc = null;
       // 先核對上一輪「继续」有冇真的送到／跑完（spawned → done/failed/stuck）
       if (!dry && reconcileSent(branch, cfg, busyProc)) {
         const tailS = (cfg.sent || []).slice(-3).map((e) => `${e.status}@${String(e.at || '').slice(11, 19)}`).join(' ');
@@ -914,17 +923,6 @@ function cmdRun() {
       const ev = evaluateBranch(branch, cfg);
       const d = decide(branch, cfg, ev, { force });
       let entry = null;
-      if (d.action === 'send' && busyProc) {
-        d.action = 'none';
-        d.reason = `原對話的「继续」turn 仍然在跑（pid ${busyProc.pid}，已 ${busyProc.ageMin} 分鐘、CPU ${busyProc.cpuSec}s）→ 等佢收尾再發，唔疊加`;
-      }
-      if (d.action === 'send') {
-        const unsettled = !dry ? lastSendUnsettled(cfg) : null;
-        if (unsettled) {
-          d.action = 'none';
-          d.reason = `上一條「继续」（${String(unsettled.at).slice(11, 19)}）仲未收尾 → 唔疊發，等佢完成或超時標 stuck`;
-        }
-      }
       if (d.action === 'send') {
         entry = spawnContinue(branch, cfg, ev, d, { dryRun: dry });
         if (!dry) { cfg.sent = [...(cfg.sent || []), entry]; }
