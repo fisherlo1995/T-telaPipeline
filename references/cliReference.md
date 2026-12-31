@@ -33,8 +33,8 @@
 | `quant` | `auto` |
 | `vaeVideoDecQuant` | `int8` |
 | `spark` | `off` |
-| `stepCache` | `taylor` |
-| 分窗預設 | `auto`（不傳 `windowFrames`／`windowOverlap`） |
+| `stepCache` | balanced：`taylor`；**武戲（`--scene action`）自動改 `off`** |
+| 分窗預設 | balanced：`auto`（不傳 `windowFrames`／`windowOverlap`）；**武戲（`--scene action`）＝`single`（`windowFrames`=最長鏡幀數、`windowOverlap=0`；`--temporal` 除外）** |
 | `vramBudget` | `8gb` |
 | `crf` | `18` |
 | `pixFmt` | `yuv420p` |
