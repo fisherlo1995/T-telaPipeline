@@ -353,14 +353,14 @@ function evaluateStall(branch, state, stage, cfg) {
     return { stalled: false, reason: `缺口仍在但 TELA 佇列仍有本分支 job（${queued.map((x) => `${x.id.slice(0, 8)} ${x.status} ${x.progress ?? 0}%`).join('、')}）→ 仍在生成，不發` };
   }
   // 2026-12-31：stall 簽名同樣唔再含母版 mtime（每重拼一次就變 → 會重複催）。
-  // 簽名含「本批鏡號」而唔係全部未審鏡：落檔後本批消失 → 簽名變 → 自然接下一批（用戶定：每批 5 鏡）。
-  const BATCH_SIZE = Number(cfg.auditBatchSize) || 5;
-  const batch = pendingAudit.slice(0, BATCH_SIZE);
+  // 2026-12-31 用戶定（改）：**唔再分每批 5 鏡** —— 一次過審全部未審鏡。
+  // 簽名仍然用「未審鏡號集」：全部落檔後未審清單變空 → 簽名變 → 自然接落去（重抽／母版）。
+  const batch = [...pendingAudit];
   const badSig = badShots.map((b) => `${b.code}:${String(b.why).slice(0, 24)}`).join('/');
   const failSig = failedAudit.join(',');
   const sig = `stall-${stage}-${createHash('sha256').update(`${batch.join(',')}|${Math.round(latestShotMs)}|${badSig}|${failSig}`).digest('hex').slice(0, 10)}`;
   const parts = [];
-  if (pendingAudit.length) parts.push(`${pendingAudit.length} 鏡未審計（本批 ${batch.join('、')}${pendingAudit.length > batch.length ? `，其餘 ${pendingAudit.length - batch.length} 鏡排後` : ''}）`);
+  if (pendingAudit.length) parts.push(`${pendingAudit.length} 鏡未審計（${batch.join('、')}）`);
   if (failedAudit.length) parts.push(`${failedAudit.length} 鏡已審 FAIL 待重抽（${failedAudit.join('、')}）`);
   if (badShots.length) parts.push(`${badShots.length} 鏡片段過期／作廢（${badShots.map((b) => b.code).join('、')}）`);
   if (masterStale) parts.push(masterExists ? '母版早於最後鏡頭（未重拼）' : '母版不存在（未重拼）');
