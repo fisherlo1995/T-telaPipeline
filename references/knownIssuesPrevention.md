@@ -516,7 +516,7 @@
 **流程（最終版）**
 1. 生成一完成（job completed、reconcile 回寫、無排隊）→ `continueWatch` 的 stall 分支在原對話發「继续」：**一次過審全部未審鏡（`batch = pendingAudit` 全部，唔再 slice 5）**，`auditFindings.json` 全部落檔即停手。
 2. 全部落檔 → 未審清單變（空／只剩新重抽鏡）→ stall 簽名變（`stall-<stage>-<hash(batch|latestShotMs|badShots|failedAudit)>`）→ 自動再發「继续」接落去（重抽／母版）。
-3. 30 鏡全 PASS → `autoFinish` 自動拼母版 → `pingContinue` → `continueWatch` 的 completed 分支發「继续」：原對話直接把**帶鏡號副本＋gateReport**（＋代表 auditReport.html）發給用戶；發送五步見 SKILL 鐵則 ⑧。
+3. 全部鏡 T-008 PASS（`evaluateStage()` 硬閘：`pass !== total` 一律唔算完成）→ `autoFinish` 自動拼母版 → `pingContinue` → `continueWatch` 的 completed 分支發「继续：<階段>审计已完成（全部镜 T-008 审计 PASS）、母版已拼好（T-007\delivery\master_<stage>_labeled.mp4）…請把這一階段的交付發給我：①带审计镜号的视频副本 ②审计报告 T-008\gate\<stage>\gateReport.md」→ 原對話直接把**帶鏡號副本＋gateReport**（＋代表 auditReport.html）發給用戶；發送五步見 SKILL 鐵則 ⑧。
 4. 唔再新開審計會話（`autoFinish` 批審模式下 `continue`；`--spawnAudit` 才保留兜底）。
 
 **今次同時修掉的三個「假卡住」真因**
