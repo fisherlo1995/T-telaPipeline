@@ -199,6 +199,9 @@ async function main() {
   for (const item of state.items) {
     const cur = item.stages?.upscale;
     if (!cur || cur.status === 'done') continue;
+    // 2026-12-31 r53（醫生救食物 A18 事故）：有 pendingRetakeJobId＝新重抽 job 已提交 → 交規則 2g 按嗰個 job 回寫，
+    // 唔准俾呢度用「輸入路徑配對到嘅舊 completed job」搶先 markDone 蓋走 pendingRetakeJobId。
+    if (cur.pendingRetakeJobId) continue;
     const inputKey = norm(join(VIDEO_DIR, `${item.code}_second.mp4`)).toLowerCase();
     const hit = upscaleByInput.get(inputKey);
     if (!hit) continue;
