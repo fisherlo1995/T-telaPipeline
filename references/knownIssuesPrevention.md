@@ -497,3 +497,16 @@
 - **r46（2026-12-29）**：來源＝`fullPowerCharger/douyin-7689800214299236303` 影院版 v3.1–v3.18 全部重抽（A21 截斷、A8 台詞誤配／近景、A12 幻聽、A17 畫外女聲、A6 9 音節塞 22f、角色鎖全片重跑、影院五鏡／銀幕內容漂移、A9／A10／A12 重複起身、A10 多輪離場改台詞方向、A10 白模 previz 才 PASS）；新增 §6.2 追加 10 問；facefix 變形回退、BGM 0 號決策、封面眼鏡與 16:9 專用背景同步寫入 `auditFailureDigest.md` §10、T-telaPipeline 規則與後期指南；全量覆蓋 17 份鏡像。
 - **r47（2026-12-31）**：來源＝四項目並行「審計完成但一直卡／繼續通知亂發／審計會話刪唔到／母版唔重拼」。新增 §G2 自動化鏈路故障 AUTO-1～AUTO-6 與「只信磁碟客觀產物」鐵則；同步改 `continueWatch.mjs`（SEND 標記＋reconcileSent＋未收尾不疊發＋失敗不算已發＋同簽名 3 次上限）、`cliWatchdog.mjs`（兩段採樣防誤殺）、`reconcileQueue.mjs`（規則 4 findings→audit 回寫）、`auditSession.mjs`（findingsAllDone／done_orphan／spawn 收尾合約）、`autoFinish.mjs`（拼母版前刷新完整性報告）、`shotConcat.mjs`（硬閘大小寫不敏感＋sha 小寫比較＋錯誤訊息補 verdict/fails）。
 - **r48（2026-12-31）**：來源＝用戶追問「**為什麼還未生成完成，就會發送繼續的？**」（漁兵衛「醫生救食物」06:12 誤催，而 `36b75b92` 30 鏡整段重跑當時 running 74%），再加兩條硬要求「**真的生成，完成時才發送**」「**已經過期的必須要有標注**」。新增 §G2 AUTO-9（未生成完就發「继续」）＋AUTO-10（`autoAudit.hold` 只有半邊生效）＋AUTO-11（`done` 唔等於真生成完）＋AUTO-12（作廢／過期無標注）；`continueWatch.mjs` 新增 `telaActiveJobs()`（TELA 佇列＋提示詞指紋雙判據認領 job 歸屬）、`shotReallyProduced()`（job completed ＋ mtime ≥ startedAt−10min ＋ 無 voided）、`evaluateStall()` 加「佇列仍有本分支 job → 仍在生成不發」、`decide()` 讀 `autoAudit.hold` 建 `holdStagesAuto` 並過濾候選／封住 stall 催促、過期 hold 自動寫 `expiredAt`、新增 `jobs` 診斷指令；`reconcileQueue` 規則 2 改以 `startedAt` 為下界且 `voided` 不入候選；新增 `stageState.mjs`（`void`／`expire-holds`／`list`）與共用模組 `telaActivity.mjs`。鐵則補「『有沒有在生成』一定要問 TELA 佇列」「`done` 要同 job 交叉核對」「作廢／過期必須留標注」「暫封必須兩邊都讀」。
+## AUTO-13｜doubao CLI 係單實例：審計會話「一鏡一會話」並唔等於可以真並發（2026-12-31 漁兵衛事故）
+
+**症狀**：二采 30 鏡已真出片並回寫 done，但原對話一直收唔到帶鏡號副本；`sessions.json` 見到 A2／A5／A6 多條 `running` 但 `auditConv` 係 null，`auditSessions.log` 寫 `auditConv=未抓到`；`T-008\shots\*_second\auditFindings.json` 長時間 0/30。
+
+**根因**：第一個審計 turn（A1）未結束時，第二個 spawn 只會回「未抓到」——CLI 同一時間只跑得一個 turn。舊邏輯仍然逐鏡 spawn（A2、A3…A6），於是：①起唔到會話；②每鏡留低一份 `autoAuditTask_*.md` 同 unbound 記錄；③10 分鐘後硬閘失效又再開一次 → 空轉幾小時，用戶側就係「審計卡住、副本永遠唔發」。
+
+**修正**：
+1. `auditSession.mjs` spawn 抓唔到會話 → `status='unbound'`（附 `unboundWhy`），唔再寫 `running` 佔硬閘。
+2. `autoFinish.mjs` 逐鏡 spawn：第一鏡失敗即 `break`，唔再為其餘鏡白開。
+3. `autoFinish.mjs` 起唔到會話 → `status='spawnFailed'`，退避 15 分鐘再試，唔會每 2 分鐘重開。
+4. 已存在的 unbound／無 conv 記錄一律標 `failed` ＋ `failedWhy`（用戶要求：過期／作廢必須標注），唔留低「睇落仲 running」的假狀態。
+
+**教訓**：判斷「審計有冇在跑」唔可以只睇 `sessions.json` 的 `running`；要 `auditConv` 非空，並以 `T-008\shots\<code>_<stage>` 內檔案 mtime 佐證（今次 A1 在 07:50 寫 `lipSyncGate_..._preview.json`，證明佢真做緊）。
