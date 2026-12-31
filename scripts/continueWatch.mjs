@@ -524,7 +524,7 @@ function decide(branch, cfg, ev, opts = {}) {
       ? `另有 ${s.badShots.length} 镜片段过期／作废（${s.badShots.map((b) => `${b.code}：${String(b.why).slice(0, 40)}`).join('；')}），请勿审计、需重抽。`
       : '';
     const auditCmd = s.pendingAudit.length
-      ? `本轮 T-008 只审这 ${batch.length} 镜：${batch.join('、')}（还有 ${s.pendingAudit.length} 镜待审，排后批，不要一次审完）。逐镜写 auditFindings.json，这 ${batch.length} 镜落档就立即停手：不要开下一批、不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」接下一批。${badTxt}`
+      ? `本轮 T-008 只审这 ${batch.length} 镜：${batch.join('、')}（还有 ${Math.max(0, s.pendingAudit.length - batch.length)} 镜待审，排后批，不要一次审完）。逐镜写 auditFindings.json，这 ${batch.length} 镜落档就立即停手：不要开下一批、不要拼母版（母版由系统统一拼）。落档后系统会自动再发一条「继续」接下一批。${badTxt}`
       : `${badTxt}片段要先重抽，重抽完成后再做 T-008。`;
     out.prompt = cfg.promptStall || `${cfg.prompt || '继续'}：${stageLabel(s.stage)}已全部出片。${auditCmd}带镜号副本由「进度／项目处理」控制台对话以卡片交付——本对话只能发文字，发不出媒体卡片，不要假装已发。`;
     out.candidate = { stage: s.stage, signature: s.signature, done: `${s.total}/${s.total}`, kind: 'stall', batch, pendingAudit: s.pendingAudit, badShots: s.badShots, prompt: out.prompt };
