@@ -151,6 +151,28 @@ if (existsSync(manualFile)) {
     if (Array.isArray(mj && mj.manualAcceptances)) manualAcceptances = mj.manualAcceptances;
   } catch { manualAcceptances = []; }
 }
+// 若 continuityGate overall=FAIL，只因手動合格登記已逐項精確覆蓋的鏡，才視為整體可接受；否則全階段一律 FAIL。
+let gateOverallAccepted = false;
+if (gate && String(gate.verdict || '').toUpperCase() !== 'PASS') {
+  const failing = [...gateShots.values()].filter((gs) => String(gs && gs.verdict || '').toUpperCase() !== 'PASS');
+  gateOverallAccepted = failing.length > 0 && failing.every((gs) => {
+    const it = items.find((x) => String(x.code) === String(gs.code));
+    const st = it && it.stages ? it.stages[stage] : null;
+    const v = st && st.file && existsSync(st.file) ? st.file : join(VIDEO_DIR, `${gs.code}${stageSuffix}.mp4`);
+    let sha = null;
+    try { if (existsSync(v)) sha = sha256(v); } catch { sha = null; }
+    const acc = sha ? manualAcceptances.find((a) => a
+      && String(a.stage || '') === stage
+      && String(a.code || '') === String(gs.code)
+      && String(a.approvedBy || '') === 'user'
+      && String(a.quote || '').trim().length > 0
+      && Number.isFinite(Date.parse(a.approvedAt || ''))
+      && String(a.videoSha256 || '') === sha) : null;
+    const gsFails = Array.isArray(gs.fails) ? gs.fails.map(String) : [];
+    const accFails = new Set(acc && Array.isArray(acc.overriddenFails) ? acc.overriddenFails.map(String) : []);
+    return Boolean(acc && gsFails.length && gsFails.every((f) => accFails.has(f)));
+  });
+}
 
 // lipSyncGate（2026-12-25 用戶退回「男主說話沒有對口型」後新增）：真量測檔，manifest lipSyncRequired=true 的鏡必檢
 const lipFile = join(T008, `lipSyncGate_${stage}.json`);
@@ -317,7 +339,7 @@ for (const it of selected) {
       const gs = gateShots.get(code);
       const gsFails = (gs && Array.isArray(gs.fails)) ? gs.fails.map(String) : [];
       const gateAcceptedForShot = Boolean(manualAcceptance && gsFails.length && gsFails.every((f) => acceptedFails.has(f)));
-      if (String(gate.verdict || '').toUpperCase() !== 'PASS' && !gateAcceptedForShot) fails.push(`continuityGate overall=${gate.verdict}`);
+      if (String(gate.verdict || '').toUpperCase() !== 'PASS' && !gateOverallAccepted) fails.push(`continuityGate overall=${gate.verdict}`);
       if (!gs) fails.push('continuityGate 結果缺此鏡');
       else if (String(gs.verdict || '').toUpperCase() !== 'PASS' && !gateAcceptedForShot) fails.push(`continuityGate 該鏡 verdict=${gs.verdict} fails=${(gs.fails || []).join(';')}`);
       else if (String(gs.verdict || '').toUpperCase() !== 'PASS' && gateAcceptedForShot) warnings.push(`continuityGate ${code} 機器 FAIL [${gsFails.join(';')}] 已由用戶手動合格 ${manualAcceptance.approvedAt}（quote「${manualAcceptance.quote}」）`);
