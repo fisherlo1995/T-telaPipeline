@@ -157,7 +157,7 @@ function promptForStage(cfg, stage) {
   const file = stage === 'final' ? 'T-009\\final_master_labeled.mp4' : `T-007\\delivery\\master_${stage}_labeled.mp4`;
   const report = stage === 'final' ? 'T-009\\bgmCoverReport.md' : `T-008\\gate\\${stage}\\gateReport.md`;
   return cfg.promptStage
-    || `${base}：${label}已审完并全部 PASS、母版已拼（${file}，左上角带镜号；干净母版不外发）。请在【本对话】只把这一阶段的交付发给我：①${label}带镜号副本 ${file}；②${label}审计报告 ${report}（＋1–3 份代表 auditReport.html）。其他阶段的副本不要发（下一阶段完成时系统会再发一次「继续」）。${DELIVER_RULE}发齐后请给该阶段的验收结论与下一步指示。`;
+    || `${base}：${label}审计已完成（全部镜 T-008 审计 PASS）、母版已拼好（${file}，左上角带镜号；干净母版不外发）。请在【本对话】把这一阶段的交付发给我：①带审计镜号的视频副本（带镜号副本）${file}；②审计报告 ${report}（＋1–3 份代表 auditReport.html）。其他阶段的副本不要发（下一阶段完成时系统会再发一次「继续」）。${DELIVER_RULE}发齐后请给该阶段的验收结论与下一步指示。`;
 }
 // 階段目錄：一律使用 T 前綴（T-007／T-009）
 function stageDir(branch) { return join(branch, 'T-007'); }
