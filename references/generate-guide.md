@@ -162,7 +162,7 @@ G 系列分支（`<branch>/G-004/telaAssets/segments.json`＋`prompts/`＋`refs/
    - 指令（六指令之一）
    - 時長（僅抽卡／試片／成片需要，作為總時長；其他指令忽略）
    - 文件夾路徑（必填）
-   - 場景（預設 `balanced`；使用者說「武戏」時傳 `--scene action`）
+   - 場景（預設 `balanced`；使用者說「武戏／武戲／打斗戏／打鬥戲／动作戏／動作戲」時一律傳 `--scene action`，一采／二采／重抽都要顯式帶，唔傳會退回 balanced）
    - 二采／二采+超分／超分的來源（可選 jobId／影片路徑；未指定時優先使用資料夾內唯一影片，否則取最新完成影片）
 2. **硬規則（2026-12-26 用戶定）：所有 TELA 生成一律隱藏背景啟動，任何時候都不得顯示命令行窗口。** 不可直接用可見 `cmd.exe`／`start`／前景 `node` 視窗執行 `shotQueue.mjs`、`telaGenerate.mjs`、Tela server 或 watchdog（用戶關閉窗口會連帶殺死子進程）；必須：
    - 寫一個 `.cmd` 包裝（內含 `cd /d D:\Los-TELA-WebUI-Windows`、`set PATH=D:\Los-TELA-WebUI-Windows\bin\ffmpeg;%PATH%`、實際 node 指令、`>> 日誌 2>&1`），放在 `<branch>\T-007\bg\` 或 `D:\Los-TELA-WebUI-Windows\state\continueWatch\bg\`；

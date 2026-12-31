@@ -127,6 +127,8 @@ metadata:
     - **⑫ 「真的生成完」才准算完成**：`stages[stage].status==='done'` **唔可以單獨作準**。`shotReallyProduced()` 三項交叉核對：①冇 `voided` 標注；②該鏡 jobId 對應 job 已 `completed`（running／queued／failed 一律唔算）；③片段 mtime ≥ `job.startedAt − 10min`（**用 startedAt 唔用 finishedAt**：一個 job 出多鏡時，前段鏡必然早於 job 完成時間，用 finishedAt 會誤殺好片）。任何一項唔過 → 該鏡唔計 done、`evaluateStall()` 直接記「仍有鏡頭未真正出片（code：原因）」→ 唔發「继续」。`reconcileQueue` 規則 2 同步改用它，且 **`voided` 永不入回寫候選**（TELA job 無此狀態，夾硬回寫只會把作廢片重新標 done）。
     - **⑬ 作廢／過期一定要留標注**（用戶：「已經過期的必須要有標注，以免之後重複發生問題」）：①階段作廢 → `node stageState.mjs void --folder <分支> --stage first|second|upscale (--all|--codes A1,A2) --why "…"`，寫 `status:'voided'`＋`voided:{at,why,by,jobId,file,frames,hadAudit}` 並 append `shotQueue.voidedLog`（保留 50 條）；`shotConcat` 只認 `done`，故作廢階段自動拼唔到母版。②hold 過期 → `continueWatch` 每輪讀到已過期 hold 即寫 `expiredAt／expiredNote`（手動可用 `node stageState.mjs expire-holds --all`）；`list` 會標 `[有效]／[已過期·已標注]`。真片重跑落地後由提交端／reconcile 覆蓋回 `done`，標注連同 `voided` 欄位一併清走。
 
+23. **武戲預設觸發鐵則（v2.8.0，2026-12-31 用戶定；R／G／T 全技能適用）**：用戶講「**打斗戏／打鬥戲／動作戲／动作戏／武戏／武戲**」＝**TELA 生成一律用武戲預設（`scene=action`）**，不是 balanced。一采＝`sampler=er_sde`、`steps=15`、`cfg=1`、固定 knots `1, 0.99, 0.975, 0.95, 0.915, 0.87, 0.81, 0.735, 0.645, 0.545, 0.435, 0.325, 0.22, 0.13, 0.055, 0`（16 節點＝15 步；server 有 knots 就不看 steps）；二采＝`er_sde`、`3 步`、`cfg=1`、`denoise=0.75`（0.92 MP）。**`shotQueue.mjs`／`telaGenerate.mjs`／`segmentQueue.mjs`／`secondBatch.mjs` 的 `--scene` 默認都是 `balanced`——一采、二采、重抽、批量全部要顯式帶 `--scene action`**（唔傳＝靜靜退回 balanced）。注意 CLI `--scene action` 只換 sampler／steps／knots／cfg（一采）＋二采 sampler／denoise；`stepCache` 仍寫死 `taylor`、`windowFrames` 唔傳（引擎 auto 分窗），與 TELA WebUI 武戲預設（`windowPreset=single` 整鏡一窗＋`stepCache=off`）有差異。
+
 ## 三個人工 Gate 一覽
 
 | Gate | 觸發條件 | 要發給用戶（發完即停） | 用戶明確回覆「通過」後（下一輪先 `gate.mjs status`，依序執行） | 然後進入 |

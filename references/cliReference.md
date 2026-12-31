@@ -77,7 +77,7 @@
 | `--projectDir <資料夾>` | 分支／輸出根目錄；產物存到 `<projectDir>/T-007` |
 | `--duration <秒>` | 總時長（秒）；抽卡／試片／成片必填；二采／二采+超分／超分忽略 |
 | `--source <jobId或影片路徑>` | 二采／二采+超分／超分來源；省略時優先使用資料夾內唯一影片，否則取最新完成影片 |
-| `--scene <balanced\|action>` | 一采／二采預設；可用中文「均衡」「武戏」 |
+| `--scene <balanced\|action>` | 一采／二采預設；可用中文「均衡」「武戏」。**用戶講「打斗戏／打鬥戲／动作戏／動作戲」一律用 `action`（武戲）**：一采 `er_sde`／`steps 15`／`cfg 1`／固定 knots、二采 `er_sde`／3 步／`denoise 0.75`；`shotQueue.mjs`／`telaGenerate.mjs`／`segmentQueue.mjs`／`secondBatch.mjs` 一采、二采、重抽都要顯式帶 `--scene action`（默認 `balanced`） |
 | `--aspect <16:9\|9:16\|1:1>` | 畫幅比例，預設 `16:9` |
 | `--mp <0.5>` | 一采像素量，預設 `0.5` |
 | `--secondPassMp <0.92>` | 二采像素量，預設 `0.92` |
