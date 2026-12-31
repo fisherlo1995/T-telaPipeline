@@ -959,10 +959,24 @@ async function main() {
 // continueWatch 簽名變 → 重複發「继续」）。用 T-007\.reconcile.lock 互斥，10 分鐘自動過期。
 const LOCK_FILE = join(VIDEO_DIR, '.reconcile.lock');
 const LOCK_STALE_MS = 10 * 60 * 1000;
-function lockHeldByOther() {
-  try { return Date.now() - statSync(LOCK_FILE).mtimeMs < LOCK_STALE_MS; } catch { return false; }
+function pidAlive(pid) {
+  if (!pid || !Number.isFinite(Number(pid))) return false;
+  try { process.kill(Number(pid), 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); }
 }
+function lockHeldByOther() {
+  try {
+    const age = Date.now() - statSync(LOCK_FILE).mtimeMs;
+    if (age >= LOCK_STALE_MS) return false;
+    let pid = null;
+    try { pid = JSON.parse(readFileSync(LOCK_FILE, 'utf8')).pid; } catch {}
+    // 2026-12-31 r54：加 pid 存活檢查——舊版只睇 mtime，進程被殺（spawnSync timeout／taskkill）留低 lock 仲要等足 10 分鐘先再試。
+    if (pid && !pidAlive(pid)) return false;
+    return true;
+  } catch { return false; }
+}
+let lockTouchTimer = null;
 function releaseLock() {
+  if (lockTouchTimer) { try { clearInterval(lockTouchTimer); } catch {} lockTouchTimer = null; }
   try {
     const d = JSON.parse(readFileSync(LOCK_FILE, 'utf8'));
     if (d.pid === process.pid) unlinkSync(LOCK_FILE);
@@ -974,6 +988,9 @@ if (DRY) {
   log('另一個 reconcileQueue 正在處理（.reconcile.lock 新鮮）→ 本輪跳過，唔重複切分');
 } else {
   try { writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), 'utf8'); } catch {}
+  // r54：長任務（整段切 30 鏡 ~數分鐘）期間定時 touch mtime，唔會俾其他進程當 lock 過期搶跑
+  lockTouchTimer = setInterval(() => { try { const t = new Date(); utimesSync(LOCK_FILE, t, t); } catch {} }, 60000);
+  if (lockTouchTimer.unref) lockTouchTimer.unref();
   process.on('exit', releaseLock);
   main().then(releaseLock).catch((e) => { log(`異常：${e.message}`); releaseLock(); process.exitCode = 1; });
 }
