@@ -511,13 +511,19 @@
 
 **教訓**：判斷「審計有冇在跑」唔可以只睇 `sessions.json` 的 `running`；要 `auditConv` 非空，並以 `T-008\shots\<code>_<stage>` 內檔案 mtime 佐證（今次 A1 在 07:50 寫 `lipSyncGate_..._preview.json`，證明佢真做緊）。
 
-## AUTO-14｜「原對話批審」閉環：生成完成→原對話發「继续」→**一次過審全部未審鏡（2026-12-31 用戶改：唔再每批 5 鏡、不限鏡數）**→落檔自動接落去→全 PASS 自動拼母版→再發「继续」直接交付（2026-12-31 用戶定，T/Z/R/G 全系列）
+## AUTO-14｜「原對話批審」閉環（2026-12-31 用戶最終定案：**全自動，腳本只發純「继续」**）：生成完成→原對話發一次「继续」→一次過審全部未審鏡→**全 PASS 直接拼母版＋發帶鏡號副本＋報告／有 FAIL 改上游＋同一個 shotQueue 任務重抽**→重抽出片後腳本再發「继续」（T/Z/R/G 全系列）
 
-**流程（最終版）**
-1. 生成一完成（job completed、reconcile 回寫、無排隊）→ `continueWatch` 的 stall 分支在原對話發「继续」：**一次過審全部未審鏡（`batch = pendingAudit` 全部，唔再 slice 5）**，`auditFindings.json` 全部落檔即停手。
-2. 全部落檔 → 未審清單變（空／只剩新重抽鏡）→ stall 簽名變（`stall-<stage>-<hash(batch|latestShotMs|badShots|failedAudit)>`）→ 自動再發「继续」接落去（重抽／母版）。
-3. 全部鏡 T-008 PASS（`evaluateStage()` 硬閘：`pass !== total` 一律唔算完成）→ `autoFinish` 自動拼母版 → `pingContinue` → `continueWatch` 的 completed 分支發「继续：<階段>审计已完成（全部镜 T-008 审计 PASS）、母版已拼好（T-007\delivery\master_<stage>_labeled.mp4）…請把這一階段的交付發給我：①带审计镜号的视频副本 ②审计报告 T-008\gate\<stage>\gateReport.md」→ 原對話直接把**帶鏡號副本＋gateReport**（＋代表 auditReport.html）發給用戶；發送五步見 SKILL 鐵則 ⑧。
-4. 唔再新開審計會話（`autoFinish` 批審模式下 `continue`；`--spawnAudit` 才保留兜底）。
+**流程（最終版，2026-12-31 r52）**
+1. 某階段全部鏡真正出片（`evaluateGenComplete()`：逐鏡 `shotReallyProduced()` 全過，`genDone:true`）→ `continueWatch` 在原對話發**一次純「继续」**（signature = `<stage>-<hash(鏡號|jobId|frames|finishedAt)>`，同一簽名只發一次；**唔發**任何階段提示／一次过审提示／FAIL 提示／交付提示／stall 提示）。
+2. 原對話收到「继续」即**同一輪內全自動**：T-008 一次過審全部未審鏡（不分批、不限鏡數，`auditFindings.json` 全部落檔）。
+3. **全鏡 PASS** → 原對話直接 `shotConcat --stage <stage> --segment all` 拼母版 → 自己發**帶鏡號副本＋`T-008\gate\<stage>\gateReport.md`（＋代表 auditReport.html）**＋`gate.mjs deliver`（發送五步見 SKILL 鐵則 22⑧）。**唔使、亦唔會**等系統再發多一條「继续」。
+4. **有 FAIL** → 逐鏡整理 `auditFindings.json` 問題（哪一幀／什麼錯／根因）→ 改上游（promptFile／negative／白模／refs／分鏡）→ **同一個** `shotQueue --stage <stage> --code <全部FAIL鏡，逗號分隔> --force` 任務一次過重抽 → 提交後該輪可結束；重抽出片後簽名變 → `continueWatch` 自動再發「继续」→ 回 2 再審。
+5. 唔再新開審計會話（`autoFinish` 批審模式下交 continueWatch；`--spawnAudit` 才保留兜底）。
+
+**r52 同時修復（continueWatch 只發「继续」嘅落地改動）**
+- `evaluateStage` 之後新增 `evaluateGenComplete()`（全部鏡 `shotReallyProduced().ok` → `genDone`）；`evaluateBranch` 增 `gen:{}`；`decide()` 刪走 completed／stall 全部分支，只揀 `genDone` 嘅階段 + script/final，`!sentHas(signature) && !hold && !delivered` → 節流 `minGapMinutes`（預設 10）→ 同簽名 ≥3 次失敗停手 → `action:'send'`，prompt 固定 `cfg.prompt || '继续'`。
+- **每次發送獨立日誌檔** `T-007\continueWatch.<at>.log`（`entry.logFile`）：舊版全部 CLI 輸出＋SEND 標記擠落同一個 `continueWatch.log`，上一條 turn 仲跑緊時（`cmd >>` 鎖檔）標記 append 靜默失敗＋新 cmd 重定向開唔到檔 → CLI 從未啟動但 sent 已記 spawned → 永遠「已發過 → 不重發」（2026-12-31 偷電 20:17–20:21 四條 spawned 事故）。`reconcileSent()` 改讀 `entry.logFile`，讀唔到／空白 >5 分鐘 → 標 `failed`。
+- `liveResumeProc()` regex 改 `--resume["\s]+"?<id>`（VBS 俾每個參數加咗引號，舊 `--resume\s+"?` 永遠 match 唔到 → 恒 null）；`cmdRun` 真傳 `busyProc = liveResumeProc(cfg.conversationId)`，原對話有 `--resume` 進程時唔標 `stuck`、唔重發。
 
 **今次同時修掉的三個「假卡住」真因**
 - **dry-run 當成已發**：`sentKeys` filter 原本係 `s.dryRun || s.status === 'dry-run' || …` → 試跑一次 dry-run 就永久壓住真實發送。已改為 dry-run 一律唔算已發。
