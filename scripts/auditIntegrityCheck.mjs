@@ -285,6 +285,8 @@ for (const it of selected) {
     && String(a.videoSha256 || '') === videoSha) || null : null;
   const acceptedIssueIds = new Set(manualAcceptance && Array.isArray(manualAcceptance.acceptedIssueIds)
     ? manualAcceptance.acceptedIssueIds.map(String) : []);
+  const acceptedFails = new Set(manualAcceptance && Array.isArray(manualAcceptance.overriddenFails)
+    ? manualAcceptance.overriddenFails.map(String) : []);
   let aspectRes = null;
   if (existsSync(video)) {
     const ar = spawnSync('py', ['-3', join(HERE, 'aspectGate.py'), '--video', video, '--aspect', projectAspect], {
@@ -332,8 +334,6 @@ for (const it of selected) {
     else if (videoMtime && auditTime + 2000 < videoMtime) fails.push(`審計早於當前成片（審計 ${new Date(auditTime).toISOString()} < 成片 ${new Date(videoMtime).toISOString()}）→ 重抽後未重審`);
 
     // 3. continuityGate（用戶手動合格只可按 manualAcceptances.json 逐項 fail 字串精確覆蓋；其餘一律硬 FAIL）
-    const acceptedFails = new Set(manualAcceptance && Array.isArray(manualAcceptance.overriddenFails)
-      ? manualAcceptance.overriddenFails.map(String) : []);
     if (!gate) fails.push(`缺少 continuityGate_${stage}.json（先跑 continuityGate.py）`);
     else {
       const gs = gateShots.get(code);
