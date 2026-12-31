@@ -286,6 +286,35 @@ function evaluateStage(branch, state, stage) {
   return { ...base, complete: true, delivered: false, stage, master, sha, masterMtime, signature: sig };
 }
 
+// ── 「TELA 生成完」判定（2026-12-31 用戶定：腳本唯一職責＝生成完 → 原對話發一次「继续」）──
+// 只睇「該階段全部鏡頭真正出片」（shotReallyProduced）——唔理審計結果：
+// 審計同之後嘅一切由原對話按 T-telaPipeline 技能全自動處理（全 PASS → 拼母版＋發帶鏡號副本＋報告；
+// 有 FAIL → 按 auditReport 改上游 → shotQueue --force 重抽）。
+// 簽名＝「階段＋鏡頭集指紋」（同 evaluateStage 同一條 sigParts），重抽出片後指紋變 → 當新一次「生成完」再發。
+function evaluateGenComplete(branch, state, stage) {
+  const items = state.items || [];
+  const total = items.length;
+  if (!total) return { genDone: false, stage, total: 0, done: 0, reason: 'shotQueue 無鏡頭' };
+  const jobIdx = telaJobIndex();
+  let done = 0, latestShotMs = 0, sumFrames = 0;
+  const sigParts = [];
+  for (const it of items) {
+    const info = it.stages?.[stage] || {};
+    const real = shotReallyProduced(info, jobIdx);
+    const f = info.file;
+    if (real.ok && f && existsSync(f)) {
+      done += 1;
+      latestShotMs = Math.max(latestShotMs, real.mtime || 0, Date.parse(info.finishedAt || '') || 0);
+      sigParts.push([it.code, info.jobId || '', info.frames ?? '', info.finishedAt || ''].join('|'));
+      sumFrames += Number(info.frames) || 0;
+    }
+  }
+  const base = { stage, total, done, latestShotMs, sumFrames };
+  if (done !== total) return { ...base, genDone: false, reason: `鏡頭 ${done}/${total} 真正出片` };
+  const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}`;
+  return { ...base, genDone: true, signature: sig };
+}
+
 // ── 空轉缺口判定（2026-12-30 用戶定）──────────────────────────────────────
 // 背景事故：重抽鏡出片後，若無人做 T-008 審計、母版就永遠不會重拼；而母版未完成時 continueWatch 不發「继续」，
 // 結果「全部鏡頭已 done 但審計／母版未完成、又無任何進程」＝項目永久空轉，用戶收不到任何 Gate 通知。
