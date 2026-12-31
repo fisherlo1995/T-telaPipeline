@@ -378,45 +378,66 @@ async function main() {
           log(`段 ${segId}：job ${String(job.id).slice(0, 8)} 提示詞只對上 ${hits}/${segItems.length} 鏡，跳過`);
           continue;
         }
-        const actual = probeFrameCount(out);
         const totalFrames2 = segItems.reduce((s, it) => s + Number(it.frames), 0);
+        const actual = useSplit ? splitShots.reduce((s, f) => s + probeFrameCount(f), 0) : probeFrameCount(out);
         const fitted = fitFrames(segItems, actual);
         if (!fitted) { log(`段 ${segId}：二采輸出 ${actual} 幀 ≠ 段合計 ${totalFrames2} 幀（超出容差），拒絕切分`); continue; }
-        changes.push(`段 ${segId} 二采（job ${String(job.id).slice(0, 8)}）→ 切分 ${pending.map((it) => it.code).join(',')}`);
+        changes.push(useSplit
+          ? `段 ${segId} 二采（job ${String(job.id).slice(0, 8)}）→ 用 TELA 已切好逐鏡輸出（outputs\\${String(job.id).slice(0, 8)}_shot_NN.mp4）回寫 ${pending.map((it) => it.code).join(',')}`
+          : `段 ${segId} 二采（job ${String(job.id).slice(0, 8)}）→ 切分 ${pending.map((it) => it.code).join(',')}`);
         if (!DRY) {
-          const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_${segId}_second_${Date.now()}`);
-          mkdirSync(tmpDir, { recursive: true });
-          const tmpFiles = segItems.map((it) => join(tmpDir, `${it.code}_second.mp4`));
-          try {
-            splitVideoByFrames(out, fitted, tmpFiles);
-          } catch (e) {
-            log(`段 ${segId} 二采切分失敗：${e.message}`);
-            continue;
-          }
-          const pendingCodes = new Set(pending.map((it) => it.code));
-          segItems.forEach((it, i) => {
-            if (!pendingCodes.has(it.code)) return;
-            const dst = expectedFile(it.code, 'second');
-            copyFileSync(tmpFiles[i], dst);
-            const frames = probeFrameCount(dst);
-            markDone(it, 'second', {
-              file: dst,
-              frames: Number.isFinite(frames) ? frames : Number(it.frames),
-              jobId: null,
-              segmentJobId: job.id,
-              origin: 'segmentJob',
-              why: '整段二采已完成未切鏡',
-              reconciled: 'segmentSecondJob',
+          if (useSplit) {
+            const pendingCodes = new Set(pending.map((it) => it.code));
+            segItems.forEach((it, i) => {
+              if (!pendingCodes.has(it.code)) return;
+              const dst = expectedFile(it.code, 'second');
+              copyFileSync(splitShots[i], dst);
+              const frames = probeFrameCount(dst);
+              markDone(it, 'second', {
+                file: dst,
+                frames: Number.isFinite(frames) ? frames : Number(it.frames),
+                jobId: null,
+                segmentJobId: job.id,
+                origin: 'segmentJob',
+                why: '整段二采已完成未切鏡（用 TELA 已切好逐鏡輸出）',
+                reconciled: 'segmentSecondJob',
+              });
             });
-          });
+          } else {
+            const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_${segId}_second_${Date.now()}`);
+            mkdirSync(tmpDir, { recursive: true });
+            const tmpFiles = segItems.map((it) => join(tmpDir, `${it.code}_second.mp4`));
+            try {
+              splitVideoByFrames(out, fitted, tmpFiles);
+            } catch (e) {
+              log(`段 ${segId} 二采切分失敗：${e.message}`);
+              continue;
+            }
+            const pendingCodes = new Set(pending.map((it) => it.code));
+            segItems.forEach((it, i) => {
+              if (!pendingCodes.has(it.code)) return;
+              const dst = expectedFile(it.code, 'second');
+              copyFileSync(tmpFiles[i], dst);
+              const frames = probeFrameCount(dst);
+              markDone(it, 'second', {
+                file: dst,
+                frames: Number.isFinite(frames) ? frames : Number(it.frames),
+                jobId: null,
+                segmentJobId: job.id,
+                origin: 'segmentJob',
+                why: '整段二采已完成未切鏡',
+                reconciled: 'segmentSecondJob',
+              });
+            });
+          }
           const segCopy = join(VIDEO_DIR, 'segments', `${segId}_second.mp4`);
-          if (!existsSync(segCopy)) copyFileSync(out, segCopy);
+          if (out && !existsSync(segCopy)) copyFileSync(out, segCopy);
           segs2[segId].second = {
             ...(segs2[segId].second || {}),
             status: 'done',
             jobId: job.id,
             file: segCopy,
-            frames: Number.isFinite(actual) ? actual : totalFrames2,
+            frames: Number.isFinite(actual) && actual > 0 ? actual : totalFrames2,
             origin: 'segmentJob',
             shotCodes: segItems.map((it) => it.code),
             finishedAt: new Date().toISOString(),
