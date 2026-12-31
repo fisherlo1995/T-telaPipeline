@@ -723,7 +723,28 @@ async function main() {
     for (const it of state.items) for (const st of Object.values(it.stages || {})) {
       for (const k of ['jobId', 'segmentJobId', 'sourceJobId', 'batchJobId']) if (st && st[k]) claimed.add(jid(st[k]));
     }
-    const running = state.items.filter((it) => it.stages?.first?.status === 'running' && !it.stages.first.jobId && !it.stages.first.batchJobId && !activeCodes.has(it.code));
+    // 2027-01-01 r58（偷電 A1/A2 事故）：新版 shotQueue 提交批量重抽時即時寫咗 item.stages.first.jobId（status running），
+    // claimed 會把呢個 job 當成「已被其他鏡認領」→ 2f 永遠唔認領佢；規則 2 又用舊 cur.file mtime 判「疑為舊片」跳過 →
+    // job 完成都冇人回寫（卡「生成中」）。處理：running 鏡自己 jobId 指向嘅已完成 job 視為「自己認領」，
+    // 由 2f 按提示詞指紋＋frames 逐鏡配對回寫（配唔上嘅一樣唔會動）。
+    const selfOwnedJobIds = new Set();
+    for (const it of state.items) {
+      const st = it.stages?.first;
+      if (st && st.status === 'running' && st.jobId && !activeCodes.has(it.code)) {
+        const j = byId.get(String(st.jobId));
+        if (j && String(j.status) === 'completed') {
+          selfOwnedJobIds.add(jid(st.jobId));
+          claimed.delete(jid(st.jobId));
+          if (st.batchJobId && jid(st.batchJobId) === jid(st.jobId)) claimed.delete(jid(st.batchJobId));
+        }
+      }
+    }
+    const running = state.items.filter((it) => {
+      const st = it.stages?.first;
+      if (!st || st.status !== 'running' || activeCodes.has(it.code)) return false;
+      if (!st.jobId && !st.batchJobId) return true;
+      return selfOwnedJobIds.has(jid(st.jobId)) || selfOwnedJobIds.has(jid(st.batchJobId));
+    });
     if (running.length) {
       const candJobs = jobs.filter((j) => {
         if (String(j.status) !== 'completed') return false;
@@ -765,6 +786,10 @@ async function main() {
           if (!key || key.length < 40) { ok = false; break; }
           const it = running.find((p) => {
             if (usedCodes.has(p.code) || doneCodes.has(p.code)) return false;
+            const pst = p.stages?.first || {};
+            // r58：鏡自己寫住 jobId 嘅，只准配返嗰個 job（唔准被其他完成 job 搶配）
+            if (pst.jobId && jid(pst.jobId) !== jid(job.id)) return false;
+            if (pst.batchJobId && jid(pst.batchJobId) !== jid(job.id) && jid(pst.batchJobId) !== jid(pst.jobId)) return false;
             const k = promptIdx.get(p.code);
             if (!k) return false;
             const head = Math.min(120, k.length, key.length);
