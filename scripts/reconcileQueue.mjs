@@ -563,6 +563,248 @@ async function main() {
     }
   }
 
+  // ── 規則 2e：孤兒一采整段 storyboard job（segmentStages[seg].first 仲係 running／冇 jobId）已完成 → 回寫 ──
+  // 2026-12-31 r49（缺口 1；女版悟空 6a9bd02e 29 鏡一采：segmentStages.A.first={status:'running',jobId:null}）：
+  // 提交進程中途死 → jobId 冇寫入 → job 完成後 segmentStages／各鏡都冇人回寫 → 卡「生成中」。
+  // 判據：① 非超分、冇 canvas／secondPassInput／upscaleInput（純一采）② shots 數＝該段鏡數
+  // ③ 提示詞指紋命中 ≥ 一半 ④ 逐鏡幀數在容差內 ⑤ 冇任何 active job 蓋住呢段（真生成中一律唔碰）
+  // ⑥ job 完成時間要晚過現有舊片 mtime（排除上一輪舊 job）⑦ 已被其他鏡認領嘅 job 唔重複用。
+  // 若 segmentStages 已寫咗 jobId（r49 起提交即寫），只認嗰個 job。
+  const segsAll = state.segmentStages || {};
+  {
+    const outputsDir = join(TELA_HOME, 'outputs');
+    const jid = (x) => String(x || '').replace(/-/g, '').toLowerCase();
+    const claimed = new Set();
+    for (const it of state.items) for (const st of Object.values(it.stages || {})) {
+      for (const k of ['jobId', 'segmentJobId', 'sourceJobId', 'batchJobId']) if (st && st[k]) claimed.add(jid(st[k]));
+    }
+    for (const segId of Object.keys(segsAll)) {
+      const segItems = state.items.filter((it) => it.segmentId === segId).sort((a, b) => Number(a.orderInSegment) - Number(b.orderInSegment));
+      if (segItems.length < 2) continue;
+      const segStage = segsAll[segId]?.first || {};
+      if (String(segStage.status) === 'done' && segStage.jobId) continue;
+      const pending = segItems.filter((it) => it.stages?.first?.status !== 'done' || !it.stages.first.file || !existsSync(it.stages.first.file));
+      if (!pending.length) continue;
+      if (segItems.some((it) => activeCodes.has(it.code))) continue; // 有 job 真生成中 → 唔碰
+      const segVoidIds = new Set();
+      for (const it of segItems) {
+        const st = it.stages?.first;
+        if (st?.status === 'voided') {
+          if (st.voided?.jobId) segVoidIds.add(jid(st.voided.jobId).slice(0, 8));
+          if (st.jobId) segVoidIds.add(jid(st.jobId).slice(0, 8));
+        }
+      }
+      const oldFileMs = Math.max(0, ...segItems.map((it) => mtimeMs(expectedFile(it.code, 'first'))));
+      const explicitJob = segStage.jobId ? byId.get(String(segStage.jobId)) : null;
+      let cand = [];
+      if (explicitJob) cand = [explicitJob];
+      else {
+        cand = jobs.filter((j) => {
+          if (String(j.status) !== 'completed') return false;
+          const r = j.request || {};
+          if (/upscale/i.test(String(r.mode || ''))) return false;
+          if (r.canvas || r.secondPassInput || r.upscaleInput) return false; // 只認一采
+          if (!Array.isArray(r.shots) || r.shots.length !== segItems.length) return false;
+          if (segVoidIds.has(jid(j.id).slice(0, 8))) return false;
+          if (claimed.has(jid(j.id))) return false;
+          return true;
+        }).sort((a, b) => (Date.parse(b.finishedAt || b.createdAt || '') || 0) - (Date.parse(a.finishedAt || a.createdAt || '') || 0));
+      }
+      for (const job of cand) {
+        if (!job || String(job.status) !== 'completed') continue;
+        if (claimed.has(jid(job.id))) continue;
+        const r = job.request || {};
+        const shots = Array.isArray(r.shots) ? r.shots : [];
+        if (shots.length !== segItems.length) continue;
+        if (explicitJob && jid(job.id) !== jid(explicitJob.id)) continue;
+        const hits = segItems.filter((it) => {
+          const k = promptIdx.get(it.code);
+          if (!k) return false;
+          return shots.some((sh) => { const key = promptKey(sh.prompt); return key && (key.includes(k.slice(0, 120)) || k.includes(key.slice(0, 120))); });
+        }).length;
+        if (hits < Math.ceil(segItems.length / 2)) continue;
+        const jt = Date.parse(job.finishedAt || job.startedAt || '') || 0;
+        if (!explicitJob && oldFileMs && jt && jt <= oldFileMs + 2000) continue; // 舊輪 job
+        const outLocal = join(VIDEO_DIR, `${job.id}.mp4`);
+        const outOutputs = join(outputsDir, `${job.id}.mp4`);
+        const out = existsSync(outLocal) ? outLocal : (existsSync(outOutputs) ? outOutputs : null);
+        let shotSrcs = [];
+        if (Array.isArray(job.shotOutputs) && job.shotOutputs.length === segItems.length) {
+          const od = dirname(String(job.outputPath || '')) || outputsDir;
+          const list = job.shotOutputs.map((o) => join(od, String((o && o.filename) || '')));
+          if (list.every((f) => f && existsSync(f))) shotSrcs = list;
+        }
+        if (!shotSrcs.length) {
+          try {
+            const prefix = `${job.id}_shot_`;
+            const split = readdirSync(outputsDir).filter((n) => n.startsWith(prefix) && /\.mp4$/i.test(n))
+              .sort((a, b) => Number(a.slice(prefix.length).replace(/\D+/g, '')) - Number(b.slice(prefix.length).replace(/\D+/g, '')))
+              .map((n) => join(outputsDir, n));
+            if (split.length === segItems.length) shotSrcs = split;
+          } catch {}
+        }
+        let fittedForSplit = null;
+        let framesOk = shotSrcs.length === segItems.length;
+        if (framesOk) {
+          for (let i = 0; i < segItems.length; i += 1) {
+            const fr = probeFrameCount(shotSrcs[i]);
+            const exp = Number(segItems[i].frames);
+            if (!Number.isFinite(fr) || Math.abs(fr - exp) > framesTolerance(exp)) { framesOk = false; break; }
+          }
+        }
+        if (!framesOk && out) {
+          const fitted = fitFrames(segItems, probeFrameCount(out));
+          if (fitted) { fittedForSplit = fitted; shotSrcs = []; framesOk = true; }
+        }
+        if (!framesOk) { log(`段 ${segId}：一采孤兒 job ${String(job.id).slice(0, 8)} 輸出唔齊／幀數對唔上，略過`); continue; }
+        changes.push(`段 ${segId} 一采（孤兒整段 job ${String(job.id).slice(0, 8)} 已完成未回寫）→ ${pending.map((it) => it.code).join(',')} → done（重設審計 pending）`);
+        if (DRY) break;
+        let srcList = shotSrcs;
+        if (!srcList.length) {
+          const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_${segId}_first_${Date.now()}`);
+          mkdirSync(tmpDir, { recursive: true });
+          const tmpFiles = segItems.map((it) => join(tmpDir, `${it.code}.mp4`));
+          try { splitVideoByFrames(out, fittedForSplit, tmpFiles); srcList = tmpFiles; }
+          catch (e) { log(`段 ${segId} 一采切分失敗：${e.message}`); continue; }
+        }
+        let wrote = 0;
+        segItems.forEach((it, i) => {
+          const dst = expectedFile(it.code, 'first');
+          copyFileSync(srcList[i], dst);
+          try { const nowD = new Date(); utimesSync(dst, nowD, nowD); } catch {}
+          const fr = probeFrameCount(dst);
+          markDone(it, 'first', {
+            file: dst, frames: Number.isFinite(fr) ? fr : Number(it.frames), jobId: job.id, segmentJobId: job.id,
+            origin: 'segmentJob', why: '孤兒一采整段 job 已完成未回寫', reconciled: 'orphanSegmentFirstJob',
+          });
+          wrote += 1;
+        });
+        const jobCopy = join(VIDEO_DIR, 'segments', `${segId}_first_job.mp4`);
+        try { mkdirSync(dirname(jobCopy), { recursive: true }); if (out && !existsSync(jobCopy)) copyFileSync(out, jobCopy); } catch {}
+        segsAll[segId].first = {
+          ...(segsAll[segId].first || {}),
+          status: 'done',
+          jobId: job.id,
+          file: existsSync(jobCopy) ? jobCopy : null,
+          frames: out ? probeFrameCount(out) : segItems.reduce((s2, it) => s2 + Number(it.frames), 0),
+          origin: 'segmentJob',
+          shotCodes: segItems.map((it) => it.code),
+          finishedAt: new Date().toISOString(),
+          reconciled: 'orphanSegmentFirstJob',
+        };
+        log(`段 ${segId} 一采孤兒 job ${String(job.id).slice(0, 8)} 已回寫 ${wrote} 鏡`);
+        break;
+      }
+    }
+  }
+
+  // ── 規則 2f：孤兒一采批量重抽 storyboard job（items first=running、冇 jobId）已完成 → 回寫 ──────────
+  // 2026-12-31 r49（缺口 2；爆炸 A4/A5：job e0fbf52d 2 鏡，提交後進程死，shotQueue.json 只得 status:'running' 冇 jobId）。
+  // 判據：① job completed ② 非超分、冇 canvas／secondPassInput／upscaleInput（一采）③ shots ≥ 2
+  // ④ 逐鏡對得上：提示詞指紋（首 120 字）＋ frames 完全相同；job 內每一鏡都要對到一個 running 中嘅鏡
+  // ⑤ job 完成時間晚過呢批鏡現有舊片 mtime（排除舊輪 job）⑥ 冇 active job 蓋住（activeCodes）⑦ 未被其他鏡認領。
+  {
+    const outputsDir = join(TELA_HOME, 'outputs');
+    const jid = (x) => String(x || '').replace(/-/g, '').toLowerCase();
+    const claimed = new Set();
+    for (const it of state.items) for (const st of Object.values(it.stages || {})) {
+      for (const k of ['jobId', 'segmentJobId', 'sourceJobId', 'batchJobId']) if (st && st[k]) claimed.add(jid(st[k]));
+    }
+    const running = state.items.filter((it) => it.stages?.first?.status === 'running' && !it.stages.first.jobId && !it.stages.first.batchJobId && !activeCodes.has(it.code));
+    if (running.length) {
+      const candJobs = jobs.filter((j) => {
+        if (String(j.status) !== 'completed') return false;
+        const r = j.request || {};
+        if (/upscale/i.test(String(r.mode || ''))) return false;
+        if (r.canvas || r.secondPassInput || r.upscaleInput) return false;
+        if (!Array.isArray(r.shots) || r.shots.length < 2 || r.shots.length > running.length) return false;
+        if (claimed.has(jid(j.id))) return false;
+        return true;
+      }).sort((a, b) => (Date.parse(b.finishedAt || b.createdAt || '') || 0) - (Date.parse(a.finishedAt || a.createdAt || '') || 0));
+      const doneCodes = new Set();
+      for (const job of candJobs) {
+        const r = job.request || {};
+        const shots = r.shots;
+        const outLocal = join(VIDEO_DIR, `${job.id}.mp4`);
+        const outOutputs = join(outputsDir, `${job.id}.mp4`);
+        const out = existsSync(outLocal) ? outLocal : (existsSync(outOutputs) ? outOutputs : null);
+        const od = dirname(String(job.outputPath || '')) || outputsDir;
+        let shotSrcs = [];
+        if (Array.isArray(job.shotOutputs) && job.shotOutputs.length === shots.length) {
+          const list = job.shotOutputs.map((o) => join(od, String((o && o.filename) || '')));
+          if (list.every((f) => f && existsSync(f))) shotSrcs = list;
+        }
+        if (!shotSrcs.length) {
+          try {
+            const prefix = `${job.id}_shot_`;
+            const split = readdirSync(outputsDir).filter((n) => n.startsWith(prefix) && /\.mp4$/i.test(n))
+              .sort((a, b) => Number(a.slice(prefix.length).replace(/\D+/g, '')) - Number(b.slice(prefix.length).replace(/\D+/g, '')))
+              .map((n) => join(outputsDir, n));
+            if (split.length === shots.length) shotSrcs = split;
+          } catch {}
+        }
+        const jt = Date.parse(job.finishedAt || job.startedAt || '') || 0;
+        const plan = [];
+        const usedCodes = new Set();
+        let ok = true;
+        for (let i = 0; i < shots.length; i += 1) {
+          const key = promptKey(shots[i].prompt);
+          if (!key || key.length < 40) { ok = false; break; }
+          const it = running.find((p) => {
+            if (usedCodes.has(p.code) || doneCodes.has(p.code)) return false;
+            const k = promptIdx.get(p.code);
+            if (!k) return false;
+            const head = Math.min(120, k.length, key.length);
+            if (key.slice(0, head) !== k.slice(0, head)) return false;
+            return Number(p.frames) === Number(shots[i].frames);
+          });
+          if (!it) { ok = false; break; }
+          const fm = mtimeMs(expectedFile(it.code, 'first'));
+          if (fm && jt && jt <= fm + 2000) { ok = false; break; }
+          usedCodes.add(it.code);
+          plan.push({ item: it, idx: i });
+        }
+        if (!ok || plan.length !== shots.length) continue;
+        let srcs = [];
+        if (shotSrcs.length === shots.length) srcs = plan.map((p) => shotSrcs[p.idx]);
+        else if (out) {
+          const allFrames = shots.map((sh) => Number(sh.frames));
+          const totalExp = allFrames.reduce((a, b) => a + b, 0);
+          const actual = probeFrameCount(out);
+          if (!Number.isFinite(actual) || Math.abs(actual - totalExp) > framesTolerance(totalExp)) continue;
+          const tmpDir = join(VIDEO_DIR, 'segments', '_split', `reconcile_retake_${String(job.id).slice(0, 8)}_${Date.now()}`);
+          mkdirSync(tmpDir, { recursive: true });
+          const tmpFiles = shots.map((sh, i2) => join(tmpDir, `${i2}.mp4`));
+          try { splitVideoByFrames(out, allFrames.map((f, i2) => ({ code: String(i2), frames: f })), tmpFiles); }
+          catch (e) { log(`批量一采孤兒 job ${String(job.id).slice(0, 8)} 切分失敗：${e.message}`); continue; }
+          srcs = plan.map((p) => tmpFiles[p.idx]);
+        } else continue;
+        let framesOk = true;
+        for (let k2 = 0; k2 < plan.length; k2 += 1) {
+          const fr = probeFrameCount(srcs[k2]);
+          const exp = Number(plan[k2].item.frames);
+          if (!Number.isFinite(fr) || Math.abs(fr - exp) > framesTolerance(exp)) { framesOk = false; break; }
+        }
+        if (!framesOk) continue;
+        changes.push(`批量一采重抽（孤兒 job ${String(job.id).slice(0, 8)} 已完成未回寫）→ ${plan.map((p) => p.item.code).join(',')} → done（重設審計 pending）`);
+        if (DRY) { for (const p2 of plan) doneCodes.add(p2.item.code); continue; }
+        plan.forEach((p2, k2) => {
+          const dst = expectedFile(p2.item.code, 'first');
+          copyFileSync(srcs[k2], dst);
+          try { const nowD = new Date(); utimesSync(dst, nowD, nowD); } catch {}
+          const fr = probeFrameCount(dst);
+          markDone(p2.item, 'first', {
+            file: dst, frames: Number.isFinite(fr) ? fr : Number(p2.item.frames), jobId: job.id,
+            origin: 'retakeBatch', why: '孤兒一采批量重抽 job 已完成未回寫', reconciled: 'orphanRetakeBatchJob',
+          });
+          doneCodes.add(p2.item.code);
+        });
+        const batchJobCopy = join(VIDEO_DIR, 'segments', `retake_first_reconciled_${String(job.id).slice(0, 8)}_job.mp4`);
+        try { if (out && !existsSync(batchJobCopy)) { mkdirSync(dirname(batchJobCopy), { recursive: true }); copyFileSync(out, batchJobCopy); } } catch {}
+      }
+    }
+  }
+
   // ── 規則 3：整段超分 job 已完成 → 按 frames 切回各鏡 ─────────────────────────
   const segments = state.segmentStages || {};
   for (const segId of Object.keys(segments)) {
