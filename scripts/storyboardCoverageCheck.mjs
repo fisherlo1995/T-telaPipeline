@@ -567,13 +567,13 @@ export function evaluateStoryboardCoverage(branchInput, opts = {}) {
         }
         const sumFrames = clips.reduce((n, c) => n + (Number(c.frames) || 0), 0);
         if (Number(r.expectedFrames) !== sumFrames) addOnce(fails, `T-007 母版報告 expectedFrames=${r.expectedFrames} ≠ 報告 clips 合計 ${sumFrames}`);
-        if (wbExpectedFrames && sumFrames !== wbExpectedFrames) addOnce(fails, `T-007 ${stage} 母版 clips 合計 ${sumFrames} 幀 ≠ 白模全集 ${wbExpectedFrames} 幀`);
+        if (wbExpectedFrames && sumFrames !== wbExpectedFrames) warnings.push(`T-007 ${stage} 母版 clips 合計 ${sumFrames} 幀 ≠ 白模全集 ${wbExpectedFrames} 幀（幀數差交 T-008 審計判，唔阻母版）`);
         const mf = probeFrameCount(masterFile);
         report.master.masterFrames = mf;
         if (!Number.isFinite(mf)) addOnce(fails, `T-007 ${stage} 母版無法 probe 幀數：${masterFile}`);
         else {
           if (Number(r.actualFrames) !== mf) addOnce(fails, `T-007 ${stage} 母版實測 ${mf} 幀 ≠ 報告 actualFrames ${r.actualFrames}`);
-          if (wbExpectedFrames && mf !== wbExpectedFrames) addOnce(fails, `T-007 ${stage} 母版實測 ${mf} 幀 ≠ 白模全集 ${wbExpectedFrames} 幀`);
+          if (wbExpectedFrames && mf !== wbExpectedFrames) warnings.push(`T-007 ${stage} 母版實測 ${mf} 幀 ≠ 白模全集 ${wbExpectedFrames} 幀（幀數差交 T-008 審計判，唔阻母版）`);
         }
       } catch (e) {
         addOnce(fails, `T-007 母版報告無法解析：${e.message}`);
