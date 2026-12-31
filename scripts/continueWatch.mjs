@@ -600,7 +600,7 @@ function decide(branch, cfg, ev, opts = {}) {
     const batch = s.batch || [...s.pendingAudit];
     const failedAudit = s.failedAudit || [];
     const badShots = s.badShots || [];
-    const passN = Math.max(0, (s.total || 0) - (s.pendingAudit || []).length - failedAudit.length - badShots.length);
+    const passN = Math.max(0, (s.total || 0) - (s.pendingAudit || []).length - failedAudit.length - badShots.length - (s.notProduced || []).length);
     const badTxt = (s.badShots || []).length
       ? `另有 ${s.badShots.length} 镜片段过期／作废（${s.badShots.map((b) => `${b.code}：${String(b.why).slice(0, 40)}`).join('；')}），请勿审计、需重抽。`
       : '';
