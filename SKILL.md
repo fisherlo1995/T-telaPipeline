@@ -262,7 +262,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
      → 同步 T-007 → 再次 `FileBatchUpload`＋`<RichMediaCard>` 發最新帶鏡號副本 `master_first_labeled.mp4`＋更新後逐鏡台詞表 → `gate.mjs deliver --stage review --url "<URL>"` → **發完即停、立即結束回覆**，等用戶回覆。循環直到用戶回覆「通過」。
 6. **用戶明確回覆「通過」後**：
    - 寫 `G-002/script.json` 嘅 `approval`：`{ "status": "approved", "approvedAt": "<ISO>", "note": "用戶看一采台詞審閱版（MP4＋逐鏡台詞）後明確回覆：<原文>" }`；重跑 `g-check-script.mjs` PASS；sync G-002。
-   - **返標準 T 流程**：Step 2 **T-008 逐鏡逐幀審計**（全片每鏡都要做，唔因為台詞審閱版已看片而豁免）→ Step 3 問題鏡重抽 → Step 4 `shotConcat --stage first --segment all`（**今次唔加 `--skipAuditGate`**）→ Gate 1 發帶鏡號副本 `master_first_labeled.mp4`＋`T-008\gate\first\gateReport.md`，等用戶當次明確「通過」→ 才 `shotQueue --approve first`＋`gate.mjs record --gate first` → Step 5 二采 → Gate 2 → Step 6 超分 → Gate 3 → Step 7 T-009。
+   - **返標準 T 流程**：Step 2 **T-008 逐鏡逐幀審計**（全片每鏡都要做，唔因為台詞審閱版已看片而豁免）→ Step 3 問題鏡重抽 → Step 4 `shotConcat --stage first --segment all`（**今次唔加 `--skipAuditGate`**）→ Gate 1 發帶鏡號副本 `master_first_labeled.mp4`＋`T-008\gate\first\gateReport.md`，等用戶當次明確「通過」→ 才 `shotQueue --approve first`＋`gate.mjs record --gate first` → Step 5 二采 →（二采全 PASS 自動）Step 6 超分 →（超分全 PASS 自動）Step 7 T-009 至最終預覽。
 ### Step 1.5 — 場景錨點檢查（生成前／任何重抽前，必做）
 
 依 `references/scene-anchor-and-spatial-continuity.md` 逐項核對，全部 OK 才可提交生成（任何一項 NG → 先修分鏡／提示詞／錨點，不要靠重抽碰運氣）：
