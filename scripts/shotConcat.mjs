@@ -333,15 +333,26 @@ try {
   expectedSec = expectedFrames / 24;
   // 2026-12-24 A/V 同步硬閘：concat -c copy 會把各鏡 AAC 的 priming/padding 逐鏡累加（本例 23 鏡漂移 18.5s），
   // 因此 copy 模式必須同時驗「音軌時長 == 影片時長」，否則改走逐鏡 trim/pad 的精準重新編碼。
-  const audioAligned = (out) => !audioFlags || Boolean(out && Number.isFinite(out.audioDuration) && out.audioDuration > 0
-    && Math.abs(out.audioDuration - expectedSec) <= 0.08 && Math.abs(out.duration - expectedSec) <= 0.08);
+  // 2027-01-01 音軌硬閘升級：唔再信容器 duration（唔計 AAC priming/padding 累加），改為解碼 PCM 數實樣本；
+  // 逐鏡 AAC priming/padding 累加（30 鏡約 +2.5s）→ copy 模式必然超出 0.05s 容差 → 自動改走逐鏡 atrim + 邊界淡化 + 一次性 AAC。
+  const decodedAudioSec = (file) => {
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '48000', '-f', 's16le', '-'], { windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
+    if (r.status !== 0 || !r.stdout) return NaN;
+    return r.stdout.length / 2 / 48000;
+  };
+  const audioAligned = (out, file) => {
+    if (!audioFlags) return true;
+    const dec = file ? decodedAudioSec(file) : NaN;
+    return Boolean(out && Number.isFinite(out.audioDuration) && out.audioDuration > 0
+      && Number.isFinite(dec) && Math.abs(dec - expectedSec) <= 0.05 && Math.abs(out.duration - expectedSec) <= 0.08);
+  };
   const tryCopy = () => {
     run('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', '-movflags', '+faststart', outVideo]);
     const out = probeMedia(outVideo);
-    return Boolean(out && (!Number.isFinite(out.frames) || out.frames === expectedFrames) && audioAligned(out));
+    return Boolean(out && (!Number.isFinite(out.frames) || out.frames === expectedFrames) && audioAligned(out, outVideo));
   };
   let ok = false;
-  if (!args.reencode) {
+  if (!args.reencode && !audioFlags) {
     try { ok = tryCopy(); } catch { ok = false; }
   }
   if (!ok) {
