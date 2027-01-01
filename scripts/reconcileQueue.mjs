@@ -86,8 +86,20 @@ function httpGetJson(url) {
 function normPrompt(s) {
   return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
+// 2027-01-01 修（孫悟空 6f4a9969 已完成但被 2e0e1175 擋住回寫）：舊版只取前 160 字做指紋，
+// 但同項目所有鏡共享同一段 Global language／CHARACTER LOCK 開頭 → 7 鏡武戲 running job 命中全部 29 鏡，
+// activeCodes 把已完成嘅 20 鏡文戲都當「有新 job 覆蓋中」→ reconcile 永遠唔回寫。
+// 改為用整份正規化提示詞比對（全等，或長文完整包含），唔再用短前綴。
 function promptKey(s) {
-  return normPrompt(s).slice(0, 160);
+  return normPrompt(s);
+}
+function promptsMatch(a, b) {
+  const x = normPrompt(a);
+  const y = normPrompt(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (x.length >= 500 && y.length >= 500 && (x.includes(y) || y.includes(x))) return true;
+  return false;
 }
 function loadPromptIndex(items) {
   const idx = new Map();
@@ -108,13 +120,11 @@ function activeCodesFromJobs(items, activeJobs, promptIdx) {
     const shots = Array.isArray(job.request?.shots) ? job.request.shots : [];
     const flat = shots.length ? shots : [{ prompt: job.request?.prompt || '' }];
     for (const sh of flat) {
-      const key = promptKey(sh.prompt);
-      if (key.length < 40) continue;
+      if (!normPrompt(sh.prompt)) continue;
       for (const item of items) {
         const want = promptIdx.get(item.code);
-        if (!want || want.length < 40) continue;
-        const head = Math.min(120, want.length, key.length);
-        if (key.slice(0, head) === want.slice(0, head)) codes.add(item.code);
+        if (!want) continue;
+        if (promptsMatch(sh.prompt, want)) codes.add(item.code);
       }
     }
   }
@@ -299,7 +309,7 @@ async function main() {
             if (taken.has(p.code)) return false;
             const k = promptIdx.get(p.code);
             if (!k) return false;
-            return key.includes(k.slice(0, 120)) || k.includes(key.slice(0, 120));
+            return promptsMatch(key, k);
           });
           if (!it) continue;
           const o = job.shotOutputs[i] || {};
@@ -388,10 +398,7 @@ async function main() {
         const hits = segItems.filter((it) => {
           const k = promptIdx.get(it.code);
           if (!k) return false;
-          return (job.request.shots || []).some((sh) => {
-            const key = promptKey(sh.prompt);
-            return key && (key.includes(k.slice(0, 120)) || k.includes(key.slice(0, 120)));
-          });
+          return (job.request.shots || []).some((sh) => promptsMatch(sh.prompt, k));
         }).length;
         if (hits < Math.ceil(segItems.length / 2)) {
           log(`段 ${segId}：job ${String(job.id).slice(0, 8)} 提示詞只對上 ${hits}/${segItems.length} 鏡，跳過`);
@@ -745,7 +752,7 @@ async function main() {
         const hits = segItems.filter((it) => {
           const k = promptIdx.get(it.code);
           if (!k) return false;
-          return shots.some((sh) => { const key = promptKey(sh.prompt); return key && (key.includes(k.slice(0, 120)) || k.includes(key.slice(0, 120))); });
+          return shots.some((sh) => promptsMatch(sh.prompt, k));
         }).length;
         if (hits < Math.ceil(segItems.length / 2)) continue;
         const jt = Date.parse(job.finishedAt || job.startedAt || '') || 0;
@@ -903,8 +910,7 @@ async function main() {
             if (pst.batchJobId && jid(pst.batchJobId) !== jid(job.id) && jid(pst.batchJobId) !== jid(pst.jobId)) return false;
             const k = promptIdx.get(p.code);
             if (!k) return false;
-            const head = Math.min(120, k.length, key.length);
-            if (key.slice(0, head) !== k.slice(0, head)) return false;
+            if (!promptsMatch(key, k)) return false;
             return Number(p.frames) === Number(shots[i].frames);
           });
           if (!it) { ok = false; break; }

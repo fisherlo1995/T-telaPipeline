@@ -305,6 +305,8 @@ function evaluateGenComplete(branch, state, stage) {
   if (!total) return { genDone: false, stage, total: 0, done: 0, reason: 'shotQueue 無鏡頭' };
   const jobIdx = telaJobIndex();
   let done = 0, latestShotMs = 0, sumFrames = 0;
+  let pendingAudit = 0;
+  const pendingCodes = [];
   const sigParts = [];
   for (const it of items) {
     const info = it.stages?.[stage] || {};
@@ -315,10 +317,24 @@ function evaluateGenComplete(branch, state, stage) {
       latestShotMs = Math.max(latestShotMs, real.mtime || 0, Date.parse(info.finishedAt || '') || 0);
       sigParts.push([it.code, info.jobId || '', info.frames ?? '', info.finishedAt || ''].join('|'));
       sumFrames += Number(info.frames) || 0;
+      // 2027-01-01 用戶定：同一階段分咗文戲／武戲兩批生成時，邊批先完成就先發「继续」做審計，唔使等另一批。
+      // 待審計＝真出片且 reconcile 已標審計 pending 嘅鏡；簽名用「全部已出片鏡」而唔係待審計集，
+      // 咁原對話開始審計、audit.status 由 pending 變 done 都唔會令簽名變 → 同一批只發一次。
+      if (String(info.audit?.status || '').toLowerCase() === 'pending') {
+        pendingAudit += 1;
+        pendingCodes.push(it.code);
+      }
     }
   }
-  const base = { stage, total, done, latestShotMs, sumFrames };
-  if (done !== total) return { ...base, genDone: false, reason: `鏡頭 ${done}/${total} 真正出片` };
+  const base = { stage, total, done, pendingAudit, pendingCodes, latestShotMs, sumFrames };
+  if (done !== total) {
+    // 部分完成批次：有已出片但仍未審計嘅鏡（例如孫悟空文戲 20 鏡 done、武戲 7 鏡仲 running）
+    if (done > 0 && pendingAudit > 0) {
+      const batchSig = `${stage}-batch-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}`;
+      return { ...base, genDone: false, genBatch: true, signature: batchSig, reason: `已完成批次 ${done}/${total} 真正出片（${pendingAudit} 鏡待審計；其餘 ${total - done} 鏡未出片）→ 先發「继续」審計已完成部分` };
+    }
+    return { ...base, genDone: false, reason: `鏡頭 ${done}/${total} 真正出片` };
+  }
   const sig = `${stage}-${createHash('sha256').update(sigParts.join('\n')).digest('hex').slice(0, 10)}`;
   return { ...base, genDone: true, signature: sig };
 }
@@ -589,6 +605,7 @@ function decide(branch, cfg, ev, opts = {}) {
   for (const st of STAGES_WATCH) {
     const g = ev.gen?.[st];
     if (g && g.genDone) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}` });
+    else if (g && g.genBatch && g.signature) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}（${g.pendingAudit} 鏡待審）`, partial: true, pendingAudit: g.pendingAudit, left: g.total - g.done });
   }
   if (ev.stages?.script && ev.stages.script.complete) {
     candidates.push({ stage: 'script', signature: ev.stages.script.signature, done: `${ev.stages.script.done}/${ev.stages.script.total}` });
@@ -620,8 +637,10 @@ function decide(branch, cfg, ev, opts = {}) {
     }
     out.action = 'send';
     out.prompt = prompt;
-    out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done, prompt };
-    out.reason = `${stageLabel(pending.stage)}生成完（${pending.done} 真正出片）→ 在原對話發一次「${prompt}」叫佢做 T-008 審計（之後 PASS 交付／FAIL 改上游重抽，由技能全自動）`;
+    out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done, prompt, partial: !!pending.partial };
+    out.reason = pending.partial
+      ? `${stageLabel(pending.stage)}已完成批次 ${pending.done} 真正出片（${pending.pendingAudit} 鏡待審計；其餘 ${pending.left} 鏡未出片）→ 唔等另一批，先喺原對話發一次「${prompt}」做 T-008 審計（全 PASS 交付／FAIL 改上游重抽；之後批次完成會再發）`
+      : `${stageLabel(pending.stage)}生成完（${pending.done} 真正出片）→ 在原對話發一次「${prompt}」叫佢做 T-008 審計（之後 PASS 交付／FAIL 改上游重抽，由技能全自動）`;
     return out;
   }
   // 2027-01-01：復活空轉缺口（SKILL 13.5／鐵則 20）——生成完已發過「继续」後，若原對話冇做審計／重抽／重拼、
