@@ -377,7 +377,10 @@ function fileSize(file) {
 
 function cmdRecord() {
   const gate = String(args.gate || '');
-  if (!GATES.includes(gate)) fail('--gate 必須是 first／second／upscale');
+  if (gate === 'second' || gate === 'upscale') {
+    fail(`2027-01-01 新流程：${STAGE_LABEL[gate]}（${gate}）已改為「自動關卡」，唔使 gate.mjs record——全鏡 T-008 PASS＋母版存在就自動接落去（可用 gate.mjs verify --gate ${gate} 核對；唔使等用戶通過）`);
+  }
+  if (gate !== 'first') fail('record 的 --gate 只接受 first（2027-01-01 新流程：只有 Gate 1 一采係要等用戶「通過」的人工 Gate；second／upscale 已改自動關卡）');
   const note = String(args.note || '').trim();
   if (!note) fail('record 必須加 --note "<用戶確認原文或摘要>"（禁止無確認自動通過）');
   const state = loadState();
@@ -387,42 +390,26 @@ function cmdRecord() {
   if (!existsSync(master)) fail(`找不到母版 ${master}：請先 shotConcat.mjs --folder "${branch}" --stage ${gate} --segment all`);
   // 目標分鏡全集覆蓋硬閘（2026-12-28 用戶定）：Gate 記錄前必須核完 T-003 全部鏡 → 白模全集 → 提示詞 → shotQueue → 母版；
   // 缺一鏡（例漏掉充電器內部 5 鏡）即不得記 Gate 通過。
-  // 白模只在一采強制；二采／超分沿用已批准上游，不重驗白模。
   const firstApprovedForCov = Boolean(state.approvals && state.approvals.first && state.approvals.first.approvedAt);
-  const cov = evaluateStoryboardCoverage(branch, { stage: gate, scope: 'all', skipWhitebox: gate !== 'first' || firstApprovedForCov, write: true });
+  const cov = evaluateStoryboardCoverage(branch, { stage: gate, scope: 'all', skipWhitebox: !firstApprovedForCov, write: true });
   if (cov.overall !== 'PASS') {
     fail(`目標分鏡全集覆蓋硬閘 FAIL（${gate}，見 T-008/storyboardCoverage_${gate}.json）：\n  - ${cov.fails.join('\n  - ')}`);
   }
 
-  if (gate === 'first' || gate === 'second') {
-    const v = checkoutApproval(state, gate);
-    if (!v.ok) fail(`shotQueue 的 ${STAGE_LABEL[gate]} 確認無效：${v.reason}。請先由 shotQueue.mjs --approve ${gate} --note "…" 記錄，再執行本 command。`);
-    const a = state.approvals[gate];
-    gates.gates[gate] = {
-      approvedAt: a.approvedAt, note: a.note, masterFile: a.masterFile || master,
-      masterFrames: a.masterFrames ?? null, masterSha256: a.masterSha256, shotDigest: a.shotDigest,
-      recordedAt: nowIso(), source: `shotQueue.approvals.${gate}`,
-    };
-  } else {
-    const c = stageCounts(state, 'upscale');
-    if (c.total === 0 || c.pass !== c.total) fail(`超分分鏡未全部 PASS（${c.pass}/${c.total}）${c.failCodes.length ? `：${c.failCodes.join(',')}` : ''}；不得記錄 Gate 3`);
-    const v2 = checkoutApproval(state, 'second');
-    if (!v2.ok) fail(`二采確認無效（${v2.reason}）；請先完成二采 Gate 再走超分 Gate`);
-    const sha = fileSha256(master);
-    const frames = (() => { const n = probeFrameCount(master); return Number.isFinite(n) ? n : (state.items || []).reduce((s, it) => s + Number(it.frames || 0), 0); })();
-    gates.gates.upscale = {
-      approvedAt: nowIso(), note, masterFile: master, masterFrames: frames,
-      masterBytes: fileSize(master), masterSha256: sha,
-      shotDigest: stageStateDigest(state, 'upscale'),
-      secondMasterSha256: state.approvals.second.masterSha256,
-      recordedAt: nowIso(), source: 'pipeline.gate.mjs record',
-    };
-  }
+  const v = checkoutApproval(state, gate);
+  if (!v.ok) fail(`shotQueue 的 ${STAGE_LABEL[gate]} 確認無效：${v.reason}。請先用戶回覆「通過」→ shotQueue.mjs --approve first --note "…" 記錄，再執行本 command。`);
+  const a = state.approvals[gate];
+  gates.gates[gate] = {
+    approvedAt: a.approvedAt, note: a.note, masterFile: a.masterFile || master,
+    masterFrames: a.masterFrames ?? null, masterSha256: a.masterSha256, shotDigest: a.shotDigest,
+    recordedAt: nowIso(), source: `shotQueue.approvals.${gate}`,
+  };
   gates.updatedAt = nowIso();
   writeFileSync(gateFile, `${JSON.stringify(gates, null, 2)}\n`, 'utf8');
   const g = gates.gates[gate];
   line(`[gate] ✓ 已記錄 ${STAGE_LABEL[gate]}（${gate}）確認：${g.approvedAt}｜note="${g.note}"｜masterSha256=${String(g.masterSha256).slice(0, 16)}…`);
   line(`[gate] 寫入：${gateFile}`);
+  line('[gate] 下一步（2027-01-01 新流程）：二采自動開始 —— shotQueue.mjs --folder "<分支>" --stage second --auto → 逐鏡 T-008 審計 → 全 PASS → shotConcat --stage second --segment all → 直接 shotQueue --stage upscale --auto（唔使等用戶）');
 }
 
 function cmdVerify() {
@@ -435,17 +422,42 @@ function cmdVerify() {
     if (!GATES.includes(t)) fail(`未知 gate：${t}`);
     const v = verifyGate(state, gates, t);
     if (!v.ok) allOk = false;
-    line(`${STAGE_LABEL[t]}（${t}）：${v.ok ? 'OK' : 'FAIL'}${v.ok ? `｜${v.approvedAt}｜note="${v.note}"` : `｜${v.reason}`}`);
+    if (t === 'first') {
+      line(`${STAGE_LABEL[t]}（${t}，人工 Gate）：${v.ok ? 'OK' : 'FAIL'}${v.ok ? `｜${v.approvedAt}｜note="${v.note}"` : `｜${v.reason}`}`);
+    } else {
+      line(`${STAGE_LABEL[t]}（${t}，自動關卡・免人工確認）：${v.ok ? `OK｜母版 ${v.masterFile}${v.masterFrames ? `｜${v.masterFrames} 幀` : ''}` : `未通過｜${v.reason}`}`);
+    }
   }
   if (!allOk) process.exit(1);
 }
 
 function cmdRevoke() {
   const gate = String(args.gate || '');
-  if (!GATES.includes(gate)) fail('--gate 必須是 first／second／upscale');
+  if (!GATES.includes(gate)) fail('--gate 必須是 first');
   const gates = loadGates();
-  if (gates.gates[gate]) { delete gates.gates[gate]; gates.updatedAt = nowIso(); writeFileSync(gateFile, `${JSON.stringify(gates, null, 2)}\n`, 'utf8'); line(`[gate] 已撤銷 gateApprovals.json 的 ${gate} 記錄（shotQueue approvals 不受影響；first/second 請由 shotQueue 處理）`); }
+  if (gates.gates[gate]) { delete gates.gates[gate]; gates.updatedAt = nowIso(); writeFileSync(gateFile, `${JSON.stringify(gates, null, 2)}\n`, 'utf8'); line(`[gate] 已撤銷 gateApprovals.json 的 ${gate} 記錄（shotQueue approvals 不受影響；first 請由 shotQueue 處理）`); }
   else line(`[gate] gateApprovals.json 沒有 ${gate} 記錄（無需撤銷）`);
+}
+
+// 用戶回覆「通過／交付／成片」後記錄：只在最終預覽（deliver --stage final）已交付時可用；
+// 之後代理用「本機檔案路徑＋env_id」的 <RichMediaCard> 發乾淨冇鏡號母版 T-009\final_master.mp4。
+function cmdAccept() {
+  const note = String(args.note || '').trim();
+  if (!note) fail('accept 必須加 --note "<用戶原文>"（例：通過／交付／成片）');
+  const d = loadDeliveries();
+  const rec = d.deliveries?.final;
+  if (!rec) fail('尚未有最終預覽交付紀錄（deliveries.final 不存在）：請先發最終預覽（超分帶鏡號副本＋帶 BGM 帶鏡號副本＋封面＋報告）並跑 gate.mjs deliver --stage final');
+  const master = deliverTarget('final');
+  if (!existsSync(master)) fail(`找不到成片母版 ${master}`);
+  const sha = fileSha256(master);
+  if (rec.sha256 !== sha) fail('最終預覽已失效（final_master.mp4 內容已變，sha256 不同）：請重新發最終預覽並 deliver --stage final 再等用戶確認');
+  rec.userApproved = { at: nowIso(), note };
+  rec.awaiting = 'user-approved';
+  d.updatedAt = nowIso();
+  writeFileSync(deliveryFile, `${JSON.stringify(d, null, 2)}\n`, 'utf8');
+  line(`[gate] ✓ 已記錄用戶確認（通過／交付／成片）：${rec.userApproved.at}｜note="${note}"｜成片 sha256=${sha.slice(0, 16)}…`);
+  line(`[gate] 下一步：用「本機檔案路徑＋env_id」嘅 <RichMediaCard> 發乾淨冇鏡號母版：${master}（先 manage_environment get_current 取當前 project_directory 並 copy 入去；唔可以用 aka.doubaocdn.com URL）`);
+  line(`[gate] 寫入：${deliveryFile}`);
 }
 
 // 2026-12-30 用戶定：所有交付都用帶鏡號審閱副本（畫面左上角燒錄鏡號）；母版本體保持乾淨。
