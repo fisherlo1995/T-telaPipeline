@@ -87,7 +87,7 @@ function sendContinueToConversation(branch, cfg) {
   const cliLine = [q(process.execPath), q(cliEntry()), ...cliArgs.map(q)].join(' ');
   const wd = cfg.workdir && fs.existsSync(cfg.workdir) ? cfg.workdir : ROOT;
   try { fs.writeFileSync(logFile, `[autoRetry ${new Date().toISOString()}] SEND continue -> conv ${convId}\r\n`); } catch {}
-  const body = ['@echo off', 'cd /d ' + wd, `${cliLine} >> "${logFile}" 2>&1`, ''].join('\r\n');
+  const body = ['@echo off', 'cd /d "' + wd + '"', `${cliLine} >> "${logFile}" 2>&1`, ''].join('\r\n');
   fs.writeFileSync(cmdFile, body);
   execFileSync('wscript.exe', ['//B', '//Nologo', LAUNCH_VBS, cmdFile], { windowsHide: true, timeout: 20000 });
   return { ok: true, cmdFile, logFile, convId, prompt };
@@ -130,7 +130,7 @@ function log(msg) {
   try { fs.mkdirSync(STATE_DIR, { recursive: true }); fs.appendFileSync(LOG_FILE, line + '\n'); } catch {}
   if (!argv.includes('--silent')) console.log(line);
 }
-function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
+function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } }
 function writeJsonAtomic(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}`;
