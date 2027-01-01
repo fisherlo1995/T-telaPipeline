@@ -166,6 +166,9 @@ function deliveryState(stage) {
 function deliveryLine(stage) {
   const dv = deliveryState(stage);
   if (dv.state === 'delivered') {
+    if (stage === 'final' && dv.rec.userApproved) {
+      return `交付：最終預覽已發送 ${dv.rec.deliveredAt}｜用戶已於 ${dv.rec.userApproved.at} 回覆「通過／交付／成片」（note="${String(dv.rec.userApproved.note || '').slice(0, 60)}"）→ 已／要發乾淨冇鏡號母版 T-009\\final_master.mp4（本機路徑＋env_id RichMediaCard）`;
+    }
     const rep = (dv.rec.reports || []).filter((r) => r && r.file && existsSync(r.file));
     const repTxt = rep.length ? `｜報告 ${rep.length} 份（${rep.map((r) => r.file.split(/[\\/]/).pop()).join('、')}）` : '｜⚠ 報告檔未找到（回覆正文要有完整交付摘要）';
     const copyName = dv.rec.displayFile ? dv.rec.displayFile.split(/[\\/]/).pop() : '';
@@ -207,29 +210,37 @@ function checkoutApproval(state, gate) {
   return { ok: true, approvedAt: a.approvedAt, note: a.note, masterFrames: a.masterFrames, masterSha256: sha };
 }
 
-function checkUpscaleApproval(state, gates) {
-  const g = gates.gates?.upscale;
-  if (!g) return { ok: false, reason: '尚未記錄 Gate 3（超分）確認：gateApprovals.json gates.upscale 不存在' };
-  const master = fullMasterFile(t7, 'upscale');
-  if (!existsSync(master)) return { ok: false, reason: `找不到母版 ${master}` };
-  const sha = fileSha256(master);
-  if (g.masterSha256 !== sha) return { ok: false, reason: '超分確認已失效：master_upscale.mp4 內容已變（sha256 不同）' };
-  if (state) {
-    if (state.approvals?.second?.masterSha256 && g.secondMasterSha256 !== state.approvals.second.masterSha256) {
-      return { ok: false, reason: '超分確認已失效：二采確認已變更（approvals.second.masterSha256 不同）' };
-    }
-    if (g.shotDigest !== stageStateDigest(state, 'upscale')) {
-      return { ok: false, reason: '超分確認已失效：超分分鏡檔案／job 已改動' };
-    }
-    const c = stageCounts(state, 'upscale');
-    if (c.pass !== c.total || c.total === 0) return { ok: false, reason: `超分分鏡未全部 PASS（${c.pass}/${c.total}）` };
+// 2027-01-01 用戶新流程：二采／超分唔再係人工 Gate——唔使 approvals／gateApprovals 記錄。
+// 「自動關卡」通過條件＝全鏡 done（檔案存在）＋全鏡 T-008 審計 PASS＋母版存在且 mtime 唔早於最新鏡頭檔案。
+// 二采通過 → 直接 shotQueue --stage upscale --auto；超分通過 → 直接 T-009 後期。
+function autoStageCheck(state, stage) {
+  if (!state) return { ok: false, reason: 'shotQueue.json 不存在' };
+  const c = stageCounts(state, stage);
+  if (c.total === 0) return { ok: false, reason: '冇鏡頭' };
+  if (c.done !== c.total) return { ok: false, reason: `${STAGE_LABEL[stage]}未全部生成（done ${c.done}/${c.total}）` };
+  if (c.pass !== c.total) {
+    return { ok: false, reason: `${STAGE_LABEL[stage]} T-008 審計未全 PASS（${c.pass}/${c.total}${c.failCodes.length ? `；待重做 ${c.failCodes.join(',')}` : ''}）` };
   }
-  return { ok: true, approvedAt: g.approvedAt, note: g.note, masterFrames: g.masterFrames, masterSha256: sha };
+  const master = fullMasterFile(t7, stage);
+  if (!existsSync(master)) return { ok: false, reason: `${STAGE_LABEL[stage]}母版 master_${stage}.mp4 未合成（請 shotConcat --stage ${stage} --segment all）` };
+  let latestShot = 0;
+  for (const it of state.items || []) {
+    const f = it.stages?.[stage]?.file;
+    try { if (f && existsSync(f)) latestShot = Math.max(latestShot, statSync(f).mtimeMs); } catch {}
+  }
+  let masterMtime = 0;
+  try { masterMtime = statSync(master).mtimeMs; } catch {}
+  if (masterMtime + 3000 < latestShot) {
+    return { ok: false, reason: `${STAGE_LABEL[stage]}母版早於最新鏡頭（分鏡重抽後未重拼；請 shotConcat --stage ${stage} --segment all）` };
+  }
+  let masterFrames = null;
+  try { const n = probeFrameCount(master); if (Number.isFinite(n) && n > 0) masterFrames = n; } catch {}
+  return { ok: true, auto: true, masterFile: master, masterFrames };
 }
 
 function verifyGate(state, gates, gate) {
-  if (gate === 'first' || gate === 'second') return checkoutApproval(state, gate);
-  if (gate === 'upscale') return checkUpscaleApproval(state, gates);
+  if (gate === 'first') return checkoutApproval(state, gate);
+  if (gate === 'second' || gate === 'upscale') return autoStageCheck(state, gate);
   return { ok: false, reason: `未知 gate：${gate}` };
 }
 
