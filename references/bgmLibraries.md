@@ -1,5 +1,7 @@
 # 免費商用／CC 音樂素材庫搜尋、下載與替換 Gate（T-009，2026-12-24 調研；2026-12-24 改為「先選 B，所選 B 有版權才替換」＋「先素材庫、後 AI」順序 Gate）
 
+> **⚠ 2027-01-01 新流程覆寫（v2.9.1）**：素材庫替換（L*）同 AI 同風格替換（R*）**由代理自己揀、唔停等用戶**——`selected-status` exit 3（needsFallback）時，代理先睇素材庫 L* 結果自己揀一條 `apply-choice --choice L#`；素材庫 0 結果才 AI 生成 R* 自己 `apply-ai`；之後 `bgmResearch.py --stage previews` → `--stage approve --choice B# --userReply "<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>"`。下文「用 present_files 發 L*／R* 畀用戶選、等用戶明確回覆」字句新流程**一律唔用**。授權／CC BY attribution 照寫入 `bgmCoverReport.md`。
+
 > 重要法律用語：網上所說「無版權音樂」多半不是真的沒有著作權，而是作者以 CC0／公共領域／CC-BY／平台授權容許免費使用；免版稅（royalty-free）亦不等於免費或無條件。**每個檔案下載前必須以該曲目詳情頁當下的授權為準**；只准下載可商用且允許改作／影片同步的曲目（CC0、PDM、CC BY、Pixabay Content License、Mixkit Stock Music Free License），**CC BY-NC、CC BY-ND、Sampling+ 一律不可下載或混入成片**。CC-BY 必須保留署名（技能會寫入 `bgmLibrarySearch.json`、`bgmLibrarySearch.md`、`bgmCoverReport.md` 及發布文案附註）。
 
 ## 1. 已整合的素材庫（registry：`references/bgmLibraries.json`）

@@ -1,5 +1,7 @@
 # T-009 配樂總綱與 Cue 提示詞（電影級配樂蒸餾）
 
+> **2027-01-01 新流程覆寫**：T-009 由超分全 PASS 自動觸發、全程唔停；`bgmResearch.py --stage previews` 後由代理自己揀 B# 並 `--stage approve --choice <B#> --userReply "<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>"`（needsFallback 自己揀 L*／R*），唔使發 MP3 畀用戶、唔使等用戶回覆；下文凡「發全部 MP3 給用戶試聽／用戶明確回覆選定」字句一律唔用（`status=approved`＋`userApproval.approved=true` 校驗照舊）。
+
 > **僅在 BGM 0 號決策 Gate 決定「另配 BGM」時使用（2026-12-29）**：若步驟 0 判定保留原聲不加 BGM（原片無 BGM 且用戶未要求另配），跳過本文件與 `bgmCompose.py`／合成／混音／母帶，直接以已批准畫面超分母版為 `final_master.mp4`。
 
 > 蒸餾自 `参考SKILLS/電影級配樂.md`（20 年經驗配樂工程／AI 音樂提示詞架構師）與 `参考SKILLS/电影配乐与声音设计工具/`（film-scoring-workflow／music-control-vocabulary／sound-design-and-mix／ai-music-prompting）。

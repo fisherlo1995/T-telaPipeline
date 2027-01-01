@@ -1,5 +1,7 @@
 # T-009 熱門 BGM 網上調研、4 個完整 MP3 試聽與用戶批准（先調研→試聽→批准→合成）
 
+> **⚠ 2027-01-01 新流程覆寫（v2.9.1｜優先於下文全部舊字句）**：T-009 由超分全 PASS 自動觸發、全程唔停。**BGM 試聽 Gate 唔再停等用戶**——`previews` exit 0 後由代理按貼合度／卡點可控性自己揀最合 B#（唔使 `present_files` 發全部 B 候選畀用戶、唔使等回覆），直接 `bgmLibrary.py --stage selected-status --choice B#`：exit 0 → `bgmResearch.py --stage approve --choice B# --userReply "<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>"`；exit 3 → 代理自己揀素材庫 L*（`apply-choice`）或 AI R*（`apply-ai`）套用 → `previews` → `approve`。`bgmCompose.py` 的 `status=approved`＋`userApproval` 校驗照舊。所選理由同 `userReply` 照寫入 `bgmResearch.json`／`bgmCoverReport.md`。下文「必須發 ≥4 MP3 畀用戶試聽／等用戶明確選定 B#／發完停下」一律以本覆寫為準。
+
 > **BGM 0 號決策 Gate（2026-12-29 用戶定，先於本文件全部流程）**：T-009 第一步先掃描**所有** `R-*` 目錄（不只 `R-001`，本專案原片在 `R-002`）判定原片有無 BGM，先問用戶／按明確指示分流。**原片無 BGM 且用戶未要求另配→保留原聲、跳過本文件全部 BGM 調研／試聽／合成／混音／母帶**：`T-009\final_master.mp4` 直接 `Copy-Item` 自已批准畫面母版（如 `T-007\master_upscale.mp4`，核 SHA-256 相同），不重編碼，報告如實量測原母版 LUFS／TP／LRA 並註明未母帶。只有決定另配 BGM 才適用以下「不可跳過調研」鐵則；若 BGM 後來撤回，清除文案／publish 的 BGM 曲名、作者、CC BY attribution、素材來源並重建發布包。
 > **鐵則（用戶 2026-12-24 定；僅限已決定配 BGM 的分支）**：BGM 必須先上網調研熱門且符合本片的候選；調研完成後，**必須把至少 4 個「完整 BGM」MP3 檔案全部發給用戶試聽選擇；只有用戶明確回覆選定／通過後，才可記錄批准並進行合成／混音**。不可跳過調研，也不可在用戶未批准前偷跑 `bgmCompose.py` 或任何合成步驟。
 > 有原視頻（R 系列改編的來源片）可作參考：先看原片 BGM 情緒、節奏、BPM、樂器、聲音設計與卡點，再說明如何參考；**只作風格／節奏／結構參考，未經授權不得直接抄用原音軌或熱門歌曲音軌**。

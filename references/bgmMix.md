@@ -1,5 +1,7 @@
 # T-009 用 ffmpeg 混入 BGM
 
+> **2027-01-01 新流程覆寫**：T-009 由超分全 PASS 自動觸發、全程唔停；BGM 試聽／L*／R* 由代理自己揀，`bgmResearch.py --stage approve --choice <B#> --userReply "<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>"`；下文凡「用 present_files 發全部 ≥4 個 MP3 畀用戶試聽／等用戶明確回覆選定」字句一律唔用（`status=approved`＋`userApproval.approved=true` 校驗照舊）。
+
 > **僅在 BGM 0 號決策 Gate 決定「另配 BGM」時執行（2026-12-29）**：原片無 BGM 且用戶未要求另配→跳過本文件、`prepareBgmMix.py`、`mixBgm.py`、`masterAudio.py`，`final_master.mp4` 直接複製已批准畫面母版（如 `master_upscale.mp4`，SHA-256 相同），報告如實量測 LUFS／TP 並註明未母帶；若 BGM 被撤回，回退無 BGM 母版並清除文案／publish 的 BGM attribution 後重建發布包。
 > T-009 的 BGM 加入一律使用 ffmpeg：先由 `prepareBgmMix.py` 產生 `bgmMixPlan.json`（段落時間碼、音量、淡入淡出、輸出檔），再用 `mixBgm.py` 依計畫把各段 BGM 混入成片原聲。
 > 不依賴任何外部剪輯工具或插件；Windows 本機可直接執行。
