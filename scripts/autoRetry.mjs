@@ -275,11 +275,9 @@ async function scan() {
           if (ageSec < QUIET_SEC) {
             log(`· ${branch}／${STAGE_LABEL[stage]}：${retryable.length} 鏡 failed，${ageSec}s 前剛失敗 → 等（門檻 ${QUIET_SEC}s）`);
           } else {
-            const gate = stageGateReason(branch, queue, stage === 'first' ? 'first' : 'first');
-            // 二采／超分逐鏡重抽要 approvalGate 上一階段（shotQueue 明確檢查）；第一階段靠 whiteboxGateReason
-            const prevGate = stage === 'first' ? gate : stageGateReason(branch, queue, stage);
-            if (prevGate) {
-              log(`· ${branch}／${STAGE_LABEL[stage]}：${prevGate} → 唔重投`);
+            const stageGate = stageGateReason(branch, queue, stage);
+            if (stageGate) {
+              log(`· ${branch}／${STAGE_LABEL[stage]}：${stageGate} → 唔重投`);
             } else {
               const codes = retryable.map((f) => f.code).sort();
               const sig = `${stage}:${codes.join(',')}`;
