@@ -183,7 +183,7 @@ function failedCodes(queue, stage) {
     const st = it.stages && it.stages[stage];
     if (!st) continue;
     if (HIDDEN.includes(st.status)) busy = true;
-    if (st.status === 'failed') failed.push({ code: it.code, at: st.finishedAt || st.submittedAt || null, batchJobId: st.batchJobId || null });
+    if (st.status === 'failed') failed.push({ code: it.code, at: st.finishedAt || st.submittedAt || null, jobId: st.jobId || st.batchJobId || null, batchJobId: st.batchJobId || null });
   }
   return { failed, busy };
 }
@@ -205,9 +205,39 @@ function failedSegments(queue, stage) {
     const segItems = items.filter((it) => it.segmentId === segId);
     if (!segItems.length) continue;
     if (segItems.some((it) => it.stages?.[stage]?.status === 'done')) { skipped.push(segId); continue; }
-    failed.push({ segId, at: c.finishedAt || c.submittedAt || null });
+    failed.push({ segId, at: c.finishedAt || c.submittedAt || null, jobId: c.jobId || null });
   }
   return { failed, skipped, busy };
+}
+
+// 同一失敗 job 嘅指紋（jobId＋失敗時間）；用嚟分辨「同一單停手後原對話手動重投再失敗」＝新一輪
+function failedJobKey(failed) {
+  return failed.map((f) => `${f.code}@${f.jobId || f.batchJobId || ''}@${f.at || ''}`).sort().join('|');
+}
+function segmentJobKey(seg) {
+  return `seg:${seg.segId}@${seg.jobId || ''}@${seg.at || ''}`;
+}
+
+// 失敗已過去（該簽名全部鏡已 done／段已完成）→ 清走舊記錄，下一輪再有新失敗由 0 計次
+function cleanupDoneAttempts(branch, queue, stage, state) {
+  const att = state.branches[branch]?.attempts;
+  if (!att) return;
+  let dirty = false;
+  for (const sig of Object.keys(att)) {
+    let done = false;
+    if (sig.startsWith(`${stage}:`)) {
+      const codes = sig.slice(stage.length + 1).split(',').filter(Boolean);
+      done = codes.length > 0 && codes.every((c) => {
+        const it = (Array.isArray(queue.items) ? queue.items : []).find((x) => x.code === c);
+        return it?.stages?.[stage]?.status === 'done';
+      });
+    } else if (sig.startsWith(`seg:${stage}:`)) {
+      const segId = sig.slice(`seg:${stage}:`.length);
+      done = queue.segmentStages?.[segId]?.[stage]?.status === 'done';
+    }
+    if (done) { delete att[sig]; dirty = true; }
+  }
+  if (dirty && !DRY) writeJsonAtomic(STATE_FILE, state);
 }
 
 function newestFailureAt(failed) {
