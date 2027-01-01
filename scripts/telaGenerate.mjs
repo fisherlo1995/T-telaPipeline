@@ -159,10 +159,11 @@ function helpText() {
   --refs <檔案1,檔案2,...>      單鏡重抽或舊式同段共用時指定參考圖（最多 9 張，依 <Picture 1..K> 順序）；整段 storyboard 的逐鏡 refs 寫在 shots[].refs
   --plan <subShotPlan.json>     人臉修復必填：只修計畫內的問題分鏡區間（每鏡必須 <60 秒），再合成回原成片（其餘保留、音軌對齊）
   --projectDir <資料夾>        分支／輸出根目錄；預設由素材資料夾自動推斷，產物存到 <projectDir>/T-007 並產生 HTML 報告
-  --audio <generate|forced|none> 輸出音軌模式，預設 generate
+  --audio <generate|forced|none|WAV路徑[:start-end]> 輸出音軌模式，預設 generate；自訂 WAV（可帶 :0.708s-1.868s 對話鎖窗）＝方法層「先出配音再驅動口型」外部驅動音軌（TTS-first；引擎原生 partial dialogue lock）
   --upscalerModel <模型>       超分模型，預設 relayvsr-x2
   --url <http://127.0.0.1:3002> Tela WebUI 位址
   --pollMs <3000>              輪詢間隔毫秒
+  --queue-only                 抽卡／試片／成片提交 TELA job 後即回（印出 jobId，不等待生成）；由 continueWatch 完成通知接手
   --generateMissing            素材缺失且已獲使用者同意時，以 T-004 提示詞（H3-Image）生成缺失素材
   --generateAssets <C01,SC01>  搭配 --generateMissing，只生成指定 T-004 資產
   --faceFix                    （已停用）只准用 人臉修復 --plan 指定問題分鏡，禁止自動整片修臉
@@ -527,9 +528,17 @@ function normalizeOptions(raw, command, positional) {
     }
     duration = numberOption(raw.duration, '--duration', { min: 0.2 });
   }
-  const audioMode = String(raw.audio ?? DEFAULTS.audioMode);
+  let audioMode = String(raw.audio ?? DEFAULTS.audioMode);
   if (!['generate', 'forced', 'none'].includes(audioMode)) {
-    throw new Error(`選項 --audio 無效：${audioMode}（可用 generate／forced／none）`);
+    // 方法層（TTS-first）：允許自訂 WAV 作外部驅動配音，可帶引擎原生對話鎖窗 :<start>-<end>（s／ms）
+    const m = /^(.*):(\d+(?:\.\d+)?(?:s|ms))-(\d+(?:\.\d+)?(?:s|ms))$/i.exec(audioMode);
+    const rawAudioPath = m ? m[1] : audioMode;
+    if (!rawAudioPath.trim()) throw new Error(`選項 --audio 無效：${audioMode}（可用 generate／forced／none 或 WAV 路徑[:start-end]）`);
+    const audioPath = resolve(process.cwd(), rawAudioPath);
+    if (!existsSync(audioPath)) throw new Error(`--audio 找不到自訂配音檔：${audioPath}`);
+    if (extname(audioPath).toLowerCase() !== '.wav') throw new Error(`--audio 自訂配音只接受 WAV：${audioPath}`);
+    audioMode = `${audioPath}${m ? `:${m[2]}-${m[3]}` : ''}`;
+    console.log(`[plan] 外部配音驅動（方法層 TTS-first）：${audioMode}`);
   }
   // FL2VA 已移除：明確拒絕舊參數，避免誤用造成人物嚴重漂移
   if (raw.fl2va !== undefined || String(raw.mode ?? '').toLowerCase() === 'fl2va') {
@@ -646,6 +655,8 @@ function normalizeOptions(raw, command, positional) {
     temporal,
     // 生成完成後自動執行 T-008 證據準備（預設開啟）
     autoAudit: raw.noAutoAudit ? false : true,
+    // 2027-01-02 用戶定：提交 TELA job 後即回（唔守住個 turn 等生成）；生成完成由 continueWatch 原對話發「继续」
+    queueOnly: Boolean(raw['queue-only'] || raw.queueOnly),
     dryRun: Boolean(raw.dryRun),
     allowMock: Boolean(raw.allowMock),
     url: raw.url ? String(raw.url).replace(/\/$/, '') : DEFAULT_URL,
@@ -2178,6 +2189,10 @@ async function runGenerate(command, opts, baseUrl) {
     body: JSON.stringify(request),
   });
   console.log(`[submit] 已建立任務 ${job.id}（狀態：${job.status}）`);
+  if (opts.queueOnly) {
+    console.log(`[queue-only] 已提交即回，不等待生成：jobId=${job.id} output=${job.outputFilename || job.outputPath || ''}`);
+    return;
+  }
   const finished = await waitForJob(baseUrl, job.id, opts.pollMs);
   const project = saveProjectOutputs(opts, finished);
   printResult(baseUrl, finished, project);

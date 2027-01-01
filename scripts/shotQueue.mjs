@@ -26,7 +26,7 @@
 //   node shotQueue.mjs --folder "<分支目錄>" --auditStatus
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import {
   STAGES, STAGE_SUFFIX, STAGE_LABEL, T007_SCRIPTS, T008_SCRIPTS, blankStage, blankSegmentStage, MAX_SEGMENT_SHOTS, partitionShots, FPS,
   loadQueueState, saveQueueState, probeFrameCount, probeMedia, extractFirstFrame, extractLastFrame,
@@ -69,6 +69,7 @@ if (args.help) {
   console.log('  T-008 審計後單鏡時域去拖影修復（僅一采）：--stage first --code <鏡> --force --temporal [auto_adaptive_4x|auto_adaptive_3x|auto_adaptive_2x|full_2x|full_3x|full_4x] [--temporalSteps 1|2] [--temporalModel <stem>]');
   console.log('    僅限「快速運鏡／快速動作」造成的殘影／拖影／鬼影；爆炸／煙塵／粉塵／粒子／火光／碎片／CG 等 VFX 特效鏡頭一律拒絕（detectVfxPrompt 守衛）→ 特效問題改普通一采重抽（不帶 --temporal）');
   console.log('    流程：剪出問題鏡頭→分離畫面/原音軌（保留原音軌）→只修畫面→修復畫面時長對齊原音軌→合成→才交付／拼接（見 temporalAv.mjs）');
+  console.log('  方法層（TTS-first）：--stage first --code <單鏡> --force --audio <wav路徑[:start-end]> → 先出配音，再經 TELA 原生 --audio partial dialogue lock 鎖定該段配音驅動口型（只限一采單鏡重抽，不可與 --auto／--temporal 同用）');
   process.exit(0);
 }
 const branch = args.folder ? resolve(process.cwd(), String(args.folder)) : undefined;
@@ -883,6 +884,7 @@ function applyPerShotResult(item, stage, parsed, savedPath, meta = {}) {
     finishedAt: nowIso(),
     anchorFirst: meta.anchorFirst || null,
     anchorLast: meta.anchorLast || null,
+    ...(meta.audioDrive ? { audioDrive: meta.audioDrive } : {}),
     ...(meta.repair ? { repair: meta.repair } : {}),
   };
   if (stage === 'first') invalidateFirstShotOnly(item);
@@ -1118,11 +1120,12 @@ async function generatePerShot(item, stage, opts = {}) {
       '--promptFile', promptFile,
       ...(npFile ? ['--negativePromptFile', npFile] : []),
       ...(refs.length ? ['--refs', refs.join(',')] : []),
+      ...(audioDrive ? ['--audio', audioDrive.audioArg] : []),
       ...firstFrameArgs,
       ...temporalArgs,
       '--noAutoAudit',
     ];
-    log(`一采 單鏡重抽 ${item.code}（${item.shotId}）：${item.frames} 幀／${item.alignedSec}s，${refs.length} 張參考圖【審計後問題鏡，${temporalRepair ? `時域去拖影修復 motion=${temporal}` : '雙錨'}】`);
+    log(`一采 單鏡重抽 ${item.code}（${item.shotId}）：${item.frames} 幀／${item.alignedSec}s，${refs.length} 張參考圖【審計後問題鏡，${temporalRepair ? `時域去拖影修復 motion=${temporal}` : audioDrive ? `方法層 TTS-first 外部配音驅動 ${audioDrive.window || '整段'}` : '雙錨'}】`);
     const run = await runTela(genArgs, (jobId) => {
       stageInfo.pendingRetakeJobId = jobId;
       stageInfo.pendingRetakeAt = nowIso();
@@ -1158,6 +1161,7 @@ async function generatePerShot(item, stage, opts = {}) {
       anchorFirst: prevAnchor || null,
       anchorLast: nextAnchor || null,
       actualFrames: avMux ? avMux.framesAfter : repairedFrames,
+      ...(audioDrive ? { audioDrive } : {}),
       ...(temporalRepair ? { repair: {
         kind: 'temporalUpscaler', motion: temporal, steps: args.temporalSteps !== undefined ? Number(args.temporalSteps) : 2, model: args.temporalModel ? String(args.temporalModel) : 'default',
         ...(avMux && avSource ? { av: {
@@ -1374,6 +1378,20 @@ if (queueOnly) {
 if (temporal !== undefined) {
   if (stage !== 'first') fail(`--temporal 時域去拖影僅支援 --stage first --code <鏡> --force 單鏡修復（引擎守衛禁止與${STAGE_LABEL[stage]}同用）`);
   if (!explicit || !force) fail('--temporal 時域去拖影只作 T-008 審計後單鏡修復：請用 --stage first --code <鏡> --force --temporal [motion]');
+}
+// 方法層（TTS-first）：外部驅動配音只限一采單鏡重抽，防止誤套用於多鏡／下游
+let audioDrive = null;
+if (args.audio !== undefined) {
+  const audioRaw = String(args.audio);
+  if (stage !== 'first' || !explicit || !force || explicitCodes.length !== 1 || auto || temporal !== undefined) {
+    fail('--audio（外部驅動配音）只支援 --stage first --code <單鏡> --force 單鏡重抽，且不可與 --auto／--temporal／多鏡同用');
+  }
+  const m = /^(.*):(\d+(?:\.\d+)?(?:s|ms))-(\d+(?:\.\d+)?(?:s|ms))$/i.exec(audioRaw);
+  const audioPath = resolve(process.cwd(), m ? m[1] : audioRaw);
+  if (!existsSync(audioPath)) fail(`--audio 找不到驅動配音檔：${audioPath}`);
+  if (extname(audioPath).toLowerCase() !== '.wav') fail(`--audio 驅動配音只接受 WAV（48kHz 單聲道）：${audioPath}`);
+  audioDrive = { audioArg: `${audioPath}${m ? `:${m[2]}-${m[3]}` : ''}`, audioFile: audioPath, window: m ? `${m[2]}-${m[3]}` : null };
+  log(`方法層 TTS-first：外部配音驅動 ${audioPath}${m ? `（對話鎖窗 ${m[2]}-${m[3]}）` : ''}`);
 }
 
 if (explicit) {

@@ -596,6 +596,45 @@ function jobCompletedInIndex(jobIdx, jobId) {
   return st === 'failed' && Number(j.progress) >= 100 && /persist job history|EPERM|EBUSY/i.test(String(j.error || ''));
 }
 
+// 2027-01-02 用戶定：任何 TELA job（包括唔經 shotQueue 嘅自訂子鏡批 telaGenerate draw --shotsFile）提交後
+// 都唔准原對話守住個 turn 等；用 `continueWatch.mjs watch-job` 登記後，job 完成（可選 requireFile/requireText 等收集檔落地）
+// 就同標準階段一樣自動喺原對話發一次「继续」。
+function evaluateExtraJobs(cfg) {
+  const extras = Array.isArray(cfg?.extraJobs) ? cfg.extraJobs : [];
+  if (!extras.length) return [];
+  const jobIdx = telaJobIndex();
+  const out = [];
+  for (const x of extras) {
+    if (!x || x.disabled || !x.jobId) continue;
+    const id = String(x.jobId).replace(/-/g, '').toLowerCase();
+    const j = jobIdx.get(id.slice(0, 8));
+    if (!j) continue;
+    if (!jobCompletedInIndex(jobIdx, id)) continue;
+    if (x.requireFile) {
+      const rf = String(x.requireFile);
+      if (!existsSync(rf)) continue;
+      if (x.requireText) {
+        let text = '';
+        try { text = readFileSync(rf, 'utf8'); } catch { continue; }
+        if (!text.includes(String(x.requireText))) continue;
+      }
+    }
+    const fin = Number(j.finishedAt) || Number(j.startedAt) || 0;
+    const sig = `extra-${id.slice(0, 8)}-${fin || String(x.addedAt || '')}`;
+    out.push({
+      stage: x.stage || 'first',
+      signature: sig,
+      done: '1/1',
+      doneCount: 1,
+      codes: Array.isArray(x.codes) ? x.codes : [],
+      jobIds: [x.jobId],
+      extraJob: true,
+      label: x.label || '',
+    });
+  }
+  return out;
+}
+
 function evaluateFaceFixCompletions(branch, cfg) {
   const log = readJson(join(branch, 'T-008', 'facefixLog.json'));
   const runs = Array.isArray(log?.runs) ? log.runs : [];
@@ -637,6 +676,7 @@ function evaluateBranch(branch, cfg) {
     res.gen[st] = evaluateGenComplete(branch, state, st);
   }
   res.repairs = evaluateFaceFixCompletions(branch, cfg);
+  res.extraJobs = evaluateExtraJobs(cfg);
   const sr = evaluateScriptReview(branch, state);
   if (sr) res.stages.script = sr;
   // 候選（僅供狀態顯示）：最低階段中尚未完成的階段
@@ -775,6 +815,10 @@ function decide(branch, cfg, ev, opts = {}) {
   // 人脸修复（telaGenerate faceFix --plan）完成後由 T-008\facefixLog.json 嘅 done 記錄產生候選。
   for (const rr of (ev.repairs || [])) {
     if (rr && rr.signature) candidates.push(rr);
+  }
+  // 自訂／子鏡 TELA job（continueWatch watch-job 登記）：job completed（＋requireFile 條件）→ 候選。
+  for (const xj of (ev.extraJobs || [])) {
+    if (xj && xj.signature) candidates.push(xj);
   }
   // 2027-01-02 用戶定：同一批未送達嘅完成階段合併成一條「继续」訊息一次過發。
   // 若原對話仍有 --resume turn：不重發已 delivered 嘅舊簽名；有新未送達批次時允許受控打斷舊 turn，
@@ -1170,6 +1214,7 @@ function cmdRegister() {
     startedAt,
     enabled: args.disabled ? false : true,
     sent: Array.isArray(prev.sent) ? prev.sent : [],
+    extraJobs: Array.isArray(prev.extraJobs) ? prev.extraJobs : [],
     lastCheck: prev.lastCheck || null,
     createdAt: prev.createdAt || nowIso(),
     updatedAt: nowIso(),
@@ -1220,6 +1265,11 @@ function printBranchStatus(branch, cfg) {
     console.log(`  [${stageLabel(s)} ${s}] done ${x.done ?? 0}/${x.total ?? 0}｜PASS ${x.pass ?? x.done ?? 0}/${x.total ?? 0}｜${tag}`);
   }
   console.log(`  母版完成：${ev.masterComplete ? (ev.masterCompleteStages || []).map((x) => stageLabel(x.stage)).join('／') : '尚未完成'}｜判斷：${d.action === 'send' ? `→ 會發「${String(d.prompt || '').slice(0, 30)}…」（${stageLabel(d.candidate?.stage)} ${d.candidate?.signature}）` : '不發'}｜${d.reason}`);
+  for (const x of (cfg.extraJobs || [])) {
+    if (!x || !x.jobId) continue;
+    const hit = (ev.extraJobs || []).find((e) => e.signature && String(e.jobIds?.[0] || '').toLowerCase() === String(x.jobId).toLowerCase());
+    console.log(`  [自訂 job ${String(x.jobId).slice(0, 8)}] stage=${x.stage || 'first'} codes=${(x.codes || []).join(',') || '-'}｜${hit ? '已完成，待通知' : '未完成／未達 requireFile 條件'}${x.requireFile ? `｜requireFile=${x.requireFile}` : ''}`);
+  }
   const sent = cfg.sent || [];
   if (sent.length) {
     const last = sent[sent.length - 1];
@@ -1390,6 +1440,35 @@ function cmdResetSent() {
   console.log('[continueWatch] 已清 sent 記錄');
 }
 
+// 2027-01-02 用戶定：自訂／子鏡 TELA job（唔經 shotQueue 標準鏡頭）都要生成完成後自動發「继续」。
+// 用法：continueWatch.mjs watch-job --folder "<branch>" --job-id "<uuid>" [--stage first] [--codes A1,A2]
+//        [--require-file "<收集檔>" --require-text "<jobId>" ] [--label "retake7"]
+function cmdWatchJob() {
+  const branch = resolve(String(args.folder || ''));
+  const cfg = readJson(cfgFile(branch));
+  if (!cfg) { console.error(`找不到設定：${cfgFile(branch)}（先 register）`); process.exit(1); }
+  const jobId = String(args['job-id'] || args.jobId || '').trim();
+  if (!/^[0-9a-fA-F-]{8,}$/.test(jobId)) { console.error('缺少或無效 --job-id <TELA job UUID>'); process.exit(1); }
+  const stage = String(args.stage || 'first');
+  if (!['first', 'second', 'upscale'].includes(stage)) { console.error('--stage 只可用 first／second／upscale'); process.exit(1); }
+  const codes = String(args.codes || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const entry = {
+    jobId,
+    stage,
+    codes,
+    label: args.label ? String(args.label) : '',
+    addedAt: nowIso(),
+  };
+  if (args['require-file']) entry.requireFile = resolve(String(args['require-file']));
+  if (args['require-text']) entry.requireText = String(args['require-text']);
+  cfg.extraJobs = Array.isArray(cfg.extraJobs) ? cfg.extraJobs : [];
+  const idx = cfg.extraJobs.findIndex((x) => String(x?.jobId || '').toLowerCase() === jobId.toLowerCase());
+  if (idx >= 0) cfg.extraJobs[idx] = entry; else cfg.extraJobs.push(entry);
+  cfg.updatedAt = nowIso();
+  writeJsonAtomic(cfgFile(branch), cfg);
+  console.log(`[continueWatch] ✓ 已登記自訂 TELA job ${jobId.slice(0, 8)}（${stage} ${codes.join('、') || '-'}）→ 完成時自動在原對話發「${cfg.prompt || '继续'}」${entry.requireFile ? `（等 ${entry.requireFile} 含 ${entry.requireText || '檔案存在'}）` : ''}`);
+}
+
 function isDirectRun() {
   if (!process.argv[1]) return false;
   try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return resolve(process.argv[1]) === fileURLToPath(import.meta.url); }
@@ -1404,6 +1483,7 @@ if (isDirectRun()) {
     case 'unregister': cmdUnregister(); break;
     case 'reset-sent': cmdResetSent(); break;
     case 'jobs': cmdJobs(); break;
+    case 'watch-job': cmdWatchJob(); break;
     default: console.error(`未知指令：${cmd}`); process.exit(1);
   }
 }
@@ -1411,5 +1491,5 @@ if (isDirectRun()) {
 export {
   continuePromptFor, continuePromptForBatch, sentEntryNotified, decide, reconcileSent,
   spawnContinue, listResumeProcs, liveResumeProc, interruptConversationTurn,
-  evaluateFaceFixCompletions,
+  evaluateFaceFixCompletions, evaluateExtraJobs,
 };
