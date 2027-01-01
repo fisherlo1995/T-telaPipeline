@@ -270,6 +270,7 @@ const reportFile = join(mastersDir, `${outName}.json`);
 
 const tempDir = mkdtempSync(join(tmpdir(), 'telaShotConcat-'));
 let actualFrames = NaN;
+let decodedAudioSecActual = NaN;
 let modeUsed = 'copy';
 let expectedSec = 0;
 let prepared = clips;
@@ -363,7 +364,9 @@ try {
       const inputs = prepared.flatMap((c) => ['-i', c.file]);
       const parts = prepared.map((c, i) => {
         const d = (c.frames / 24).toFixed(6);
-        return `[${i}:v]trim=end_frame=${c.frames},setpts=PTS-STARTPTS,fps=24,format=yuv420p[v${i}];[${i}:a]atrim=start=0:end=${d},asetpts=PTS-STARTPTS,aresample=48000:async=1,apad=whole_dur=${d},atrim=start=0:end=${d}[a${i}]`;
+        // 每鏡邊界 12ms 淡入淡出（2027-01-01 用戶要求「每一個鏡頭的聲音銜接都要處理」）：避免逐鏡音軌硬接造成 click／突變
+        const fadeOutAt = Math.max(0, c.frames / 24 - 0.012).toFixed(6);
+        return `[${i}:v]trim=end_frame=${c.frames},setpts=PTS-STARTPTS,fps=24,format=yuv420p[v${i}];[${i}:a]atrim=start=0:end=${d},asetpts=PTS-STARTPTS,aresample=48000:async=1,apad=whole_dur=${d},atrim=start=0:end=${d},afade=t=in:st=0:d=0.012,afade=t=out:st=${fadeOutAt}:d=0.012[a${i}]`;
       }).join(';');
       const concat = prepared.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${prepared.length}:v=1:a=1[v][a]`;
       run('ffmpeg', ['-y', '-v', 'error', ...inputs, '-filter_complex', `${parts};${concat}`,
