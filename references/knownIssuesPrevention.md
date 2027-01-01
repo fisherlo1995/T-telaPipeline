@@ -607,3 +607,9 @@
 - 已修（r54）：① `continueWatch.mjs`：reconcileQueue 改 `spawn(..., {detached:true, stdio:'ignore', windowsHide:true}).unref()` 背景跑，唔阻塞 run --all、唔再被 timeout 殺；互斥全靠 `.reconcile.lock`。② `reconcileQueue.mjs`：lock 加 pid 存活檢查（`process.kill(pid,0)`，死 pid 即刻當過期，唔使等 10 分鐘）＋長任務每 60 秒 `utimesSync` touch lock mtime（防被當過期搶跑）。
 - 驗證：`node --check` OK；手動 Start-Process 新 reconcile（pid 4524）即接管死 pid 12888 留低嘅 stale lock（lock 內容變 `{"pid":4524...}`），切鏡中。
 - 教訓：任何「同步 spawn + 短 timeout」去跑會做 ffmpeg 長任務嘅腳本，都係定時炸彈；鎖唔可以只睇 mtime 唔睇 pid。
+
+**AUTO-21｜失敗任務要自動重新提交（2027-01-01）
+- 現象：2027-01-01 03:49Z（本地 11:49）`jobs.json` 持久化 EPERM 令孫悟空 4 鏡批量重抽 job `0974db6b`、偷電 7 子鏡 job `0f2c16d7`（及 02:02Z 孫悟空 20 鏡 job `daf0d799`）terminal failed；之後冇人補跑，流水線停擺。舊 `autoRetry.mjs` 有兩個缺口：① 只掃 `first`／`second` 逐鏡 failed，唔包 `upscale`，亦唔識整段 `segmentStages` failed；② 同一個簽名重投 2 次就永久停手（`first:A1,A13,A29,A4` 喺 00:38Z／03:43Z 用晒 2 次 → 由 11:49 起每 5 分鐘只寫「停手，交原對話判斷」）。
+- 已改 `autoRetry.mjs`（TELA-AutoRetry 計劃任務每 5 分鐘照跑）：`STAGES` 改用 shotPlanLib 的 `['first','second','upscale']`；`--max-attempts` 預設 `0`＝不限次數（保留 quiet 300s 冷卻、防重複三查〔狀態／成片 mtime／TELA 隊列提示詞〕、階段閘預檢〔一采白模審計、二采／超分 approval＋逐鏡上一階段 done＋PASS〕）；新增整段失敗重投：`segmentStages[seg][stage].status==='failed'` 且該段全部鏡在該 stage 未 done → `shotQueue --stage <stage> --auto --segment <seg>`（同段已有鏡 done＝自訂子鏡／人工流程，唔自動覆寫）。
+- 驗證：`node --check` OK；`scan --dry-run` 顯示會重投孫悟空 `一采：A1,A13,A29,A4（第 3 次／不限）`；實跑後提交 shotQueue 批量重抽 job `9b55778d`（4 鏡 598 幀），shotQueue A1/A4/A13/A29 first=running、batchJobId=9b55778d。
+- 備註：偷電 7 子鏡係自訂 `subshotRun` watcher 流程（唔經 shotQueue 逐鏡 state），watcher 失敗時會寫 `segmentStages.A.first.status='failed'` 但 A1/A2/A3 仍 done → autoRetry 刻意跳過唔覆寫；呢類自訂子鏡重投仍要由原對話重新提交。
