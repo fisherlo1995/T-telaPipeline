@@ -719,3 +719,17 @@ eportsMissing），唔硬性卡死檔名。
 > 【已廢止，不得再用】a) wide 主視角 `SCxx_BLOCKING` → 反打 `SCxx_OTS_A`／`SCxx_OTS_B` 的「同源錨圖鏈」派生寫法（不得由 wide 派生反打、不得獨立文生圖、不得由舊片抽格）；b) 逐分鏡角度逐張出圖（每 scene 只 A／B 兩張）；c) 斜視微縮模型當室內施工圖；d) 360° 白模環視視頻（固定中心機位原地旋轉）與 equirect 360° 全景圖；e) 施工圖／標注圖／clay 圖各自單獨 AI 生成、或把佢哋入 refs。
 
 
+
+
+---
+
+## 2026-12-30／2027-01-01 KFS 審計備註｜草船借箭 g15sTest 重抽事故後補（判 FAIL 前先過五關）
+
+> 對應 `knownIssuesPrevention.md`「KFS｜草船借箭…一采 61 次重抽全紀錄濃縮」KFS-01…KFS-15。以下係審計判讀口徑，避免誤判 FAIL 再引發無謂重抽。
+
+1. **非說話者口型（KFS-02）**：畫外音鏡，畫面人物係純聽者 → 逐幀放大嘴部（`extractFrames` ±局部 crop）核：「上下唇有冇一絲張開、嘴角有冇動、有冇露齒」。**唔可以由 prompt 文字「嘴唇閉合」推定 PASS**；但亦唔可以只憑「似講緊嘢」感覺判 FAIL——要見到唇線張開／露齒／跟節奏開合。negative 要見 `parted lips, open mouth, mouth moving, lip movement, lip sync, speaking, jaw moving, teeth showing`。
+2. **單鏡響度／削波唔判 FAIL（KFS-11）**：`peak −0.08 dBFS`、`true peak 3.06 dBTP`、`integrated −9.12 LUFS`、`clipped samples 74` 屬單鏡原始混音（動作／群聲峰值），交母版 `masterAudio` loudnorm 校準；審計只記 `limitations/audioNotes`，**唔係 S0–S3 畫面／對白缺陷**。只有「對白重複／疊句」「真・全程靜音（環境聲都冇）」才判 FAIL；後者可用同場景 room tone 後期疊補（視頻流不變）→ 唔重抽。
+3. **ASR raw ≠ 定論（KFS-12）**：raw ASR 只作線索。粵語短句／品牌／專名易誤聽（「呢嚿」→「呢個／Liggoo」0.75、「咩嚟」→「Melee」、「起！」→「切／T!」、「酷飛鯊」→「福飛莎」）。判 FAIL 前：① 用 Qwen3-ASR＋熱詞 context 覆核（≥0.70 accept；例「酷飛鯊」context 1.00）；② 人耳對口型核唇形；③ 無對白鏡嘅短幻聽（Sa!／SILENCIA／AHAHAHA／Hahahaha）直接忽略。真・誤讀（例「關將軍」讀成「關張根」）→ 後期重配（同長度）或重抽。
+4. **整段超分／二采幀數對唔上：先診斷，後判（KFS-09）**：輸出幀數 ≠ 預期，**先做逐幀全局對齊掃描**（每幀 vs 原母版 MAD／PSNR，睇 U[i] 對應 I[i−k] 定分鏡邊界錯位）；確認係「全局 +1 幀延遲／缺尾」→ 走對齊重切（`trim start_frame=cum+1`、audio `atrim`、重編碼）＋缺尾嗰 1 鏡單鏡重抽，**唔好把 28/31 鏡判 FAIL 更唔好提交整批重抽**。只有逐鏡本身爛（殘影／構圖錯）才逐鏡 FAIL。
+5. **「後期加工」上限（KFS-13）**：只接受 ① 同長度音軌替換（已 PASS 音軌／TTS 重配）② 官方 `facefix` ③ 官方 `shotQueue` 重抽。一見「silent take 尾段 N 幀線性混合內插拉長（frame interpolation／blend／2.2× 慢鏡）」「前 N 幀被丟」「cross-dissolve 鬼影」→ 直接 FAIL（非 Tela 原生時序，S1），唔使再審畫面其他項。
+6. **並發損毀先重跑（KFS-10）**：同設定輸出得超短幀數（例 280 幀 vs 1362）而其他鏡無異 → 睇有冇多進程／多 turn／他項目同時寫同一母版；同設定重跑一次並比 SHA，兩次一致就當第一次係並發損毀，**唔好當母版壞重做或重抽鏡**。
