@@ -511,6 +511,8 @@ node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate up
    ```
    回傳 `ok:true` 且 `pushed:true` 才可回報成功。`gate.mjs deliver --stage final` 會自動經 `shotLabelPreview.mjs --stage final` 生成帶鏡號副本 `<branch>\T-009\final_master_labeled.mp4`（母版 `final_master.mp4` 保持乾淨）。最終回覆用 `FileBatchUpload` 上傳 **`<branch>\T-009\final_master_labeled.mp4`（帶鏡號副本）** 取 URL → `<RichMediaCard>` 發帶鏡號副本＋（可選）主封面圖（`<RichMediaCard>` 或 `present_files`）；**必須用 `present_files` 發報告（唔可以只發 MP4）：`T-009\bgmCoverReport.md` 必發＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`**；**並在回覆正文直接貼出「文案＋Hashtag 清單」，格式固定照外星人 60s v2 對話：`**繁體版**` 下面一個 ```text 代碼塊，接 `**簡體版**` 下面一個 ```text 代碼塊；每塊依序為標題、空行、正文全文、空行、5 個 Hashtag 一行（繁簡雙版就兩版都列；唔用「標題：／正文：／Hashtag：」標籤）**，唔可以只寫「詳見 caption.md／hashtags.json」；正文寫「交付摘要」（後期做咗咩、BGM 選咗邊個、混音／母帶前後數值、封面清單、文案與 5 個 Hashtag 摘要、限制、母版規格、下一步；畫面左上角已標鏡號）；結尾提示：如需社交媒體發布（發布包／上傳／香港代理／GitHub 交付）用**獨立技能 `S-socialPublish`**。**發完立即結束回覆（交付即停），等用戶回覆（修改意見／通過）；不得同一輪再開其他生成任務。**
 
+   - **⚠ 2027-01-01 用戶鐵律（優先於上面 URL 寫法）：最終成片（「發成片」＝無鏡號乾淨母版 `T-009\final_master.mp4`，唔要 `final_master_labeled.mp4`）用「本機檔案路徑＋env_id」嘅 `<RichMediaCard>`**：先 `manage_environment get_current` 取當前對話 `project_directory`（最新 `new-chat-NNN`）同 env_id → 把 `final_master.mp4` copy 入去 → `<RichMediaCard>{"refs":[{"ref":"C:\\Users\\USER\\Doubao\\chats\\<日期>\\new-chat-<N>\\final_master.mp4","env_id":"<當前 env_id>"}]}</RichMediaCard>`。**唔可以用 `aka.doubaocdn.com` URL ref 交成片 — 豆包移動端只會顯示成普通連結，用戶下載唔到 MP4 檔**（2027-01-01 實測）；`gate.mjs deliver --url` 可照記錄 URL，但實際發給用戶的 RichMediaCard 用本機路徑＋env_id。
+
 ### Step 8 — 完成回報
 
 列出：各階段結果（一采／二采／超分 PASS 數、Gate 記錄時間）、母版路徑、T-008 審計報告連結、T-009 產物（`bgmCoverReport.md`、最終母版、封面）、Projects 同步 commit。若有未完成或限制（未混 BGM、無 ASR 等）如實寫明。
