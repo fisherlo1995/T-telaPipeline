@@ -360,6 +360,7 @@ async function scan() {
     const queue = readJson(path.join(branch, 'T-007', 'shotQueue.json'));
     if (!queue) continue;
     for (const stage of STAGES) {
+      cleanupDoneAttempts(branch, queue, stage, state);
       const { failed, busy } = failedCodes(queue, stage);
       const segInfo = failedSegments(queue, stage);
       if (segInfo.skipped.length) log(`· ${branch}／${STAGE_LABEL[stage]}：段 ${segInfo.skipped.join('、')} 標 failed 但同段已有鏡 done（自訂子鏡／人工流程）→ 唔自動覆寫`);
@@ -389,9 +390,19 @@ async function scan() {
             } else {
               const codes = retryable.map((f) => f.code).sort();
               const sig = `${stage}:${codes.join(',')}`;
-              const rec = ((state.branches[branch] = state.branches[branch] || {}).attempts = state.branches[branch].attempts || {})[sig] || { n: 0, lastAt: null };
+              const att = ((state.branches[branch] = state.branches[branch] || {}).attempts = state.branches[branch].attempts || {});
+              let rec = att[sig] || { n: 0, lastAt: null };
+              const curJobKey = failedJobKey(retryable);
+              // 原對話手動重投後再失敗（jobId／時間變咗）＝新一輪失敗 → 重新計次，再畀 2 次自動重投
+              if (rec.stopNotifiedAt && rec.stopJobKey && rec.stopJobKey !== curJobKey) {
+                rec = { n: 0, lastAt: null };
+                att[sig] = rec;
+                if (!DRY) writeJsonAtomic(STATE_FILE, state);
+              }
               if (MAX_ATTEMPTS > 0 && rec.n >= MAX_ATTEMPTS) {
-                log(`✗ ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')} 已重投 ${rec.n} 次仍 failed（上限 ${MAX_ATTEMPTS} 次）→ 停手，交原對話判斷`);
+                const res = stopAndNotifyContinue(branch, rec, `${branch}／${STAGE_LABEL[stage]}：${codes.join(',')}`, curJobKey);
+                if (res === 'notified') { att[sig] = rec; writeJsonAtomic(STATE_FILE, state); acted += 1; }
+                else if (res === 'already') log(`· ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')} 已停手並已通知原對話（${rec.stopNotifiedAt}）→ 唔再重投`);
               } else {
                 // 防重複三查：① 現時狀態已轉 done ② 成片檔已比失敗時間新 ③ TELA 隊列已有同鏡 job
                 const dupReason = checkDuplicate(branch, stage, retryable, queue);
@@ -444,9 +455,18 @@ async function scan() {
           }
         }
         const sig = `seg:${stage}:${seg.segId}`;
-        const rec = ((state.branches[branch] = state.branches[branch] || {}).attempts = state.branches[branch].attempts || {})[sig] || { n: 0, lastAt: null };
+        const att = ((state.branches[branch] = state.branches[branch] || {}).attempts = state.branches[branch].attempts || {});
+        let rec = att[sig] || { n: 0, lastAt: null };
+        const curJobKey = segmentJobKey(seg);
+        if (rec.stopNotifiedAt && rec.stopJobKey && rec.stopJobKey !== curJobKey) {
+          rec = { n: 0, lastAt: null };
+          att[sig] = rec;
+          if (!DRY) writeJsonAtomic(STATE_FILE, state);
+        }
         if (MAX_ATTEMPTS > 0 && rec.n >= MAX_ATTEMPTS) {
-          log(`✗ ${branch}／${STAGE_LABEL[stage]}：段 ${seg.segId} 已重投 ${rec.n} 次仍 failed（上限 ${MAX_ATTEMPTS} 次）→ 停手，交原對話判斷`);
+          const res = stopAndNotifyContinue(branch, rec, `${branch}／${STAGE_LABEL[stage]}：段 ${seg.segId}`, curJobKey);
+          if (res === 'notified') { att[sig] = rec; writeJsonAtomic(STATE_FILE, state); acted += 1; }
+          else if (res === 'already') log(`· ${branch}／${STAGE_LABEL[stage]}：段 ${seg.segId} 已停手並已通知原對話（${rec.stopNotifiedAt}）→ 唔再重投`);
           continue;
         }
         if (rec.lastAt && (Date.now() - Date.parse(rec.lastAt)) < QUIET_SEC * 1000) {
@@ -488,6 +508,6 @@ else if (cmd === 'status') {
   writeJsonAtomic(STATE_FILE, state);
   log('state 已清空' + (b ? `：${b}` : ''));
 } else {
-  console.log('用法：scan [--dry-run] [--quiet 300] [--max-attempts 0] | status | reset [--branch <path>]');
+  console.log('用法：scan [--dry-run] [--quiet 300] [--max-attempts 2] | status | reset [--branch <path>]');
   process.exit(1);
 }
