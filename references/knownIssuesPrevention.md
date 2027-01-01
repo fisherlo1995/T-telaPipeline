@@ -615,6 +615,15 @@
 - 驗證：`node --check` OK；以假分支＋臨時 state dry-run 驗證三條路徑：n=2 未通知 →「已重投 2 次仍 failed → 會停手並向原對話 … 發『继续』」；同 job 已通知 → 只 log 唔再投唔再發；新 job 指紋 → 重置為第 1 次重投。實跑曾提交 shotQueue 批量重抽 job `9b55778d`（4 鏡 598 幀），shotQueue A1/A4/A13/A29 first=running、batchJobId=9b55778d。
 - 備註：偷電 7 子鏡係自訂 `subshotRun` watcher 流程（唔經 shotQueue 逐鏡 state），watcher 失敗時會寫 `segmentStages.A.first.status='failed'` 但 A1/A2/A3 仍 done → autoRetry 刻意跳過唔覆寫；呢類自訂子鏡重投仍要由原對話重新提交。用戶明確指示唔做「修正一」（唔喺 continueWatch 加 busy 忙判斷門）。
 
+**AUTO-22｜失敗「合併任務」要任務級追蹤（2027-01-01 孫悟空文戲事故）
+- 現象：孫悟空原對話 08:31 提交兩個合併任務——武戲 `e8f2fa95`（9 鏡，completed）、文戲 `daf0d799`（20 鏡／1205 幀，balanced，`failed`：`Could not persist job history: EPERM ... rename jobs.json`）。shotQueue 失敗 rollback 後，16 鏡回到舊 `done`（舊 job `6a9bd02e`／`f15b9be8` 的舊片），只有 A1/A4/A13/A29 留 `failed` → 逐鏡 autoRetry 只睇到 4 鏡 failed，重投 4 鏡兩次（`938ad07e`、`0974db6b`，均 EPERM failed），之後第三次手動再投 4 鏡 `9b55778d`（queued）；完整 20 鏡文戲其實一直未重跑。
+- 修法（`autoRetry.mjs` 任務級 v3）：
+  1. 任務偵測：讀分支 `T-007\plans\retake_<stage>_*.json`，同 `GET /api/jobs` 的 `failed` job 逐鏡比對（shots 數目、逐鏡 prompt.trim()、frames 全等，`|job.createdAt − plan.generatedAt| ≤ 180s`）；scene 由 job.request 有冇 `knots` 判（有＝action，冇＝balanced）。只追最近 `--task-max-age-hours`（預設 12 小時）的失敗，唔翻舊帳；若全部鏡目前 `done` 且檔案 mtime 比失敗時間新（＋60s）＝已被新片取代，唔當待處理；子集失敗任務（例如 20 鏡任務包住的 4 鏡重投）自動過濾。
+  2. 處理：`state.branches[branch].attempts['task:<stage>:<scene>:<codes>']` 計次（預設最多 2 次）；未滿 → `shotQueue --stage <stage> --code <全部鏡> --force --scene <scene>` 整批重投（一采、二采、超分同用；保留 quiet 300s、階段閘、防重複提示詞檢查）；滿 2 次 → 停手並向原對話發一次「继续」。`state.branches[branch].handledFailedJobs[jobId]` 永久標記已處理 failed job；原對話重投後的新 job 再失敗（新 jobId／指紋）→ 重置計次，重新畀 2 次。屬於 task 覆蓋鏡號的逐鏡 failed 交由任務級處理，唔會再逐鏡重投。
+  3. 防重複：若 task rec 仍存在（已停手待原對話處理），其鏡號會從逐鏡 `failed` 名單剔除；全部鏡 done 後清走 task 記錄。
+- 孫悟空善後（同日 08:53Z）：取消舊 4 鏡 queued job `9b55778d`（shotQueue 4 鏡轉 failed）；state 手動 seed task rec `n=2`（daf0d799 的 20 鏡）＋ handledFailedJobs 記舊 4 鏡 job `938ad07e`／`0974db6b`；scan 停手並向 conv `38462395186986754` 發「继续」（首次因 cmd 編碼變「缁х画」但原對話照做；發送器已修 UTF-16LE VBS）；原對話即提交完整 20 鏡 balanced 文戲 `6f4a9969`（1205 幀，shotQueue 20 鏡 running），唔再重投武戲 `e8f2fa95`。
+- 驗證：`node --check` OK；真分支 `scan --dry-run` 只報 20 鏡失敗任務停手通知、無其他分支動作；實跑後 state 記 `stopNotifiedAt`／`stopJobKey`／`handledFailedJobs[daf0d799]`，對話新 turn user「继续」in_progress，新 job `6f4a9969` 已入列。
+
 ---
 
 ## KFS｜草船借箭・借東風前冇電（`kuFeiShaCharger/g15sTest`）一采 61 次重抽全紀錄濃縮（2027-01-01）
