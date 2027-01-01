@@ -654,6 +654,12 @@
 - 驗證：`node --check` PASS；`telaQueueGuard --root T-telaPipeline` PASS；6 組測試（單／合批 prompt、legacy failed 遷移不重發、未送達可重試、3 次失敗不阻塞其他簽名、真實 dummy `--resume` 進程樹打斷）全 PASS。實跑 watch.log 16:25:39Z 孫悟空新完成批次打斷舊 turn（pids 27460,22612,3736）並只發一條「继续，一采 A13、A20、A28 已生成完成。」；醫生 16:27 起舊 failed 全部遷移為 delivered/interrupted，唔再重發。
 - 教訓：**去重鍵係「訊息有冇送達」唔係「turn 有冇成功」**；中斷舊 turn 係預期行為，唔可以當送達失敗。合批要一次 spawn、共用日誌，所有簽名一齊記 delivered。
 
+**AUTO-27｜母版拼接／完整成片完成誤觸發「继续」（2027-01-02 用戶定）**
+- 現象：用戶發現拼接完成母版（`master_*.mp4`、劇本審計版、`T-009\final_master.mp4`）後，原對話又收到「继续」；用戶要求 continueWatch **只**在 TELA 生成（一采／二采／超分）完成時發「继续」。
+- 根因：`decide()` 的候選除 `ev.gen` 生成完成外，仍加入 `ev.stages.script.complete` 與 `ev.stages.final.complete`；另有空轉缺口 `evaluateStall()` 會喺審計／母版狀態變化時補發「继续」。
+- 修法（`continueWatch.mjs`）：候選只由 `STAGES_WATCH`（first／second／upscale）的 `genDone`／`genBatch` 產生；移除 `script`／`final` 候選；移除 `decide()` 內空轉缺口補發 block。母版拼接、劇本審計版、完整成片、審計狀態一律唔再通知；原本生成完成通知（簽名／合批／受控打斷／delivered 去重）不變。
+- 驗證：`node --check` PASS；`telaQueueGuard --root T-telaPipeline` PASS；測試新增 T7（final／script／母版 complete 但無新生成簽名 → action none）連同原有 6 組全 PASS。
+
 ---
 
 ## KFS｜草船借箭・借東風前冇電（`kuFeiShaCharger/g15sTest`）一采 61 次重抽全紀錄濃縮（2027-01-01）

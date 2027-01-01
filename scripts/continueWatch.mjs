@@ -15,6 +15,8 @@
 //       - 2027-01-02 用戶定：允許受控打斷原對話正在跑的 turn，但同一簽名／同一批完成只投遞一次，不重複發；
 //         訊息是否已送達（delivered）與 turn 是否成功（execStatus）分開記錄——已送達就算 CLI 被打斷／internal_error 都永久按簽名去重。
 //       - 生成未完成（有任何鏡未真正出片）→ 不發；已送達過 → 不重發。
+//       - 2027-01-02 用戶定：只認 TELA 生成（一采／二采／超分）完成；拼接母版、劇本審計版、T-009 完整成片完成唔會觸發「继续」；
+//         亦唔會因空轉缺口／審計／母版狀態而自動補發「继续」。
 //       - 同一簽名連續 3 次送達失敗（auth_unavailable／CLI 從未啟動）→ 停手等人工介入；不會阻塞其他簽名。
 //      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "<继续合併訊息>"
 //   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔；只會喺有「未送達的新完成批次」時，受控終止同一原對話舊 --resume turn 再發一次；判重唔靠母版 sha。
@@ -688,17 +690,13 @@ function decide(branch, cfg, ev, opts = {}) {
   //   ・有 FAIL → 按 auditReport 改上游 → shotQueue --force 重抽 → 等生成完（屆時腳本再發「继续」）。
   // 唔再發「一次过审 N 镜／已审 FAIL 待重抽／母版未拼／請交付」等提示——嗰啲提示叫原對話「停手等系統再發」，
   // 反而打斷技能嘅全自動流程（2026-12-31 偷電事故：審完 FAIL 後冇咗下一步）。
+  // 2027-01-02 用戶定：continueWatch 只負責「TELA 生成完成」通知（一采／二采／超分）。
+  // 拼接母版、劇本審計版、T-009 完整成片完成都唔再觸發「继续」——嗰啲屬於原對話收到生成完成通知後自己做的下一步。
   const candidates = [];
   for (const st of STAGES_WATCH) {
     const g = ev.gen?.[st];
     if (g && g.genDone) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}`, doneCount: g.done, codes: g.pendingCodes || [] });
     else if (g && g.genBatch && g.signature) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}（${g.pendingAudit} 鏡待審）`, doneCount: g.done, partial: true, pendingAudit: g.pendingAudit, left: g.total - g.done, codes: g.pendingCodes || [] });
-  }
-  if (ev.stages?.script && ev.stages.script.complete) {
-    candidates.push({ stage: 'script', signature: ev.stages.script.signature, done: `${ev.stages.script.done}/${ev.stages.script.total}`, doneCount: ev.stages.script.done });
-  }
-  if (ev.stages?.final && ev.stages.final.complete) {
-    candidates.push({ stage: 'final', signature: ev.stages.final.signature, done: '1/1', doneCount: 1 });
   }
   // 2027-01-02 用戶定：同一批未送達嘅完成階段合併成一條「继续」訊息一次過發。
   // 若原對話仍有 --resume turn：不重發已 delivered 嘅舊簽名；有新未送達批次時允許受控打斷舊 turn，
@@ -751,28 +749,7 @@ function decide(branch, cfg, ev, opts = {}) {
       + (opts.busyProc ? `；會先受控打斷原對話現有 turn（pid=${opts.busyProc.pid}），舊訊息保持 delivered 不重發` : '');
     return out;
   }
-  // 2027-01-01：復活空轉缺口（SKILL 13.5／鐵則 20）——生成完已發過「继续」後，若原對話冇做審計／重抽／重拼、
-  // 又冇任何生成進程同 TELA 隊列 job，就再發一次「继续」推動；同一缺口簽名只發一次，並避開剛發完生成繼續嘅 5 分鐘冷卻。
-  {
-    const stateForStall = readJson(join(stageDir(branch), 'shotQueue.json'));
-    if (stateForStall && !opts.busyProc && !lastSendUnsettled(cfg)) {
-      for (const st of STAGES_WATCH) {
-        if (!ev.gen?.[st]?.genDone) continue;
-        const stageSent = sentListRef.filter((s) => s.stage === st && sentEntryNotified(s));
-        const lastAt = stageSent.reduce((m, s) => Math.max(m, Date.parse(s.at || '') || 0), 0);
-        if (lastAt && now - lastAt < 5 * 60 * 1000) continue;
-        const stall = evaluateStall(branch, stateForStall, st, cfg);
-        if (!stall.stalled || sentHas(stall.signature)) continue;
-        const prompt = cfg.prompt || '继续';
-        if (sendAttempts(stall.signature) >= 3) continue;
-        out.action = 'send';
-        out.prompt = prompt;
-        out.candidate = { stage: st, signature: stall.signature, done: `${stall.total - (stall.notProduced?.length || 0)}/${stall.total}`, prompt };
-        out.reason = `${stall.reason} → 原對話停咗冇審計／重抽／重拼，發一次「${prompt}」續做`;
-        return out;
-      }
-    }
-  }
+  // 2027-01-02 用戶定：唔再發空轉缺口／審計／母版提示；continueWatch 只喺 TELA 生成完成時發「继续」。
   if (!candidates.length) {
     out.masterComplete = false;
     const cur = STAGES_WATCH.map((s) => ev.gen?.[s]).find((g) => g && !g.genDone) || null;
