@@ -285,11 +285,21 @@ function whiteboxGateReason(branch, stage) {
   return null;
 }
 
-// 階段閘預檢（同 shotQueue 一致）：避免明知被 approval 閘擋都每 5 分鐘重投一次
+// 階段閘預檢（2027-01-01 新流程，同 shotQueue 一致）：避免明知被閘擋都每 5 分鐘重投一次
+//   first   → 白模審計
+//   second  → Gate 1 一采已確認（approvals.first）＋一采全鏡完成並 T-008 PASS
+//   upscale → 只要二采全鏡完成並 T-008 PASS（二采／超分＝自動關卡，唔使等用戶確認）
 function stageGateReason(branch, queue, stage) {
   if (stage === 'first') return whiteboxGateReason(branch, 'first');
-  const prev = stage === 'second' ? 'first' : 'second';
-  if (!queue.approvals || !queue.approvals[prev]) return `${STAGE_LABEL[prev]}尚未取得用戶確認（approval 未設），shotQueue 會擋 → 唔重投`;
+  if (stage === 'second') {
+    if (!queue.approvals || !queue.approvals.first) return '一采尚未取得用戶確認（Gate 1 approvals.first 未設），shotQueue 會擋 → 唔重投';
+    if (!allItemsStagePassed(branch, queue, 'first')) return '一采未全鏡完成／未全 PASS，二采唔重投 → 交原對話處理';
+    return null;
+  }
+  if (stage === 'upscale') {
+    if (!allItemsStagePassed(branch, queue, 'second')) return '二采未全鏡完成／未全 PASS，超分唔重投 → 交原對話處理';
+    return null;
+  }
   return null;
 }
 
