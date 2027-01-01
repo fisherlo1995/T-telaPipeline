@@ -203,7 +203,8 @@ function invalidateFirstShotOnly(item) {
   }
   for (const s of ['first', 'second']) {
     if (state.approvals?.[s]) {
-      log(`已撤銷用戶對${STAGE_LABEL[s]}的確認（${state.approvals[s].approvedAt || '—'}）；母版將重新合成，需重新交用戶確認`);
+      if (s === 'first') log(`已撤銷用戶對${STAGE_LABEL[s]}的確認（${state.approvals[s].approvedAt || '—'}）；母版將重新合成，需重新交用戶確認（Gate 1）`);
+      else log(`已清除舊 ${STAGE_LABEL[s]} 確認欄位（${state.approvals[s].approvedAt || '—'}；二采＝自動關卡，改為全鏡 PASS＋重拼母版即自動接超分）`);
       state.approvals[s] = null;
     }
   }
@@ -225,7 +226,7 @@ function invalidateSecondShotOnly(item) {
   const segInfo = state.segmentStages?.[item.segmentId]?.upscale;
   if (segInfo && segInfo.status === 'done') segInfo.status = 'mixed';
   if (state.approvals?.second) {
-    log(`已撤銷用戶對${STAGE_LABEL.second}的確認（${state.approvals.second.approvedAt || '—'}）；二采母版將重新合成，需重新交用戶確認`);
+    log(`已清除舊 ${STAGE_LABEL.second} 確認欄位（${state.approvals.second.approvedAt || '—'}；2027-01-01 新流程二采＝自動關卡，唔使等用戶確認；全鏡 PASS 後 shotConcat --stage second --segment all 即自動接超分）`);
     state.approvals.second = null;
   }
   const kept = state.items.filter((it) => it.code !== item.code && it.stages.upscale.status === 'done' && it.stages.upscale.file && existsSync(it.stages.upscale.file)).length;
