@@ -5,16 +5,16 @@
 //   TELA 影片生成（T-007 一采／二采／超分）可能超過豆包對話約 2 小時時限。
 //   每個生成對話（分支）配一個自己的監控腳本（<分支>/T-007/continue-watch.cmd）＋設定（T-007/continueWatch.json）：
 //   1) 對話開始生成時 register：綁定 分支目錄 ↔ 原對話 conversationId（換咗對話就要重新 register）。
-//   2) `run --all` 每隔幾分鐘跑，只做一件事——**某階段全部鏡頭真正出片（shotReallyProduced）→ 在原對話發一次純「继续」**：
+//   2) `run --all` 每隔幾分鐘跑，只做一件事——**某階段全部鏡頭真正出片（shotReallyProduced）→ 在原對話發一次「继续」＋簡短完成摘要**（例：「继续，一采 A13、A28 已生成完成。」）：
 //       之後由 T-telaPipeline 技能喺原對話內全自動接手：
 //       ・T-008 審計 → 全 PASS → 直接發帶鏡號副本＋審計報告；
 //       ・有 FAIL → 按審計報告改上游 → shotQueue --force 重抽 → 重抽出片後指紋改變 → 腳本自動再發一次「继续」。
-//       - 判重：signature = <階段>-hash(鏡號|jobId|幀數|finishedAt)，同一簽名只發一次；只發「继续」兩個字，
-//         唔發任何階段提示／交付提示／stall 提示。
+//       - 判重：signature = <階段>-hash(鏡號|jobId|幀數|finishedAt)，同一簽名只發一次；訊息＝「继续」＋階段／已完成鏡頭摘要，
+//         唔發任何交付提示／stall 提示。
 //       - 生成未完成（有任何鏡未真正出片）→ 不發；已發過 → 不重發。
 //       - 同一簽名連續 3 次送達失敗（auth_unavailable／原對話死 turn 堵住）→ 停手等人工介入。
 //      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "继续"
-//   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔、不殺進程；只發「继续」兩個字；判重唔靠母版 sha。
+//   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔、不殺進程；只發「继续」＋簡短完成摘要；判重唔靠母版 sha。
 //
 // 用法：
 //   node continueWatch.mjs register --folder "<分支>" --conv <conversationId> [--title "片名"] [--interval 1] [--quiet 180] [--prompt "继续"] [--workdir "<目錄>"] [--permission-mode always_allow] [--started-at "<ISO>"]
@@ -139,6 +139,61 @@ function stageLabel(s) {
   if (s === 'script') return '劇本審計版（Step 1Z）';
   return lib?.STAGE_LABEL?.[s] || s;
 }
+
+// 2027-01-01 用戶定：生成完成嘅「继续」訊息要有簡短摘要（例：「继续，一采 A13、A28 已生成完成。」），
+// 唔再只發兩個字。鏡號用區間壓縮（A1–A13、A23–A29），避免一次過列 20+ 個鏡號太長。
+function compactShotCodes(codes) {
+  const list = [...new Set((codes || []).map((c) => String(c || '').trim()).filter(Boolean))];
+  if (!list.length) return '';
+  const items = [];
+  const groups = new Map();
+  for (const code of list) {
+    const m = /^([A-Za-z_]*)(\d+)$/.exec(code);
+    if (!m) { items.push({ raw: code }); continue; }
+    const prefix = m[1];
+    if (!groups.has(prefix)) {
+      const g = { prefix, nums: [] };
+      groups.set(prefix, g);
+      items.push(g);
+    }
+    groups.get(prefix).nums.push(Number(m[2]));
+  }
+  const parts = [];
+  for (const it of items) {
+    if (it.raw) { parts.push(it.raw); continue; }
+    const nums = [...new Set(it.nums)].sort((a, b) => a - b);
+    let i = 0;
+    while (i < nums.length) {
+      let j = i;
+      while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j += 1;
+      const start = nums[i], end = nums[j];
+      if (j - i >= 2) parts.push(`${it.prefix}${start}–${it.prefix}${end}`);
+      else if (j - i === 1) { parts.push(`${it.prefix}${start}`); parts.push(`${it.prefix}${end}`); }
+      else parts.push(`${it.prefix}${start}`);
+      i = j + 1;
+    }
+  }
+  return parts.join('、');
+}
+
+function continuePromptFor(cfg, cand) {
+  const base = String(cfg?.prompt || '继续');
+  if (!cand) return base;
+  const stage = cand.stage;
+  const label = stageLabel(stage);
+  let detail = '';
+  if (stage === 'final') {
+    detail = '完整成片已生成完成';
+  } else if (stage === 'script') {
+    detail = `${label}已生成完成`;
+  } else {
+    const codes = compactShotCodes(cand.codes || []);
+    if (codes) detail = `${label} ${codes} 已生成完成`;
+    else if (Number.isFinite(Number(cand.doneCount)) && Number(cand.doneCount) > 0) detail = `${label} ${Number(cand.doneCount)} 个镜头已生成完成`;
+    else detail = `${label}已生成完成`;
+  }
+  return `${base}，${detail}。`;
+}
 // 2026-12-31 修（用戶：「唔係唔可以發媒體卡，係當時檔案太大，移動端睇唔到；交付要留在原對話，由原對話發」）：
 // 舊結論「CLI 只能發純文字、副本一律由控制台發」係錯的。真正原因係當年把成片直接發、檔案太大移動端打唔開。
 // 現行正確做法（已驗證可用）：先把檔案複製到「本對話自己的 project_directory」，再用 RichMediaCard 發【本地絕對路徑】，
@@ -148,7 +203,7 @@ const DELIVER_RULE = '发送方式（必须照做）：① 先 manage_environmen
 // 2027-01-01 新流程（v2.9.1）：需要停等用戶的只有 ① G 系列 Step 1Z 劇本審計版 ② Gate 1 一采（帶鏡號副本＋一采報告）
 // ③ 最終預覽（超分帶鏡號副本 master_upscale_labeled.mp4 ＋ 帶 BGM 帶鏡號副本 T-009\final_master_labeled.mp4 ＋ 封面／報告一次過發）。
 // 二采／超分＝自動關卡：生成完收到「继续」→ 原對話自動審計，全 PASS 就 shotConcat → 直接接落下階段（二采→超分→T-009），唔停等用戶。
-// （以下 promptForStage 係舊版多段提示字串，decide() 現時只用 cfg.prompt || '继续'，保留作參考。）
+// （以下 promptForStage 係舊版多段提示字串；decide() 現時生成完成用 continuePromptFor() 產生「继续＋簡短完成摘要」，空轉缺口才用 cfg.prompt || '继续'，保留作參考。）
 function promptForStage(cfg, stage) {
   const base = cfg.prompt || '继续';
   if (stage === 'script') {
@@ -604,14 +659,14 @@ function decide(branch, cfg, ev, opts = {}) {
   const candidates = [];
   for (const st of STAGES_WATCH) {
     const g = ev.gen?.[st];
-    if (g && g.genDone) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}` });
-    else if (g && g.genBatch && g.signature) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}（${g.pendingAudit} 鏡待審）`, partial: true, pendingAudit: g.pendingAudit, left: g.total - g.done });
+    if (g && g.genDone) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}`, doneCount: g.done, codes: g.pendingCodes || [] });
+    else if (g && g.genBatch && g.signature) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}（${g.pendingAudit} 鏡待審）`, doneCount: g.done, partial: true, pendingAudit: g.pendingAudit, left: g.total - g.done, codes: g.pendingCodes || [] });
   }
   if (ev.stages?.script && ev.stages.script.complete) {
-    candidates.push({ stage: 'script', signature: ev.stages.script.signature, done: `${ev.stages.script.done}/${ev.stages.script.total}` });
+    candidates.push({ stage: 'script', signature: ev.stages.script.signature, done: `${ev.stages.script.done}/${ev.stages.script.total}`, doneCount: ev.stages.script.done });
   }
   if (ev.stages?.final && ev.stages.final.complete) {
-    candidates.push({ stage: 'final', signature: ev.stages.final.signature, done: '1/1' });
+    candidates.push({ stage: 'final', signature: ev.stages.final.signature, done: '1/1', doneCount: 1 });
   }
   // 2026-12-31 用戶最終定案：「只要 TELA 視頻完成生成，就必須在原對話發『继续』——少幾多幀都好、咩問題都好，都係審計嘅事。」
   // 所以 pending 只睇「生成完（genDone）＋呢個簽名未發過」；唔再被 autoAudit.hold、delivered、minGap 等閘攔住。
@@ -627,17 +682,17 @@ function decide(branch, cfg, ev, opts = {}) {
       out.reason = `同階段上次「继续」只隔 ${Math.round((now - lastAt) / 60000)} 分鐘（<${Math.round(minGap / 60000)}）→ 本輪不發`;
       return out;
     }
-    const prompt = cfg.prompt || '继续';
+    const prompt = continuePromptFor(cfg, pending);
     const tries = sendAttempts(pending.signature);
     if (tries >= 3) {
       out.action = 'none';
-      out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done };
+      out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done, codes: pending.codes };
       out.reason = `同簽名已試 ${tries} 次仍未成功送達（多為 auth_unavailable／原對話被死 turn 堵住）→ 停手等人工介入`;
       return out;
     }
     out.action = 'send';
     out.prompt = prompt;
-    out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done, prompt, partial: !!pending.partial };
+    out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done, prompt, partial: !!pending.partial, codes: pending.codes };
     out.reason = pending.partial
       ? `${stageLabel(pending.stage)}已完成批次 ${pending.done} 真正出片（${pending.pendingAudit} 鏡待審計；其餘 ${pending.left} 鏡未出片）→ 唔等另一批，先喺原對話發一次「${prompt}」做 T-008 審計（全 PASS 交付／FAIL 改上游重抽；之後批次完成會再發）`
       : `${stageLabel(pending.stage)}生成完（${pending.done} 真正出片）→ 在原對話發一次「${prompt}」叫佢做 T-008 審計（之後 PASS 交付／FAIL 改上游重抽，由技能全自動）`;
