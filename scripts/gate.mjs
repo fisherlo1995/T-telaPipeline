@@ -309,44 +309,65 @@ function printStatus() {
     return;
   }
   line('\n下一步建議：');
-  for (const stage of STAGES) {
-    const c = stageCounts(state, stage);
-    if (c.pass < c.total || c.done < c.total) {
-      if (c.done < c.total) {
-        const missing = (state.items || []).filter((it) => { const info = it.stages?.[stage] || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
-        if (c.done > 0) line(`  → ${STAGE_LABEL[stage]}：只補做未完成鏡 ${missing.join(',')}（單鏡 lineage，其他鏡不受影響）：node skills/T-telaPipeline/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --code ${missing.join(',')} --force → 逐鏡 T-008 審計 → shotConcat.mjs --stage ${stage} --segment all → 重新過該 Gate`);
-        else line(`  → ${STAGE_LABEL[stage]}：node skills/T-telaPipeline/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --auto（然後逐鏡 T-008 審計）`);
-      }
-      else line(`  → ${STAGE_LABEL[stage]}：重抽/複審 ${c.failCodes.join(',')}（shotQueue --stage ${stage} --code <鏡> --force → prepareAudit.py → 審計）`);
+  // ── Gate 1（一采）＝唯一要等用戶「通過」的影片 Gate（G Step 1Z 已在上面另處理）──
+  {
+    const c = stageCounts(state, 'first');
+    if (c.done < c.total) {
+      const missing = (state.items || []).filter((it) => { const info = it.stages?.first || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
+      if (c.done > 0) line(`  → 一采：只補做未完成鏡 ${missing.join(',')}（單鏡 lineage，其他鏡不受影響）：node skills/T-telaPipeline/scripts/shotQueue.mjs --folder "${branch}" --stage first --code ${missing.join(',')} --force → 逐鏡 T-008 審計 → shotConcat.mjs --stage first --segment all → 重新走 Gate 1`);
+      else line(`  → 一采：node skills/T-telaPipeline/scripts/shotQueue.mjs --folder "${branch}" --stage first --auto（然後逐鏡 T-008 審計）`);
       return;
     }
-    const v = verifyGate(state, gates, stage);
+    if (c.pass < c.total) {
+      line(`  → 一采：重抽/複審 ${c.failCodes.join(',')}（shotQueue --stage first --code <鏡> --force → prepareAudit.py → 審計）`);
+      return;
+    }
+    const v = verifyGate(state, gates, 'first');
     if (!v.ok) {
-      const dv = deliveryState(stage);
-      const deliverCmd = `node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage ${stage} --url "<FileBatchUpload URL>" --reports "<gateReport.md|auditReport.html>"`;
+      const dv = deliveryState('first');
+      const deliverCmd = `node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage first --url "<FileBatchUpload URL>" --reports "<T-008\\gate\\first\\gateReport.md|auditReport.html>"`;
       if (dv.state === 'delivered') {
-        line(`  → 已交付並等用戶回覆：${dv.rec.displayFile ? `帶鏡號副本 ${dv.rec.displayFile.split(/[\\/]/).pop()}` : `母版 master_${stage}.mp4（舊交付，無帶鏡號副本）`} 已於 ${dv.rec.deliveredAt} 發送（母版 sha256=${String(dv.rec.sha256).slice(0, 16)}…）→ 交付即停；收到用戶明確回覆「通過」後才執行 ${stage === 'upscale' ? `gate.mjs record --gate upscale --note "<用戶原文>"` : `shotQueue.mjs --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"`}，並立即進入下一輪（下一階段）`);
+        line(`  → Gate 1 已交付並等用戶回覆：${dv.rec.displayFile ? `帶鏡號副本 ${dv.rec.displayFile.split(/[\\/]/).pop()}` : '母版 master_first.mp4（舊交付，無帶鏡號副本）'} 已於 ${dv.rec.deliveredAt} 發送（母版 sha256=${String(dv.rec.sha256).slice(0, 16)}…）→ 交付即停；收到用戶明確回覆「通過」後才執行 shotQueue.mjs --folder "${branch}" --approve first --note "<用戶原文>"，再 gate.mjs record --gate first --note "<用戶原文>" → 二采（之後全自動）`);
       } else {
         const redo = dv.state === 'stale' ? '（舊交付已失效，要重新發送）' : '';
-        if (stage === 'first' || stage === 'second') {
-          line(`  → 合成 node skills/T-telaPipeline/scripts/shotConcat.mjs --folder "${branch}" --stage ${stage} --segment all → FileBatchUpload → <RichMediaCard> 發帶鏡號副本 master_${stage}_labeled.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 shotQueue.mjs --folder "${branch}" --approve ${stage} --note "<用戶原文>"，再 gate.mjs record --gate ${stage} --note "<用戶原文>"${redo}`);
-        } else {
-          line(`  → 合成 node skills/T-telaPipeline/scripts/shotConcat.mjs --folder "${branch}" --stage upscale --segment all → FileBatchUpload → <RichMediaCard> 發帶鏡號副本 master_upscale_labeled.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 gate.mjs record --gate upscale --note "<用戶原文>"${redo}`);
-        }
+        line(`  → Gate 1 合成 node skills/T-telaPipeline/scripts/shotConcat.mjs --folder "${branch}" --stage first --segment all → FileBatchUpload → <RichMediaCard> 發帶鏡號副本 master_first_labeled.mp4＋報告給用戶 → ${deliverCmd} → 立即結束回覆（交付即停），等用戶明確回覆「通過」後才執行 shotQueue.mjs --folder "${branch}" --approve first --note "<用戶原文>"，再 gate.mjs record --gate first --note "<用戶原文>"${redo}（之後二采→超分→T-009 全自動）`);
       }
       return;
     }
   }
-  const finalMaster = deliverTarget('final');
-  if (!existsSync(finalMaster)) {
-    line(`  → 三個 Gate 全部通過：進入 T-009（py -3 skills/T-telaPipeline/scripts/prepareBgmCover.py --video "${join(t7, 'master_upscale.mp4')}" --folder "${branch}" --projectDir "${branch}" ...）`);
-  } else {
-    const dvFinal = deliveryState('final');
-    if (dvFinal.state === 'delivered') {
-      line(`  → ${dvFinal.rec.displayFile ? `完整成片帶鏡號副本 ${dvFinal.rec.displayFile.split(/[\\/]/).pop()}` : '完整成片母版 final_master.mp4（舊交付，無帶鏡號副本）'} 已於 ${dvFinal.rec.deliveredAt} 交付（母版 sha256=${String(dvFinal.rec.sha256).slice(0, 16)}…）→ 交付即停，等用戶回覆；收到修改意見先改，否則流程完成（發布用 S-socialPublish）`);
-    } else {
-      line(`  → 完整成片 T-009\\final_master.mp4 已存在${dvFinal.state === 'stale' ? '（舊交付已失效，要重新發送）' : ''}：先跑 node skills/T-telaPipeline/scripts/shotLabelPreview.mjs --folder "${branch}" --stage final（gate.mjs deliver 亦會自動生成）→ FileBatchUpload → <RichMediaCard> 發帶鏡號副本 final_master_labeled.mp4＋報告 → node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "${branch}" --stage final --url "<FileBatchUpload URL>" --reports "<T-009\\bgmCoverReport.md|封面>" → 立即結束回覆（交付即停），等用戶回覆`);
+  // ── Gate 1 已通過：二采 → 超分 → T-009 全部自動接落去（2027-01-01 新流程，唔使再等用戶「通過」）──
+  for (const stage of ['second', 'upscale']) {
+    const c = stageCounts(state, stage);
+    const nextHint = stage === 'second'
+      ? '全鏡 PASS 後唔使等用戶，直接 shotQueue.mjs --stage upscale --auto（超分）'
+      : '全鏡 PASS 後唔使等用戶，直接做 T-009 後期（prepareBgmCover.py → BGM／文案／封面 → 最終預覽交付）';
+    if (c.done < c.total) {
+      const missing = (state.items || []).filter((it) => { const info = it.stages?.[stage] || {}; return !(info.status === 'done' && info.file && existsSync(info.file)); }).map((it) => it.code);
+      if (c.done > 0) line(`  → ${STAGE_LABEL[stage]}（自動）：只補做未完成鏡 ${missing.join(',')}（單鏡 lineage，其他鏡不受影響）：node skills/T-telaPipeline/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --code ${missing.join(',')} --force → 逐鏡 T-008 審計 → shotConcat.mjs --stage ${stage} --segment all → ${nextHint}`);
+      else line(`  → ${STAGE_LABEL[stage]}（自動）：node skills/T-telaPipeline/scripts/shotQueue.mjs --folder "${branch}" --stage ${stage} --auto → 逐鏡 T-008 審計 → ${nextHint}`);
+      return;
     }
+    if (c.pass < c.total) {
+      line(`  → ${STAGE_LABEL[stage]}（自動）：重抽/複審 ${c.failCodes.join(',')}（shotQueue --stage ${stage} --code <鏡> --force → prepareAudit.py → 審計）→ 全 PASS 後 shotConcat --stage ${stage} --segment all → ${nextHint}`);
+      return;
+    }
+    const a = autoStageCheck(state, stage);
+    if (!a.ok) {
+      line(`  → ${STAGE_LABEL[stage]}（自動）：${a.reason} → node skills/T-telaPipeline/scripts/shotConcat.mjs --folder "${branch}" --stage ${stage} --segment all → ${nextHint}`);
+      return;
+    }
+  }
+  const finalMaster = deliverTarget('final');
+  const dvFinalState = deliveryState('final');
+  if (!existsSync(finalMaster)) {
+    line(`  → Gate 1 已通過、二采／超分（自動）全 PASS：直接做 T-009（唔使等用戶）——node skills/T-telaPipeline/scripts/prepareBgmCover.py --video "${join(t7, 'master_upscale.mp4')}" --folder "${branch}" --projectDir "${branch}" ... → 步驟 0 BGM 分流（要另配就由代理自己調研／揀 B#／L*／R*，唔停 BGM 試聽 Gate）→ 合成／混音／母帶 → 封面 → 文案 → bgmCoverReport.md → sync T-009 → 最終預覽交付`);
+  } else if (dvFinalState.state === 'delivered' && dvFinalState.rec.userApproved) {
+    line(`  → 用戶已於 ${dvFinalState.rec.userApproved.at} 回覆「通過／交付／成片」（note="${String(dvFinalState.rec.userApproved.note || '').slice(0, 60)}"）：發乾淨冇鏡號母版 T-009\\final_master.mp4（本機檔案路徑＋env_id 嘅 <RichMediaCard>；先 copy 到當前 project_directory）→ 流程完成（發布用 S-socialPublish）`);
+  } else if (dvFinalState.state === 'delivered') {
+    line(`  → 最終預覽已於 ${dvFinalState.rec.deliveredAt} 交付（超分帶鏡號副本 master_upscale_labeled.mp4 ＋ 帶 BGM 帶鏡號副本 final_master_labeled.mp4 ＋ 封面／報告）→ 交付即停，等用戶回覆：講「通過／交付／成片」→ gate.mjs accept --note "<原文>" → 用「本機檔案路徑＋env_id」<RichMediaCard> 發乾淨冇鏡號母版 T-009\\final_master.mp4；講修改意見 → 按問題鏡流程改後重做並重發最終預覽`);
+  } else {
+    const redo = dvFinalState.state === 'stale' ? '（舊交付已失效，要重新發送）' : '';
+    line(`  → 完整成片 T-009\\final_master.mp4 已存在${redo}：做最終預覽交付——（超分帶鏡號副本若未交付：gate.mjs deliver --folder "${branch}" --stage upscale --url "<超分副本 URL>" --reports "<T-008\\gate\\upscale\\gateReport.md|auditReport.html>"）→ FileBatchUpload 上傳 T-009\\final_master_labeled.mp4 取 URL → <RichMediaCard> 同一 tag 放超分帶鏡號副本＋帶 BGM 帶鏡號副本（+封面）→ present_files 發 T-009\\bgmCoverReport.md／coverSheet.jpg／主封面／gateReport.md／caption.md／hashtags.json → 正文貼文案＋Hashtag＋交付摘要 → gate.mjs deliver --folder "${branch}" --stage final --url "<URL>" --reports "<T-009\\bgmCoverReport.md|封面|coverSheet.jpg|caption.md|hashtags.json>" → 立即結束回覆（交付即停），等用戶回覆「通過／交付／成片」或修改意見`);
   }
 }
 
