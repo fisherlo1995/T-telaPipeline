@@ -529,7 +529,15 @@ function cmdDeliver() {
   line(`[gate] ✓ 帶鏡號交付副本：${labeled.file}｜${labeled.meta.outputFrames ?? '?'} 幀｜${(fileSize(labeled.file) / 1048576).toFixed(1)} MB｜sha256=${labeled.sha256.slice(0, 16)}…（FileBatchUpload／RichMediaCard 要用呢個副本）`);
   if (reportFiles.length) line(`[gate] ✓ 已記錄報告 ${reportFiles.length} 份：${reportFiles.map((f) => f).join('｜')}`);
   line(`[gate] 寫入：${deliveryFile}`);
-  line('[gate] ⚠ 交付即停：本回覆到此結束；等用戶在對話回覆（通過／修改）後先開始下一輪，未收到明確回覆前不得 --approve／record／下一階段。');
+  if (stage === 'final' || stage === 'upscale') {
+    line('[gate] ⚠ 2027-01-01 新流程：呢個係「最終預覽交付」（超分帶鏡號副本＋帶 BGM 帶鏡號副本＋封面／報告一次過發）→ 交付即停，本回覆到此結束；等用戶回覆「通過／交付／成片」→ gate.mjs accept --note "<原文>" → 發乾淨冇鏡號 T-009\\final_master.mp4；或回覆修改意見。');
+  } else if (stage === 'review') {
+    line('[gate] ⚠ Step 1Z 劇本審計版交付即停：本回覆到此結束；等用戶回覆（修改／通過）後先開始下一輪。');
+  } else if (stage === 'first') {
+    line('[gate] ⚠ Gate 1 一采交付即停：本回覆到此結束；等用戶明確回覆「通過」後先執行 shotQueue --approve first ＋ gate.mjs record --gate first，再入二采（二采之後全自動，唔使再等用戶）。');
+  } else {
+    line('[gate] ⚠ 舊流程 --stage second 交付紀錄：2027-01-01 新流程二采已改自動關卡，唔使再發用戶／等通過——請直接用 gate.mjs verify --gate second 核對後接超分。');
+  }
   line('[gate] 若今次係定時任務／延長監控觸發：回覆要同「時限內完成」嘅正常回覆一樣——附母版（RichMediaCard）＋報告＋交付摘要，唔可以只報「已完成」或只貼路徑。');
 }
 
@@ -538,4 +546,5 @@ else if (cmd === 'record') { cmdRecord(); }
 else if (cmd === 'verify') { cmdVerify(); }
 else if (cmd === 'revoke') { cmdRevoke(); }
 else if (cmd === 'deliver') { cmdDeliver(); }
-else { fail('用法：gate.mjs status|record|verify|revoke|deliver --folder "<分支目錄>" [--gate first|second|upscale] [--stage first|second|upscale|final|review] [--url "<URL>"] [--reports "<報告1>|<報告2>"] [--note "…"]'); }
+else if (cmd === 'accept') { cmdAccept(); }
+else { fail('用法：gate.mjs status|record|verify|revoke|deliver|accept --folder "<分支目錄>" [--gate first] [--stage first|upscale|final|review] [--url "<URL>"] [--reports "<報告1>|<報告2>"] [--note "…"]'); }
