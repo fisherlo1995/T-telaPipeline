@@ -48,7 +48,8 @@ def check(video, aspect):
     ratio = w / h
     # TELA 以 32 對齊輸出（16:9 一采 928x544=1.706；16:9 二采 720P 1248x736=1.696），
     # 容差需覆蓋 32 對齊捨入（1248x736 與名義 16:9 相差 0.082），但仍遠小於錯方向（16:9↔9:16 差 >1.1）
-    if abs(ratio - want) > 0.09:
+    ratio_ok = abs(ratio - want) <= 0.09
+    if not ratio_ok:
         fails.append(f"畫幅不符：實測 {w}x{h}={ratio:.3f}，專案 aspect={aspect}（要求 {want:.3f}）")
 
     ff = find_tool("ffmpeg")
@@ -70,13 +71,15 @@ def check(video, aspect):
         top = band(0.0, 0.11, 0.10, 0.90)
         bot = band(0.89, 1.0, 0.10, 0.90)
         metrics.update({"topEdge": round(top, 3), "bottomEdge": round(bot, 3)})
-        if center > 0.5 and top < 0.15 * center and bot < 0.15 * center:
+        if not ratio_ok and center > 0.5 and top < 0.15 * center and bot < 0.15 * center:
             fails.append(f"偵測到上下模糊/純色填充條（top={top:.2f}, bottom={bot:.2f}, center={center:.2f}）：16:9 內容被展開到 9:16，禁止交付")
     elif w > h:  # horizontal: look for left/right bars
         left = band(0.10, 0.90, 0.0, 0.11)
         right = band(0.10, 0.90, 0.89, 1.0)
         metrics.update({"leftEdge": round(left, 3), "rightEdge": round(right, 3)})
-        if center > 0.5 and left < 0.15 * center and right < 0.15 * center:
+        # 只有畫幅比例本身不符時才用條帶啟發式判「內容被展開」；比例已符合 target 時，
+        # 左右／上下暗位（夜景牆、黑邊佈景）唔應被誤判成填充條（鐵則 25：機械閘只作輔助）。
+        if not ratio_ok and center > 0.5 and left < 0.15 * center and right < 0.15 * center:
             fails.append(f"偵測到左右模糊/純色填充條（left={left:.2f}, right={right:.2f}, center={center:.2f}）：9:16 內容被展開到 16:9，禁止交付")
     try:
         os.remove(png); os.rmdir(td)
