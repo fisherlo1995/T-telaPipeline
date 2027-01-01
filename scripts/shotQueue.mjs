@@ -62,7 +62,7 @@ function log(message) { console.log(`[shotQueue] ${message}`); }
 
 const args = parseArgs(process.argv.slice(2));
 if (args.help) {
-  console.log('用法：node shotQueue.mjs --folder "<分支目錄>" --list｜--approve <first|second> --note "<用戶確認原文>"｜--stage <first|second|upscale> [--auto] [--segment A] [--code A1,A2] [--force] [--promptDir <dir>] [--firstFrame <png>] [--lastFrame <png>] [--noChain] [--noBatch] [--skipAuditGate] [--noAudit] [--auditStatus] [--reset]');
+  console.log('用法：node shotQueue.mjs --folder "<分支目錄>" --list｜--approve <first|second> --note "<用戶確認原文>"（2027-01-01 新流程：只有 Gate 1 一采要 --approve first 等用戶「通過」；二采／超分＝自動關卡唔使 approve）｜--stage <first|second|upscale> [--auto] [--segment A] [--code A1,A2] [--force] [--promptDir <dir>] [--firstFrame <png>] [--lastFrame <png>] [--noChain] [--noBatch] [--skipAuditGate] [--noAudit] [--auditStatus] [--reset]');
   console.log('  一采 --code 多鏡（例 A1,A7,A13 --force）：合成同一個 storyboard job 批量重抽（每鏡 chain:false 不接上一鏡；只受 TELA ≤32 鏡上限，已無 60 秒限制），完成後按各鏡 frames 拆回獨立片段');
   console.log('  --noBatch：強制逐鏡單獨 job（舊行為）；--temporal 時域去拖影仍只支援單鏡');
   console.log('  T-008 審計後單鏡時域去拖影修復（僅一采）：--stage first --code <鏡> --force --temporal [auto_adaptive_4x|auto_adaptive_3x|auto_adaptive_2x|full_2x|full_3x|full_4x] [--temporalSteps 1|2] [--temporalModel <stem>]');
@@ -178,7 +178,8 @@ function invalidateFrom(stage) {
     const s = STAGES[i];
     if (s === 'upscale') continue;
     if (state.approvals?.[s]) {
-      log(`已撤銷用戶對${STAGE_LABEL[s]}的確認（${state.approvals[s].approvedAt || '—'}）；內容已更新，需重新合成母版並交用戶確認`);
+      if (s === 'first') log(`已撤銷用戶對${STAGE_LABEL[s]}的確認（${state.approvals[s].approvedAt || '—'}）；內容已更新，需重新合成母版並交用戶確認（Gate 1）`);
+      else log(`已清除舊 ${STAGE_LABEL[s]} 確認欄位（${state.approvals[s].approvedAt || '—'}；2027-01-01 新流程二采＝自動關卡，改為全鏡 PASS＋重拼母版即自動接超分）`);
       state.approvals[s] = null;
     }
   }
