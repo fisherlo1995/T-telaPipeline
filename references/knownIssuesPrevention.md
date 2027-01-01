@@ -644,6 +644,16 @@
 - 驗證：`node --check` shotQueue/reconcileQueue/autoRetry 全部通過；用醫生 A21–A24 四條一采分鏡實測 ffmpeg concat stream-copy 得 207 幀（22+73+39+73）無誤。
 - 遺留：醫生現有 4 個**已入 TELA queue** 的單鏡 job（`4354c517`／`1e7e324f`／`496538c6`／`5f58b179`）係舊代碼提交，按「不可 cancel」鐵律未取消；待用戶批准取消後，才可重新用 `--stage second --code A21,A22,A23,A24 --force --queue-only` 合成一個 job。日後新失敗／重抽自動走合併路徑。
 
+**AUTO-26｜已完成「继续」被每 2 分鐘重複發、二采／超分互相打斷（2027-01-02 醫生救食物）**
+- 現象：醫生救食物原對話每 2 分鐘交替收到「继续，二采…」「继续，超分…」；每次新 turn 把上一條 running turn 打斷，舊 CLI 回 `error_during_execution / internal_error`（「The response was interrupted and is incomplete」），`reconcileSent()` 見非 ok 就標 `failed`，而 `failed` 唔算已發 → 下一輪又重發，16:01–16:11 共 6 次。
+- 根因：①`decide()` 嘅生成完成通知分支完全冇用 `busyProc`；②`sent` 用單一 `status` 同時表達「訊息送達」同「turn 成功」，被動打斷變 failed 後失去去重；③同一輪二采＋超分各自做 pending，逐個簽名分開發。
+- 修法（`continueWatch.mjs`，2027-01-02）：
+  1. **送達與執行分離**：`spawnContinue()` 每批共用一次發送日誌，entry 記 `delivered/execStatus/batchId`；`reconcileSent()` 以日誌 `SSE_FULL_MSG_NOTIFY`／`im_task_started` 判 `delivered=true`（舊 `failed` 但日誌有送達證據亦遷移為 delivered/interrupted）；之後 CLI internal_error／被打斷只改 `execStatus`；`sentEntryNotified()` 認 `delivered=true／done／delivered／interrupted／spawned`，已送達永久按 signature 去重；未送達 failed／stuck 才重試，同簽名最多 3 次且不阻塞其他簽名。
+  2. **合批**：`continuePromptForBatch()` 把同一輪所有未送達階段合成一條，例「继续，二采 A21–A24，超分 A2、A21–A24 已生成完成。」；`decide()` 一次回傳 `candidates[]`，`spawnContinue()` 一次 CLI 發送並為每個 signature 寫 entry（共用同一個 logFile／pid／batchId）。
+  3. **受控打斷**：原對話有 `--resume` turn 時——只有已 delivered 舊簽名 → 不打斷不發；有新的未送達批次 → 先把舊 `spawned` entry 標 `delivered/interrupted`（永不重發），`listResumeProcs()` 找同一 conversationId 嘅 `cmd.exe/node.exe/doubao.exe` 進程樹，`interruptConversationTurn()` 用 `taskkill /PID … /T /F` 終止並等進程清空；未清空就本輪放棄、下輪再試；清空後只投遞新合批訊息一次。
+- 驗證：`node --check` PASS；`telaQueueGuard --root T-telaPipeline` PASS；6 組測試（單／合批 prompt、legacy failed 遷移不重發、未送達可重試、3 次失敗不阻塞其他簽名、真實 dummy `--resume` 進程樹打斷）全 PASS。實跑 watch.log 16:25:39Z 孫悟空新完成批次打斷舊 turn（pids 27460,22612,3736）並只發一條「继续，一采 A13、A20、A28 已生成完成。」；醫生 16:27 起舊 failed 全部遷移為 delivered/interrupted，唔再重發。
+- 教訓：**去重鍵係「訊息有冇送達」唔係「turn 有冇成功」**；中斷舊 turn 係預期行為，唔可以當送達失敗。合批要一次 spawn、共用日誌，所有簽名一齊記 delivered。
+
 ---
 
 ## KFS｜草船借箭・借東風前冇電（`kuFeiShaCharger/g15sTest`）一采 61 次重抽全紀錄濃縮（2027-01-01）

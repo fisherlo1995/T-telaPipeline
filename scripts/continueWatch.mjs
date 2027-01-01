@@ -9,12 +9,15 @@
 //       之後由 T-telaPipeline 技能喺原對話內全自動接手：
 //       ・T-008 審計 → 全 PASS → 直接發帶鏡號副本＋審計報告；
 //       ・有 FAIL → 按審計報告改上游 → shotQueue --force 重抽 → 重抽出片後指紋改變 → 腳本自動再發一次「继续」。
-//       - 判重：signature = <階段>-hash(鏡號|jobId|幀數|finishedAt)，同一簽名只發一次；訊息＝「继续」＋階段／已完成鏡頭摘要，
+//       - 判重：signature = <階段>-hash(鏡號|jobId|幀數|finishedAt)，同一簽名只發一次；
+//         訊息＝「继续」＋階段／已完成鏡頭摘要；同一批多個階段完成會合併成一條（例：「继续，二采 A21–A24，超分 A2、A21–A24 已生成完成。」）；
 //         唔發任何交付提示／stall 提示。
-//       - 生成未完成（有任何鏡未真正出片）→ 不發；已發過 → 不重發。
-//       - 同一簽名連續 3 次送達失敗（auth_unavailable／原對話死 turn 堵住）→ 停手等人工介入。
-//      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "继续"
-//   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔、不殺進程；只發「继续」＋簡短完成摘要；判重唔靠母版 sha。
+//       - 2027-01-02 用戶定：允許受控打斷原對話正在跑的 turn，但同一簽名／同一批完成只投遞一次，不重複發；
+//         訊息是否已送達（delivered）與 turn 是否成功（execStatus）分開記錄——已送達就算 CLI 被打斷／internal_error 都永久按簽名去重。
+//       - 生成未完成（有任何鏡未真正出片）→ 不發；已送達過 → 不重發。
+//       - 同一簽名連續 3 次送達失敗（auth_unavailable／CLI 從未啟動）→ 停手等人工介入；不會阻塞其他簽名。
+//      → 呼叫官方豆包 CLI：doubao --resume <conversationId> -p "<继续合併訊息>"
+//   3) 絕不重抽、不改提示詞、不 approve、不上傳、不刪檔；只會喺有「未送達的新完成批次」時，受控終止同一原對話舊 --resume turn 再發一次；判重唔靠母版 sha。
 //
 // 用法：
 //   node continueWatch.mjs register --folder "<分支>" --conv <conversationId> [--title "片名"] [--interval 1] [--quiet 180] [--prompt "继续"] [--workdir "<目錄>"] [--permission-mode always_allow] [--started-at "<ISO>"]
@@ -34,7 +37,7 @@
 
 import {
   existsSync, mkdirSync, readFileSync, writeFileSync, statSync, appendFileSync,
-  readdirSync, unlinkSync, openSync, readSync, closeSync, renameSync, rmSync,
+  readdirSync, unlinkSync, openSync, readSync, closeSync, renameSync, rmSync, realpathSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -194,6 +197,28 @@ function continuePromptFor(cfg, cand) {
   }
   return `${base}，${detail}。`;
 }
+
+// 2027-01-02 用戶定：同一批多個階段完成要合併成一條「继续」訊息，唔好逐個階段分開發。
+// 例：继续，二采 A21–A24，超分 A2、A21–A24 已生成完成。
+function continuePromptForBatch(cfg, cands) {
+  const base = String(cfg?.prompt || '继续');
+  const list = (Array.isArray(cands) ? cands : (cands ? [cands] : [])).filter(Boolean);
+  if (!list.length) return base;
+  if (list.length === 1) return continuePromptFor(cfg, list[0]);
+  const phrases = list.map((cand) => {
+    const stage = cand.stage;
+    if (stage === 'final') return '完整成片';
+    const label = stageLabel(stage);
+    if (stage === 'script') return label;
+    const codes = compactShotCodes(cand.codes || []);
+    if (codes) return `${label} ${codes}`;
+    if (Number.isFinite(Number(cand.doneCount)) && Number(cand.doneCount) > 0) return `${label} ${Number(cand.doneCount)} 个镜头`;
+    return label;
+  });
+  const joined = phrases.join('，');
+  const sep = list[list.length - 1].stage === 'final' ? '' : ' ';
+  return `${base}，${joined}${sep}已生成完成。`;
+}
 // 2026-12-31 修（用戶：「唔係唔可以發媒體卡，係當時檔案太大，移動端睇唔到；交付要留在原對話，由原對話發」）：
 // 舊結論「CLI 只能發純文字、副本一律由控制台發」係錯的。真正原因係當年把成片直接發、檔案太大移動端打唔開。
 // 現行正確做法（已驗證可用）：先把檔案複製到「本對話自己的 project_directory」，再用 RichMediaCard 發【本地絕對路徑】，
@@ -203,7 +228,7 @@ const DELIVER_RULE = '发送方式（必须照做）：① 先 manage_environmen
 // 2027-01-01 新流程（v2.9.1）：需要停等用戶的只有 ① G 系列 Step 1Z 劇本審計版 ② Gate 1 一采（帶鏡號副本＋一采報告）
 // ③ 最終預覽（超分帶鏡號副本 master_upscale_labeled.mp4 ＋ 帶 BGM 帶鏡號副本 T-009\final_master_labeled.mp4 ＋ 封面／報告一次過發）。
 // 二采／超分＝自動關卡：生成完收到「继续」→ 原對話自動審計，全 PASS 就 shotConcat → 直接接落下階段（二采→超分→T-009），唔停等用戶。
-// （以下 promptForStage 係舊版多段提示字串；decide() 現時生成完成用 continuePromptFor() 產生「继续＋簡短完成摘要」，空轉缺口才用 cfg.prompt || '继续'，保留作參考。）
+// （以下 promptForStage 係舊版多段提示字串；decide() 現時生成完成用 continuePromptFor()／continuePromptForBatch() 產生「继续＋簡短完成摘要」，空轉缺口才用 cfg.prompt || '继续'，保留作參考。）
 function promptForStage(cfg, stage) {
   const base = cfg.prompt || '继续';
   if (stage === 'script') {
@@ -594,6 +619,15 @@ function activeTelaProcesses(branch) {
 // 唔准在兩個腳本各寫一套——否則一邊改了另一邊又漏（r48 教訓）。
 const telaActiveJobs = (branch) => telaActiveJobsShared(branch);
 
+// 2027-01-02：訊息已投遞（delivered）與 turn 執行結果分開。
+// delivered=true、done／delivered／interrupted、或者剛 spawn 仲喺途 → 一律當已通知，唔可以重發同一簽名。
+// 只有未送達嘅 failed／stuck 或 dry-run 唔算已通知。
+function sentEntryNotified(s) {
+  if (!s || s.dryRun || s.status === 'dry-run') return false;
+  if (s.delivered === true) return true;
+  return s.status === 'done' || s.status === 'delivered' || s.status === 'interrupted' || s.status === 'spawned';
+}
+
 function decide(branch, cfg, ev, opts = {}) {
   const now = nowMs();
   const out = { at: new Date(now).toISOString(), branch, action: 'none', reason: '' };
@@ -637,14 +671,12 @@ function decide(branch, cfg, ev, opts = {}) {
     return String(sig || '').replace(/^((?:stall-)?(?:first|second|upscale|script|final)-[0-9a-f]{8,10})-[0-9a-f]{8,10}$/, '$1');
   }
   const sentListRef = Array.isArray(cfg.sent) ? cfg.sent : [];
-  // 2026-12-31 修：只有「真係發成功／仲喺途」才算已發過。failed／stuck（多為 auth_unavailable
-  // 共用服務斷開、或前一個死 turn 堵住）唔算，否則一次意外失敗就永遠不再補發，原對話永遠收唔到副本。
-  // 2026-12-31 修（第二個坑）：原本 filter 係 `s.dryRun || s.status === 'dry-run' || …`，
-  // 即係 **dry-run 都當成「已發過」**——試跑一次 dry-run 就會永久壓住真實發送，原對話收唔到任何東西。
-  // dry-run 只係預演，一律唔算已發。
+  // 2027-01-02：已送達（delivered=true 或 done/delivered/interrupted/spawned）永久按簽名去重；
+  // 只有真正未送達嘅 failed／stuck 先可以重試。舊版 failed 但日誌有 SSE_FULL_MSG_NOTIFY 嘅記錄，
+  // 會喺 reconcileSent 先遷移成 delivered，唔會再重發。
   const sentKeys = new Set(
     sentListRef
-      .filter((s) => !s.dryRun && s.status !== 'dry-run' && (!s.status || s.status === 'done' || s.status === 'spawned'))
+      .filter((s) => sentEntryNotified(s))
       .map((s) => sigKey(s.signature)),
   );
   const sentHas = (sig) => sentKeys.has(sigKey(sig));
@@ -668,34 +700,55 @@ function decide(branch, cfg, ev, opts = {}) {
   if (ev.stages?.final && ev.stages.final.complete) {
     candidates.push({ stage: 'final', signature: ev.stages.final.signature, done: '1/1', doneCount: 1 });
   }
-  // 2026-12-31 用戶最終定案：「只要 TELA 視頻完成生成，就必須在原對話發『继续』——少幾多幀都好、咩問題都好，都係審計嘅事。」
-  // 所以 pending 只睇「生成完（genDone）＋呢個簽名未發過」；唔再被 autoAudit.hold、delivered、minGap 等閘攔住。
-  const pending = candidates.find((x) => !sentHas(x.signature));
-  if (pending) {
+  // 2027-01-02 用戶定：同一批未送達嘅完成階段合併成一條「继续」訊息一次過發。
+  // 若原對話仍有 --resume turn：不重發已 delivered 嘅舊簽名；有新未送達批次時允許受控打斷舊 turn，
+  // 終止進程後只投遞新合併訊息一次。
+  const pendingAll = candidates.filter((x) => !sentHas(x.signature));
+  if (pendingAll.length) {
+    // 已試 3 次仍未送達嘅簽名停手，但唔好阻塞其他新簽名。
+    const sendable = [];
+    let blocked = null;
+    for (const c of pendingAll) {
+      const tries = sendAttempts(c.signature);
+      if (tries >= 3) { if (!blocked) blocked = { ...c, tries }; continue; }
+      sendable.push(c);
+    }
+    if (!sendable.length) {
+      out.action = 'none';
+      out.candidate = { stage: blocked.stage, signature: blocked.signature, done: blocked.done, codes: blocked.codes };
+      out.reason = `同簽名已試 ${blocked.tries} 次仍未成功送達（多為 auth_unavailable／CLI 從未啟動）→ 停手等人工介入`;
+      return out;
+    }
     // 節流只在使用者明確喺 continueWatch.json 設咗 minGapMinutes>0 先生效（預設 0＝唔節流，有新生成就發）
-    const sameStage = sentListRef.filter((s) => s.stage === pending.stage && s.status !== 'dry-run');
-    const lastAt = sameStage.reduce((m, s) => Math.max(m, Date.parse(s.at || '') || 0), 0);
     const minGap = (Number(cfg.minGapMinutes) || 0) * 60 * 1000;
-    if (minGap > 0 && lastAt && now - lastAt < minGap) {
-      out.action = 'none';
-      out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done };
-      out.reason = `同階段上次「继续」只隔 ${Math.round((now - lastAt) / 60000)} 分鐘（<${Math.round(minGap / 60000)}）→ 本輪不發`;
-      return out;
+    if (minGap > 0) {
+      const lastAt = sentListRef
+        .filter((s) => sendable.some((c) => c.stage === s.stage) && !s.dryRun && s.status !== 'dry-run')
+        .reduce((m, s) => Math.max(m, Date.parse(s.at || '') || 0), 0);
+      if (lastAt && now - lastAt < minGap) {
+        out.action = 'none';
+        out.candidate = { stage: sendable[0].stage, signature: sendable[0].signature, done: sendable[0].done };
+        out.reason = `同階段上次「继续」只隔 ${Math.round((now - lastAt) / 60000)} 分鐘（<${Math.round(minGap / 60000)}）→ 本輪不發`;
+        return out;
+      }
     }
-    const prompt = continuePromptFor(cfg, pending);
-    const tries = sendAttempts(pending.signature);
-    if (tries >= 3) {
-      out.action = 'none';
-      out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done, codes: pending.codes };
-      out.reason = `同簽名已試 ${tries} 次仍未成功送達（多為 auth_unavailable／原對話被死 turn 堵住）→ 停手等人工介入`;
-      return out;
-    }
+    const prompt = continuePromptForBatch(cfg, sendable);
     out.action = 'send';
     out.prompt = prompt;
-    out.candidate = { stage: pending.stage, signature: pending.signature, done: pending.done, prompt, partial: !!pending.partial, codes: pending.codes };
-    out.reason = pending.partial
-      ? `${stageLabel(pending.stage)}已完成批次 ${pending.done} 真正出片（${pending.pendingAudit} 鏡待審計；其餘 ${pending.left} 鏡未出片）→ 唔等另一批，先喺原對話發一次「${prompt}」做 T-008 審計（全 PASS 交付／FAIL 改上游重抽；之後批次完成會再發）`
-      : `${stageLabel(pending.stage)}生成完（${pending.done} 真正出片）→ 在原對話發一次「${prompt}」叫佢做 T-008 審計（之後 PASS 交付／FAIL 改上游重抽，由技能全自動）`;
+    out.candidates = sendable;
+    out.candidate = {
+      stage: sendable[0].stage, signature: sendable[0].signature, done: sendable[0].done,
+      prompt, partial: sendable.some((x) => x.partial), codes: sendable[0].codes,
+      batch: sendable.map((x) => ({ stage: x.stage, signature: x.signature, done: x.done, codes: x.codes || [] })),
+    };
+    if (opts.busyProc) out.interruptTurn = { pid: opts.busyProc.pid, ageMin: opts.busyProc.ageMin };
+    const desc = sendable.length > 1
+      ? `合批完成 ${sendable.map((x) => `${stageLabel(x.stage)} ${x.done}`).join('／')}`
+      : (sendable[0].partial
+        ? `${stageLabel(sendable[0].stage)}已完成批次 ${sendable[0].done} 真正出片（${sendable[0].pendingAudit} 鏡待審計；其餘 ${sendable[0].left} 鏡未出片）`
+        : `${stageLabel(sendable[0].stage)}生成完（${sendable[0].done} 真正出片）`);
+    out.reason = `${desc} → 在原對話發一次「${prompt}」叫佢做 T-008 審計（之後 PASS 交付／FAIL 改上游重抽，由技能全自動）`
+      + (opts.busyProc ? `；會先受控打斷原對話現有 turn（pid=${opts.busyProc.pid}），舊訊息保持 delivered 不重發` : '');
     return out;
   }
   // 2027-01-01：復活空轉缺口（SKILL 13.5／鐵則 20）——生成完已發過「继续」後，若原對話冇做審計／重抽／重拼、
@@ -705,7 +758,7 @@ function decide(branch, cfg, ev, opts = {}) {
     if (stateForStall && !opts.busyProc && !lastSendUnsettled(cfg)) {
       for (const st of STAGES_WATCH) {
         if (!ev.gen?.[st]?.genDone) continue;
-        const stageSent = sentListRef.filter((s) => s.stage === st && !s.dryRun && s.status !== 'dry-run' && (!s.status || s.status === 'done' || s.status === 'spawned'));
+        const stageSent = sentListRef.filter((s) => s.stage === st && sentEntryNotified(s));
         const lastAt = stageSent.reduce((m, s) => Math.max(m, Date.parse(s.at || '') || 0), 0);
         if (lastAt && now - lastAt < 5 * 60 * 1000) continue;
         const stall = evaluateStall(branch, stateForStall, st, cfg);
@@ -738,14 +791,25 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
   const pm = cfg.permissionMode === undefined ? 'always_allow' : cfg.permissionMode;
   if (pm) cliArgs.push('--permission-mode', pm);
   if (cfg.workdir && existsSync(cfg.workdir)) cliArgs.push('-C', cfg.workdir);
-  const entry = {
-    at: nowIso(), stage: decision.candidate?.stage || null, signature: decision.candidate?.signature || null,
-    masterSha: decision.candidate?.sha || null, prompt, dryRun: !!dryRun, pid: null,
-  };
+  const cands = Array.isArray(decision.candidates) && decision.candidates.length
+    ? decision.candidates
+    : [decision.candidate || null];
+  const at = nowIso();
+  const batchId = `batch-${at.replace(/[^0-9A-Za-z]/g, '')}-${process.pid}`;
+  const mkEntry = (cand) => ({
+    at, batchId,
+    stage: cand?.stage || null,
+    signature: cand?.signature || null,
+    masterSha: cand?.sha || null,
+    prompt, dryRun: !!dryRun, pid: null,
+    delivered: false,
+    execStatus: dryRun ? 'dry-run' : 'spawning',
+  });
+  const entries = cands.map(mkEntry);
   if (dryRun) {
-    entry.status = 'dry-run';
-    console.log(`[continueWatch] DRY-RUN 會發送：doubao --resume ${cfg.conversationId} -p "${prompt}"  （${branch} / ${decision.candidate?.stage || '-'} / ${decision.candidate?.signature || '-'}）`);
-    return entry;
+    entries.forEach((e) => { e.status = 'dry-run'; });
+    console.log(`[continueWatch] DRY-RUN 會發送：doubao --resume ${cfg.conversationId} -p "${prompt}"  （${branch} / ${entries.map((e) => `${e.stage || '-'}:${e.signature || '-'}`).join(' + ')}）`);
+    return entries;
   }
   // 背景隱藏啟動（2026-12-27 用戶定「全部改為背景執行」）：
   // 直接 spawn(node run.cjs, {detached:true, windowsHide:true}) 時，run.cjs 再 spawn 的 doubao.exe CLI 會自己配新 console
@@ -756,10 +820,12 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
   // 上一條 turn 仲跑緊時（cmd >> 鎖住個檔）：標記 appendFileSync 靜默失敗 ＋ 新 cmd 個 >> 重定向開唔到檔 → CLI 從未啟動，
   // 但 sent 已記 spawned → 之後永遠「已發過 → 不重發」。改為每次發送寫自己一個獨立日誌檔（唔會撞鎖）；
   // reconcileSent 用 entry.logFile 讀返該次 CLI 有冇 cli_task_finished。
-  const logName = `continueWatch.${String(entry.at).replace(/[^0-9A-Za-z]/g, '')}.log`;
+  const logName = `continueWatch.${String(at).replace(/[^0-9A-Za-z]/g, '')}.log`;
   const logPath = join(stageDir(branch), logName);
-  entry.logFile = logName;
-  try { writeFileSync(logPath, `[continueWatch ${entry.at}] SEND stage=${entry.stage || '-'} sig=${entry.signature || '-'}\n`); } catch {}
+  entries.forEach((e) => { e.logFile = logName; });
+  const stageTag = entries.map((e) => e.stage || '-').join('+');
+  const sigTag = entries.map((e) => e.signature || '-').join('+');
+  try { writeFileSync(logPath, `[continueWatch ${at}] SEND stage=${stageTag} sig=${sigTag}\n`); } catch {}
   const q = (s) => `"${String(s).replace(/"/g, '')}"`;
   const cmdline = [q(process.execPath), q(cliEntry()), ...cliArgs.map(q)].join(' ') + ` >> ${q(logPath)} 2>&1`;
   const vbsPath = join(STATE_DIR, `launch-${process.pid}-${Date.now()}.vbs`);
@@ -790,9 +856,12 @@ function spawnContinue(branch, cfg, ev, decision, { dryRun = false } = {}) {
   });
   child.on('error', (e) => { try { appendFileSync(branchLog(branch), `\n[continueWatch ${nowIso()}] spawn error: ${e.message}\n`); } catch {} });
   child.unref();
-  entry.pid = child.pid || null;
-  entry.status = 'spawned';
-  return entry;
+  entries.forEach((e) => {
+    e.pid = child.pid || null;
+    e.status = 'spawned';
+    e.execStatus = 'running';
+  });
+  return entries;
 }
 
 function logWatch(line) { try { ensureDir(STATE_DIR); appendFileSync(WATCH_LOG, line + '\n'); } catch {} }
@@ -820,22 +889,44 @@ function readTail(file, bytes = 4 * 1024 * 1024) {
 }
 function reconcileSent(branch, cfg, busyProc = null) {
   const sent = Array.isArray(cfg.sent) ? cfg.sent : [];
-  const pending = sent.filter((e) => e.status === 'spawned' && e.at);
-  if (!pending.length) return false;
+  if (!sent.length) return false;
   let changed = false;
-  for (const e of pending) {
+  const setDelivered = (e, evidence) => {
+    if (e.delivered === true) return;
+    e.delivered = true;
+    e.deliveredAt = e.deliveredAt || nowIso();
+    e.deliveryEvidence = e.deliveryEvidence || evidence;
+    changed = true;
+  };
+  const isLegacyFailed = (e) => e.status === 'failed' || e.status === 'stuck';
+  for (const e of sent) {
+    if (!e || e.dryRun || e.status === 'dry-run') continue;
+    if (e.status === 'delivered' || e.status === 'interrupted') {
+      if (e.delivered !== true) { e.delivered = true; changed = true; }
+      continue;
+    }
+    if (e.status === 'done') {
+      if (e.delivered !== true) setDelivered(e, e.deliveryEvidence || 'status:done');
+      if (e.execStatus !== 'done') { e.execStatus = 'done'; changed = true; }
+      continue;
+    }
+    const isSpawned = e.status === 'spawned';
+    if (!isSpawned && !isLegacyFailed(e)) continue;
     let seg = '';
     if (e.logFile) {
       // 2026-12-31：每次發送獨立日誌檔（continueWatch.<at>.log），開頭已寫 SEND 標記；讀唔到＝CLI 從未啟動
       const f = join(stageDir(branch), e.logFile);
       if (existsSync(f)) { try { seg = readFileSync(f, 'utf8'); } catch {} }
       if (!seg) {
-        const ageMin = (nowMs() - (Date.parse(e.at) || nowMs())) / 60000;
-        if (ageMin > 5 && !busyProc) {
-          e.status = 'failed';
-          e.verifiedAt = nowIso();
-          e.why = '該次發送的 CLI 日誌檔不存在／空白（spawn 未真正啟動）';
-          changed = true;
+        if (isSpawned) {
+          const ageMin = (nowMs() - (Date.parse(e.at) || nowMs())) / 60000;
+          if (ageMin > 5 && !busyProc) {
+            e.status = 'failed';
+            e.execStatus = 'failed';
+            e.verifiedAt = nowIso();
+            e.why = '該次發送的 CLI 日誌檔不存在／空白（spawn 未真正啟動）';
+            changed = true;
+          }
         }
         continue;
       }
@@ -846,30 +937,78 @@ function reconcileSent(branch, cfg, busyProc = null) {
       if (idx < 0) continue; // 舊記錄（未打標記）→ 不動，交人手
       seg = tail.slice(idx + mark.length);
     }
-    if (/cli_task_finished/.test(seg)) {
-      const ok = /"code"\s*:\s*"ok"/.test(seg.slice(seg.lastIndexOf('cli_task_finished')));
-      e.status = ok ? 'done' : 'failed';
-      e.verifiedAt = nowIso();
-      if (!ok) e.why = 'cli_task_finished 非 ok（見該次 continueWatch.<at>.log）';
-      changed = true;
+    // 2027-01-02：訊息有冇真係落到原對話，以 CLI 日誌嘅 SSE_FULL_MSG_NOTIFY／im_task_started 為準。
+    // 一旦 delivered=true，之後 CLI 回 internal_error／被中斷都只改 execStatus，永不重發同一簽名。
+    const deliveredEvidence = /SSE_FULL_MSG_NOTIFY|im_task_started/.test(seg);
+    if (deliveredEvidence) setDelivered(e, 'log:SSE_FULL_MSG_NOTIFY/im_task_started');
+    const finishedIdx = seg.lastIndexOf('cli_task_finished');
+    if (finishedIdx >= 0) {
+      const fin = seg.slice(finishedIdx);
+      const ok = /"code"\s*:\s*"ok"/.test(fin);
+      if (ok) {
+        setDelivered(e, e.deliveryEvidence || 'cli_task_finished:ok');
+        e.status = 'done';
+        e.execStatus = 'done';
+        e.verifiedAt = nowIso();
+        changed = true;
+        continue;
+      }
+      const interrupted = /interrupted and is incomplete|error_during_execution|aborted/i.test(seg);
+      const auth = /auth_unavailable|任务已停止|運行時與共享服務|runtime.*disconnect/i.test(seg);
+      if (e.delivered === true) {
+        e.status = 'delivered';
+        e.execStatus = interrupted ? 'interrupted' : (auth ? 'auth_failed' : 'failed');
+        e.verifiedAt = nowIso();
+        e.why = interrupted
+          ? '消息已送達，但 turn 被中斷（同一簽名不重發）'
+          : (auth ? '消息已送達，但 CLI 與共享服務斷開（同一簽名不重發）' : '消息已送達，但 CLI 執行非 ok（同一簽名不重發）');
+        changed = true;
+      } else if (e.status !== 'failed') {
+        e.status = 'failed';
+        e.execStatus = 'failed';
+        e.verifiedAt = nowIso();
+        e.why = 'cli_task_finished 非 ok 且日誌未見訊息送達（可重試）';
+        changed = true;
+      }
       continue;
     }
     // 2026-12-31：真正死因——CLI 報 `auth_unavailable: 运行时与共享服务断开连接，任务已停止`，
     // 客戶端即刻退出但服務端 turn 停在 in_progress＋空 assistant → 原對話收唔到、delete 又 busy。
-    // 見到就即刻標 failed（唔使等 20 分鐘），交 decide 重發。
+    // 見到就即刻處理（唔使等 20 分鐘）：未送達可重試；已送達照樣按 delivered 去重。
     if (/auth_unavailable|任务已停止|運行時與共享服務|runtime.*disconnect/i.test(seg)) {
-      e.status = 'failed';
+      if (e.delivered === true) {
+        e.status = 'delivered';
+        e.execStatus = 'auth_failed';
+        e.why = '消息已送達，但 CLI 與共享服務斷開（同一簽名不重發）';
+      } else {
+        e.status = 'failed';
+        e.execStatus = 'failed';
+        e.why = 'auth_unavailable：CLI 與共享服務斷開，任務中途停止（訊息未送達，可重試）';
+      }
       e.verifiedAt = nowIso();
-      e.why = 'auth_unavailable：CLI 與共享服務斷開，任務中途停止（turn 會殘留 in_progress）';
+      changed = true;
+      continue;
+    }
+    if (!isSpawned && e.delivered === true && e.status !== 'delivered') {
+      e.status = 'delivered';
+      e.execStatus = e.execStatus || 'interrupted';
+      e.verifiedAt = e.verifiedAt || nowIso();
       changed = true;
       continue;
     }
     const ageMin = (nowMs() - (Date.parse(e.at) || nowMs())) / 60000;
     // 2026-12-31：原對話個 --resume 進程仲喺度（批審要幾十分鐘）→ 唔可以標 stuck，否則會重複發。
-    if (ageMin > 20 && !busyProc) {
-      e.status = 'stuck';
+    if (isSpawned && ageMin > 20 && !busyProc) {
+      if (e.delivered === true) {
+        e.status = 'delivered';
+        e.execStatus = 'stuck';
+        e.why = `消息已送達，但 ${Math.round(ageMin)} 分鐘未見 cli_task_finished（不重發）`;
+      } else {
+        e.status = 'stuck';
+        e.execStatus = 'stuck';
+        e.why = `發送後 ${Math.round(ageMin)} 分鐘未見 cli_task_finished 且未見送達證據（可重試）`;
+      }
       e.verifiedAt = nowIso();
-      e.why = `發送後 ${Math.round(ageMin)} 分鐘未見 cli_task_finished（原對話可能被卡住的 turn 堵住）`;
       changed = true;
     }
   }
@@ -890,25 +1029,65 @@ function lastSendUnsettled(cfg) {
 }
 
 // ── 指令 ─────────────────────────────────────────────────────────────────
-// 原對話的「继续」turn 係咪仍然喺度跑（doubao CLI --resume）。
-// 2026-12-31 修（用戶「原對話一次過審全部未審鏡，審完自動接落去」）：
-// 批審 turn 一次要幾十分鐘；舊 reconcileSent 20 分鐘就當 stuck、lastSendUnsettled 15 分鐘就唔再擋，
-// 於是同一條原對話會被再發一條「继续」→ CLI 單實例下兩條 turn 互踩（實測 spawn 只會回「未抓到」）。
-// 一律以真實進程為準：原對話仍有 --resume 進程 → 唔准再發、亦唔准標 stuck。
-function liveResumeProc(convId) {
-  if (!convId) return null;
-  // 2026-12-31 修：spawnContinue 經 VBS 將每個參數都加咗雙引號 → 命令行係 `"--resume" "3846…"`；
-  // 舊 regex `--resume\s+"?` 完全匹配唔到（實測 false）→ liveResumeProc 永遠 null → busyProc 等於冇用。
-  // 改為 `--resume["\s]+"?<id>`，同時接受 `--resume 3846…` 同 `"--resume" "3846…"` 兩種寫法。
-  const ps = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='doubao.exe'" | Where-Object { $_.CommandLine -match '--resume["\\s]+"?${String(convId).replace(/[^0-9]/g, '')}' } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; $c = 0; try { $c = [double]$p.CPU } catch {}; [pscustomobject]@{ pid = $_.ProcessId; ageMin = [math]::Round(((Get-Date) - $_.CreationDate).TotalMinutes, 1); cpuSec = [math]::Round($c, 1) } } | ConvertTo-Json -Compress`;
+// ── 原對話 turn 進程（2027-01-02：允許受控打斷，但只喺有新未送達批次時）──────────
+// 列出同一 conversationId 嘅 --resume 進程樹（cmd.exe → node.exe → doubao.exe）。
+// 2026-12-31 修：spawnContinue 經 VBS 將每個參數都加咗雙引號 → 命令行係 `"--resume" "3846…"`；
+// regex 同時接受 `--resume 3846…` 同 `"--resume" "3846…"`，並用 (?![0-9]) 防止前綴誤中其他對話。
+function listResumeProcs(convId) {
+  if (!convId || process.platform !== 'win32') return [];
+  const id = String(convId).replace(/[^0-9]/g, '');
+  if (!id) return [];
+  const ps = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='doubao.exe' OR Name='cmd.exe'" | Where-Object { $_.CommandLine -match '--resume["\\s]+"?${id}(?![0-9])' } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; $c = 0; try { $c = [double]$p.CPU } catch {}; [pscustomobject]@{ pid = $_.ProcessId; name = $_.Name; parentPid = $_.ParentProcessId; ageMin = [math]::Round(((Get-Date) - $_.CreationDate).TotalMinutes, 1); cpuSec = [math]::Round($c, 1) } } | ConvertTo-Json -Compress`;
   try {
     const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, encoding: 'utf8', timeout: 25000 });
     const t = String(r.stdout || '').trim();
-    if (!t) return null;
+    if (!t) return [];
     const j = JSON.parse(t);
     const arr = Array.isArray(j) ? j : [j];
-    return arr.filter((x) => x && x.pid).sort((a, b) => Number(b.cpuSec) - Number(a.cpuSec))[0] || null;
-  } catch { return null; }
+    return arr.filter((x) => x && x.pid).sort((a, b) => Number(b.cpuSec) - Number(a.cpuSec));
+  } catch { return []; }
+}
+function liveResumeProc(convId) {
+  return listResumeProcs(convId)[0] || null;
+}
+
+function sleepMs(ms) {
+  try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {}
+}
+
+// 終止同一原對話嘅舊 --resume 進程樹（只配對該 conversationId；唔會碰其他會話或 TELA 進程）。
+// Windows taskkill /T /F 會連子進程一齊收；呼叫方負責先將舊 sent entry 標成 delivered/interrupted。
+function interruptConversationTurn(convId, activeProc = null, why = 'new-completion-batch') {
+  const initial = listResumeProcs(convId);
+  const candidates = initial.length ? initial : (activeProc?.pid ? [activeProc] : []);
+  const seen = new Set();
+  const killed = [];
+  const killOne = (pid) => {
+    const n = Number(pid);
+    if (!n || seen.has(n)) return;
+    seen.add(n);
+    try {
+      const r = spawnSync('taskkill.exe', ['/PID', String(n), '/T', '/F'], { windowsHide: true, encoding: 'utf8', timeout: 15000 });
+      killed.push({ pid: n, ok: r.status === 0, detail: String((r.stdout || '') + (r.stderr || '')).trim().slice(0, 200) });
+    } catch (e) {
+      killed.push({ pid: n, ok: false, detail: e.message });
+    }
+  };
+  // 先殺最上層 root（cmd.exe 唔喺 matched 子進程集合入面），taskkill /T 一次過收成棵樹，減少「已終止」log 噪音。
+  const ids = new Set(candidates.map((p) => Number(p.pid)).filter(Boolean));
+  const roots = candidates.filter((p) => !ids.has(Number(p.parentPid)));
+  for (const p of (roots.length ? roots : candidates)) killOne(p.pid);
+  let remaining = [];
+  for (let i = 0; i < 20; i += 1) {
+    sleepMs(500);
+    remaining = listResumeProcs(convId);
+    if (!remaining.length) break;
+    if (i >= 1) for (const p of remaining) killOne(p.pid);
+  }
+  for (const k of killed) {
+    if (!k.ok) logWatch(`[${nowIso()}] 打斷舊 turn pid=${k.pid} 結果：${k.detail || 'taskkill 非 0'}`);
+  }
+  return { killed, killedPids: [...seen], remaining, why };
 }
 
 function cmdRegister() {
@@ -1062,23 +1241,61 @@ function cmdRun() {
         } catch {}
       }
       // 2026-12-31 修：之前寫死 null → 冇 --resume 進程都照標 stuck。改為真查進程。
-      const busyProc = liveResumeProc(cfg.conversationId);
-      if (busyProc) logWatch(`[${nowIso()}] ${cfg.title || branch}｜原對話 --resume 進程仲喺度（pid=${busyProc.pid} ageMin=${busyProc.ageMin}）→ 本輪唔標 stuck、唔重發`);
-      // 先核對上一輪「继续」有冇真的送到／跑完（spawned → done/failed/stuck）
+      let busyProc = liveResumeProc(cfg.conversationId);
+      if (busyProc) logWatch(`[${nowIso()}] ${cfg.title || branch}｜偵測到原對話 --resume 進程（pid=${busyProc.pid} ageMin=${busyProc.ageMin}）；有舊簽名仍 running 時只會按 delivered 去重，有新未送達批次才受控打斷`);
+      // 先核對上一輪「继续」有冇真的送到／跑完（spawned → done/failed/stuck；已 delivered 只更新 execStatus）
       if (!dry && reconcileSent(branch, cfg, busyProc)) {
-        const tailS = (cfg.sent || []).slice(-3).map((e) => `${e.status}@${String(e.at || '').slice(11, 19)}`).join(' ');
+        const tailS = (cfg.sent || []).slice(-3).map((e) => `${e.status}/${e.execStatus || '-'}@${String(e.at || '').slice(11, 19)}`).join(' ');
         logWatch(`[${nowIso()}] ${cfg.title || branch}｜發送核對更新：${tailS}`);
       }
       const ev = evaluateBranch(branch, cfg);
       const d = decide(branch, cfg, ev, { force, busyProc });
-      let entry = null;
+      let entries = [];
+      let interrupted = null;
       if (d.action === 'send') {
-        entry = spawnContinue(branch, cfg, ev, d, { dryRun: dry });
-        if (!dry) { cfg.sent = [...(cfg.sent || []), entry]; }
+        if (busyProc && !dry) {
+          // 2027-01-02 用戶定：有新未送達批次時，允許受控打斷原對話舊 turn；
+          // 先將舊 spawned 記錄標成 delivered/interrupted（永不重發），再終止同一 conversationId 進程樹。
+          let marked = 0;
+          for (const e of (cfg.sent || [])) {
+            if (!e || e.dryRun || e.status !== 'spawned') continue;
+            e.delivered = true;
+            e.deliveredAt = e.deliveredAt || nowIso();
+            e.deliveryEvidence = e.deliveryEvidence || 'interrupted-active-turn';
+            e.status = 'delivered';
+            e.execStatus = 'interrupted';
+            e.verifiedAt = nowIso();
+            e.interruptedAt = nowIso();
+            e.interruptReason = 'new-completion-batch';
+            e.why = '新完成批次打斷舊 turn；訊息已送達，同一簽名不重發';
+            marked += 1;
+          }
+          interrupted = interruptConversationTurn(cfg.conversationId, busyProc, 'new-completion-batch');
+          if (marked) { try { writeJsonAtomic(cfgFile(branch), cfg); } catch {} }
+          if (interrupted.remaining.length) {
+            const left = interrupted.remaining[0];
+            d.action = 'none';
+            d.reason = `想打斷舊 turn 但仍有進程未退出（pid=${left.pid}）→ 本輪唔發新訊息，等下一輪再試`;
+          } else {
+            busyProc = null;
+            logWatch(`[${nowIso()}] ${cfg.title || branch}｜新完成批次打斷舊 turn：killed pids=${interrupted.killedPids.join(',') || '-'}；舊 sent 標 delivered/interrupted（不重發）`);
+          }
+        }
+        if (d.action === 'send') {
+          entries = spawnContinue(branch, cfg, ev, d, { dryRun: dry });
+          if (!dry) {
+            const added = Array.isArray(entries) ? entries : [entries];
+            cfg.sent = [...(cfg.sent || []), ...added];
+          }
+        }
       }
-      cfg.lastCheck = { at: d.at, reason: d.reason, action: d.action === 'send' ? (dry ? 'dry-run' : (entry?.status || 'send')) : 'none', candidate: d.candidate || null, masterComplete: !!ev.masterComplete };
+      const firstEntry = Array.isArray(entries) ? entries[0] : entries;
+      cfg.lastCheck = { at: d.at, reason: d.reason, action: d.action === 'send' ? (dry ? 'dry-run' : (firstEntry?.status || 'send')) : 'none', candidate: d.candidate || null, masterComplete: !!ev.masterComplete };
       if (!dry) { try { writeJsonAtomic(cfgFile(branch), cfg); } catch {} }
-      const line = `[${d.at}] ${cfg.title || branch}｜${d.action === 'send' ? 'SENT' + (dry ? '(dry)' : '') + ' ' + (d.candidate?.stage || '-') + ' ' + (d.candidate?.signature || '-') + ' pid=' + (entry?.pid ?? '-') : 'none'}｜${d.reason}`;
+      const batchTag = d.action === 'send'
+        ? `SENT${dry ? '(dry)' : ''} ${(d.candidates || [d.candidate]).map((x) => x?.stage || '-').join('+')} ${(d.candidates || [d.candidate]).map((x) => x?.signature || '-').join('+')} pid=${firstEntry?.pid ?? '-'}`
+        : 'none';
+      const line = `[${d.at}] ${cfg.title || branch}｜${batchTag}｜${d.reason}`;
       console.log(line);
       if (!dry) logWatch(line);
     }
@@ -1118,14 +1335,25 @@ function cmdResetSent() {
   console.log('[continueWatch] 已清 sent 記錄');
 }
 
-switch (cmd) {
-  case 'register': cmdRegister(); break;
-  case 'touch': cmdTouch(); break;
-  case 'status': cmdStatus(); break;
-  case 'list': cmdList(); break;
-  case 'run': cmdRun(); break;
-  case 'unregister': cmdUnregister(); break;
-  case 'reset-sent': cmdResetSent(); break;
-  case 'jobs': cmdJobs(); break;
-  default: console.error(`未知指令：${cmd}`); process.exit(1);
+function isDirectRun() {
+  if (!process.argv[1]) return false;
+  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return resolve(process.argv[1]) === fileURLToPath(import.meta.url); }
 }
+if (isDirectRun()) {
+  switch (cmd) {
+    case 'register': cmdRegister(); break;
+    case 'touch': cmdTouch(); break;
+    case 'status': cmdStatus(); break;
+    case 'list': cmdList(); break;
+    case 'run': cmdRun(); break;
+    case 'unregister': cmdUnregister(); break;
+    case 'reset-sent': cmdResetSent(); break;
+    case 'jobs': cmdJobs(); break;
+    default: console.error(`未知指令：${cmd}`); process.exit(1);
+  }
+}
+
+export {
+  continuePromptFor, continuePromptForBatch, sentEntryNotified, decide, reconcileSent,
+  spawnContinue, listResumeProcs, liveResumeProc, interruptConversationTurn,
+};

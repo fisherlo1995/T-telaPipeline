@@ -967,7 +967,9 @@ async function main() {
   for (const segId of Object.keys(segments)) {
     const items = state.items.filter((it) => it.segmentId === segId);
     if (!items.length) continue;
-    const pending = items.filter((it) => it.stages?.upscale?.status !== 'done');
+    // 2027-01-02 修（漁兵衛 douyin-7720804258589188283 超分舊 job 重複套用事故）：pending 排除「已有 pendingRetakeJobId（新超分批量 job 排隊中／生成中）」的鏡，
+    // 否則規則 3 會拎舊整段 job 輸出蓋走排隊中的鏡。
+    const pending = items.filter((it) => it.stages?.upscale?.status !== 'done' && !it.stages?.upscale?.pendingRetakeJobId);
     if (!pending.length) continue;
     // 只做「段二采全 done」的段（2027-01-01 新流程：二采＝自動關卡，二采全 PASS＋重拼母版即自動接超分，唔使等用戶確認）
     if (items.some((it) => it.stages?.second?.status !== 'done')) continue;
@@ -991,6 +993,18 @@ async function main() {
     const segOutOutputs = join(TELA_HOME, 'outputs', `${segJob.id}.mp4`);
     const jobOut = existsSync(segOutLocal) ? segOutLocal : (existsSync(segOutOutputs) ? segOutOutputs : null);
     if (!jobOut) { log(`段 ${segId}：超分 job ${segJob.id.slice(0, 8)} 輸出檔不存在（T-007 同 outputs 都搵唔到），跳過`); continue; }
+    // 2027-01-02 修（漁兵衛超分舊 job 重複套用事故）：整段超分 job 完成之後，若段二采母版（upscaleInput）又被重建
+    // （例如二采單鏡重抽後重拼 A_second.mp4），呢個舊 job 輸出係舊 take → 切返落 pending 鏡會覆蓋成舊畫面（護士帽翻生）。
+    // 守衛：upscaleInput 檔案 mtime 遲過 job finishedAt＋1s → 當舊輸出過期，跳過（要重新送超分 job）。
+    const segInputFile = String(segJob.request?.upscaleInput || '');
+    if (segInputFile && existsSync(segInputFile)) {
+      const inMs = mtimeMs(segInputFile);
+      const finMs = Date.parse(segJob.finishedAt || '') || 0;
+      if (finMs && inMs > finMs + 1000) {
+        log(`段 ${segId}：超分 job ${segJob.id.slice(0, 8)} 完成（${segJob.finishedAt}）早過二采母版修改時間（${new Date(inMs).toISOString()}）→ 舊輸出過期，跳過切分`);
+        continue;
+      }
+    }
     const totalFrames = items.reduce((s, it) => s + Number(it.frames), 0);
     const actual = probeFrameCount(jobOut);
     // 已 done 的鏡（例如個別重跑）保持不動；切分仍由段頭按全部鏡累加，只落檔未 done 的鏡
