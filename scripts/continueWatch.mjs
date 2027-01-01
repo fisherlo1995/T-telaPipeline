@@ -142,6 +142,8 @@ try {
 function stageLabel(s) {
   if (s === 'final') return '完整成片';
   if (s === 'script') return '劇本審計版（Step 1Z）';
+  if (s === 'facefix') return '人脸修复';
+  if (s === 'temporal') return '残影修复';
   return lib?.STAGE_LABEL?.[s] || s;
 }
 
@@ -217,7 +219,16 @@ function continuePromptForBatch(cfg, cands) {
     if (Number.isFinite(Number(cand.doneCount)) && Number(cand.doneCount) > 0) return `${label} ${Number(cand.doneCount)} 个镜头`;
     return label;
   });
-  const joined = phrases.join('，');
+  // 同類修復一次修多鏡時（例如残影修复 A5、A9／人脸修复 A5、A7），同一 label 合併成一句。
+  const mergedPhrases = [];
+  for (const p of phrases) {
+    const prev = mergedPhrases[mergedPhrases.length - 1];
+    const mPrev = prev && /^([^\s]+(?:修复))\s+(.+)$/.exec(prev);
+    const mCur = /^([^\s]+(?:修复))\s+(.+)$/.exec(p);
+    if (mPrev && mCur && mPrev[1] === mCur[1]) mergedPhrases[mergedPhrases.length - 1] = `${mPrev[1]} ${mPrev[2]}、${mCur[2]}`;
+    else mergedPhrases.push(p);
+  }
+  const joined = mergedPhrases.join('，');
   const sep = list[list.length - 1].stage === 'final' ? '' : ' ';
   return `${base}，${joined}${sep}已生成完成。`;
 }
@@ -389,6 +400,10 @@ function evaluateGenComplete(branch, state, stage) {
   let done = 0, latestShotMs = 0, sumFrames = 0;
   let pendingAudit = 0;
   const pendingCodes = [];
+  const pendingTemporalCodes = [];
+  const temporalRepairJobIds = [];
+  let latestJobId = '';
+  let latestJobAt = -1;
   const sigParts = [];
   for (const it of items) {
     const info = it.stages?.[stage] || {};
@@ -399,16 +414,22 @@ function evaluateGenComplete(branch, state, stage) {
       latestShotMs = Math.max(latestShotMs, real.mtime || 0, Date.parse(info.finishedAt || '') || 0);
       sigParts.push([it.code, info.jobId || '', info.frames ?? '', info.finishedAt || ''].join('|'));
       sumFrames += Number(info.frames) || 0;
+      const normJob = String(info.jobId || '').replace(/-/g, '').toLowerCase().slice(0, 8);
+      const jobAt = Date.parse(info.finishedAt || '') || 0;
+      if (normJob && (jobAt >= latestJobAt)) { latestJobAt = jobAt; latestJobId = normJob; }
+      const isTemporal = String(info.repair?.kind || '') === 'temporalUpscaler';
+      if (isTemporal && normJob) temporalRepairJobIds.push(normJob);
       // 2027-01-01 用戶定：同一階段分咗文戲／武戲兩批生成時，邊批先完成就先發「继续」做審計，唔使等另一批。
       // 待審計＝真出片且 reconcile 已標審計 pending 嘅鏡；簽名用「全部已出片鏡」而唔係待審計集，
       // 咁原對話開始審計、audit.status 由 pending 變 done 都唔會令簽名變 → 同一批只發一次。
       if (String(info.audit?.status || '').toLowerCase() === 'pending') {
         pendingAudit += 1;
         pendingCodes.push(it.code);
+        if (isTemporal) pendingTemporalCodes.push(it.code);
       }
     }
   }
-  const base = { stage, total, done, pendingAudit, pendingCodes, latestShotMs, sumFrames };
+  const base = { stage, total, done, pendingAudit, pendingCodes, pendingTemporalCodes, temporalRepairJobIds, latestJobId, latestShotMs, sumFrames };
   if (done !== total) {
     // 部分完成批次：有已出片但仍未審計嘅鏡（例如孫悟空文戲 20 鏡 done、武戲 7 鏡仲 running）
     if (done > 0 && pendingAudit > 0) {
@@ -565,6 +586,47 @@ function evaluateScriptReview(branch, state) {
   return { ...base, complete: true, delivered: false, stage: 'script', master: labeled, sha, masterMtime: m, signature: `script1z-${sha.slice(0, 10)}` };
 }
 
+function jobCompletedInIndex(jobIdx, jobId) {
+  const key = String(jobId || '').replace(/-/g, '').toLowerCase().slice(0, 8);
+  if (!key) return false;
+  const j = jobIdx?.get?.(key);
+  if (!j) return false;
+  const st = String(j.status || '').toLowerCase();
+  if (st === 'completed') return true;
+  return st === 'failed' && Number(j.progress) >= 100 && /persist job history|EPERM|EBUSY/i.test(String(j.error || ''));
+}
+
+function evaluateFaceFixCompletions(branch, cfg) {
+  const log = readJson(join(branch, 'T-008', 'facefixLog.json'));
+  const runs = Array.isArray(log?.runs) ? log.runs : [];
+  if (!runs.length) return [];
+  const jobIdx = telaJobIndex();
+  const startedMs = Date.parse(cfg?.startedAt || cfg?.createdAt || '') || 0;
+  const out = [];
+  for (const r of runs) {
+    if (!r || String(r.status || '').toLowerCase() !== 'done') continue;
+    const atMs = Date.parse(r.finishedAt || r.at || '') || 0;
+    // 避免功能上線時重播舊 log：早過 continueWatch 登記時間超過 1 分鐘嘅歷史 run 唔通知。
+    if (startedMs && atMs && atMs + 60_000 < startedMs) continue;
+    if (!r.outputPath || !existsSync(r.outputPath)) continue;
+    const ids = (Array.isArray(r.jobs) ? r.jobs : []).map((j) => (typeof j === 'string' ? j : j?.jobId)).filter(Boolean);
+    if (!ids.length) continue;
+    if (!ids.every((id) => jobCompletedInIndex(jobIdx, id))) continue;
+    const shots = (Array.isArray(r.shots) ? r.shots : []).map((x) => String(x || '').trim()).filter(Boolean);
+    const sig = `facefix-${createHash('sha256').update(`${r.id || r.at || ''}|${ids.join(',')}`).digest('hex').slice(0, 10)}`;
+    out.push({
+      stage: 'facefix',
+      signature: sig,
+      done: `${ids.length}/${ids.length}`,
+      doneCount: shots.length || ids.length,
+      codes: shots,
+      jobIds: ids,
+      outputPath: r.outputPath,
+    });
+  }
+  return out;
+}
+
 function evaluateBranch(branch, cfg) {
   const queueFile = join(stageDir(branch), 'shotQueue.json');
   const state = readJson(queueFile);
@@ -574,6 +636,7 @@ function evaluateBranch(branch, cfg) {
     res.stages[st] = evaluateStage(branch, state, st);
     res.gen[st] = evaluateGenComplete(branch, state, st);
   }
+  res.repairs = evaluateFaceFixCompletions(branch, cfg);
   const sr = evaluateScriptReview(branch, state);
   if (sr) res.stages.script = sr;
   // 候選（僅供狀態顯示）：最低階段中尚未完成的階段
@@ -690,13 +753,28 @@ function decide(branch, cfg, ev, opts = {}) {
   //   ・有 FAIL → 按 auditReport 改上游 → shotQueue --force 重抽 → 等生成完（屆時腳本再發「继续」）。
   // 唔再發「一次过审 N 镜／已审 FAIL 待重抽／母版未拼／請交付」等提示——嗰啲提示叫原對話「停手等系統再發」，
   // 反而打斷技能嘅全自動流程（2026-12-31 偷電事故：審完 FAIL 後冇咗下一步）。
-  // 2027-01-02 用戶定：continueWatch 只負責「TELA 生成完成」通知（一采／二采／超分）。
+  // 2027-01-02 用戶定：continueWatch 只負責「TELA 生成／修復完成」通知（一采／二采／超分／人脸修复／残影修复）。
   // 拼接母版、劇本審計版、T-009 完整成片完成都唔再觸發「继续」——嗰啲屬於原對話收到生成完成通知後自己做的下一步。
   const candidates = [];
   for (const st of STAGES_WATCH) {
     const g = ev.gen?.[st];
-    if (g && g.genDone) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}`, doneCount: g.done, codes: g.pendingCodes || [] });
-    else if (g && g.genBatch && g.signature) candidates.push({ stage: st, signature: g.signature, done: `${g.done}/${g.total}（${g.pendingAudit} 鏡待審）`, doneCount: g.done, partial: true, pendingAudit: g.pendingAudit, left: g.total - g.done, codes: g.pendingCodes || [] });
+    if (!g) continue;
+    // 残影修复（temporalRepair）本質係 shotQueue 一采 --temporal 重跑，簽名照舊用一采簽名；
+    // 若呢個簽名嘅新完成全部／最新都係 temporalUpscaler 修復，就用「残影修复」標籤，方便原對話識別。
+    const pendingCodes = Array.isArray(g.pendingCodes) ? g.pendingCodes : [];
+    const pendingTemporal = new Set((g.pendingTemporalCodes || []).map((c) => String(c).toLowerCase()));
+    const temporalLabel = st === 'first' && (
+      pendingCodes.length
+        ? pendingCodes.every((c) => pendingTemporal.has(String(c).toLowerCase()))
+        : Boolean(g.latestJobId) && (g.temporalRepairJobIds || []).includes(g.latestJobId)
+    );
+    const outStage = temporalLabel ? 'temporal' : st;
+    if (g.genDone) candidates.push({ stage: outStage, signature: g.signature, done: `${g.done}/${g.total}`, doneCount: g.done, codes: pendingCodes });
+    else if (g.genBatch && g.signature) candidates.push({ stage: outStage, signature: g.signature, done: `${g.done}/${g.total}（${g.pendingAudit} 鏡待審）`, doneCount: g.done, partial: true, pendingAudit: g.pendingAudit, left: g.total - g.done, codes: pendingCodes });
+  }
+  // 人脸修复（telaGenerate faceFix --plan）完成後由 T-008\facefixLog.json 嘅 done 記錄產生候選。
+  for (const rr of (ev.repairs || [])) {
+    if (rr && rr.signature) candidates.push(rr);
   }
   // 2027-01-02 用戶定：同一批未送達嘅完成階段合併成一條「继续」訊息一次過發。
   // 若原對話仍有 --resume turn：不重發已 delivered 嘅舊簽名；有新未送達批次時允許受控打斷舊 turn，
@@ -1333,4 +1411,5 @@ if (isDirectRun()) {
 export {
   continuePromptFor, continuePromptForBatch, sentEntryNotified, decide, reconcileSent,
   spawnContinue, listResumeProcs, liveResumeProc, interruptConversationTurn,
+  evaluateFaceFixCompletions,
 };

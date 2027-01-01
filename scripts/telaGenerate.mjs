@@ -1832,7 +1832,7 @@ function runAutoAudit(opts, job, project) {
 }
 
 // 對單一片段執行 Tela 高清修臉：掃描人臉 → 產生遮罩 → facefix 局部重繪
-async function faceFixPart(baseUrl, partPath, { paths, loras, opts, scene }) {
+async function faceFixPart(baseUrl, partPath, { paths, loras, opts, scene, onJob }) {
   // 硬限制：被掃描／重繪的片段必須嚴格少於 60 秒（@24fps <1440 幀）
   const partProbe = probeVideo(partPath);
   const partFrames = partProbe.frames || Math.round((partProbe.duration || 0) * 24);
@@ -1891,6 +1891,7 @@ async function faceFixPart(baseUrl, partPath, { paths, loras, opts, scene }) {
     body: JSON.stringify(request),
   });
   console.log(`[faceFix] 已建立修臉任務 ${job.id}（${scan.boxes.length} 幀、重繪幅度 ${opts.faceFixStrength}）`);
+  try { onJob?.(job.id); } catch { /* log callback 失敗不影響修臉 */ }
   return await waitForJob(baseUrl, job.id, opts.pollMs);
 }
 
@@ -1926,6 +1927,39 @@ async function runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, {
     copyFileSync(sourcePath, baseVideo);
   }
   const tempDir = mkdtempSync(join(tmpdir(), 'tela-facefix-shot-'));
+  // 2027-01-02：寫專案內 T-008\facefixLog.json，供 continueWatch 知道人臉修復完成 → 原對話發「继续」。
+  const branchDir = projectDir || (basename(videoDir).toLowerCase() === 't-007' ? dirname(videoDir) : videoDir);
+  const faceFixLogDir = join(branchDir, 'T-008');
+  const faceFixLogFile = join(faceFixLogDir, 'facefixLog.json');
+  const runRec = {
+    id: `ff-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    at: new Date().toISOString(),
+    finishedAt: null,
+    status: 'running',
+    plan: planFile,
+    source: sourcePath,
+    shots: items.map(item => item.shotId),
+    jobs: [],
+    outputPath: null,
+    error: null,
+  };
+  const saveFaceFixLog = () => {
+    try {
+      mkdirSync(faceFixLogDir, { recursive: true });
+      let log = { version: 1, branch: branchDir, runs: [] };
+      try {
+        const old = JSON.parse(readFileSync(faceFixLogFile, 'utf8'));
+        if (old && Array.isArray(old.runs)) log = { version: 1, branch: branchDir, ...old, runs: old.runs };
+      } catch { /* 首次建立 */ }
+      const idx = log.runs.findIndex(x => x && x.id === runRec.id);
+      if (idx >= 0) log.runs[idx] = runRec; else log.runs.push(runRec);
+      if (log.runs.length > 200) log.runs = log.runs.slice(-200);
+      writeFileSync(faceFixLogFile, JSON.stringify(log, null, 2), 'utf8');
+    } catch (e) {
+      console.error(`[faceFix] 寫入 facefixLog 失敗：${e?.message || e}`);
+    }
+  };
+  saveFaceFixLog();
   try {
     const regenArgs = [];
     const jobIds = [];
@@ -1945,9 +1979,17 @@ async function runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, {
         throw new Error(`人臉修復每段必須嚴格少於 60 秒：分鏡 ${item.shotId} 切出 ${clipFrames} 幀（${(clipFrames / 24).toFixed(2)} 秒），已拒絕`);
       }
       console.log(`[faceFix] 分鏡 ${item.shotId}（${item.startSec}–${item.endSec}s，${duration.toFixed(2)} 秒）修臉中 ...`);
-      const finished = await faceFixPart(baseUrl, clipPath, { paths, loras, opts, scene: opts.scene });
+      const finished = await faceFixPart(baseUrl, clipPath, {
+        paths, loras, opts, scene: opts.scene,
+        onJob: (jobId) => {
+          runRec.jobs.push({ shotId: item.shotId, jobId, status: 'running' });
+          saveFaceFixLog();
+        },
+      });
       regenArgs.push(`${item.shotId}=${finished.outputPath}`);
       jobIds.push(finished.id);
+      const jrec = runRec.jobs.find(x => x.jobId === finished.id);
+      if (jrec) { jrec.status = 'completed'; saveFaceFixLog(); }
     }
     // 合成：只替換修臉分鏡區間，其餘保留、預設沿用原成片音軌
     const concatScript = resolve(__dirname, 'subShotConcat.mjs');
@@ -1961,6 +2003,10 @@ async function runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, {
     ], { stdio: 'inherit', windowsHide: true });
     if (concat.status !== 0) throw new Error('單鏡修臉合成失敗（subShotConcat）');
     const outputPath = join(videoDir, `${outName}.mp4`);
+    runRec.status = 'done';
+    runRec.finishedAt = new Date().toISOString();
+    runRec.outputPath = outputPath;
+    saveFaceFixLog();
     console.log(JSON.stringify({
       ok: true,
       source: sourcePath,
@@ -1973,6 +2019,12 @@ async function runFaceFixByPlan(opts, baseUrl, source, sourcePath, projectDir, {
       plan: planFile,
     }, null, 2));
     return outputPath;
+  } catch (err) {
+    runRec.status = 'failed';
+    runRec.finishedAt = new Date().toISOString();
+    runRec.error = String(err?.message || err);
+    saveFaceFixLog();
+    throw err;
   } finally {
     try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* 忽略清理失敗 */ }
   }

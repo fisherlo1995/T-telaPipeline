@@ -660,6 +660,14 @@
 - 修法（`continueWatch.mjs`）：候選只由 `STAGES_WATCH`（first／second／upscale）的 `genDone`／`genBatch` 產生；移除 `script`／`final` 候選；移除 `decide()` 內空轉缺口補發 block。母版拼接、劇本審計版、完整成片、審計狀態一律唔再通知；原本生成完成通知（簽名／合批／受控打斷／delivered 去重）不變。
 - 驗證：`node --check` PASS；`telaQueueGuard --root T-telaPipeline` PASS；測試新增 T7（final／script／母版 complete 但無新生成簽名 → action none）連同原有 6 組全 PASS。
 
+**AUTO-28｜人脸修复／残影修复完成冇通知原對話（2027-01-02 用戶定）**
+- 現象：除一采／二采／超分外，用戶要求「人脸修复、残影修复」TELA 完成後也要在原對話發一次「继续」；原本 continueWatch 只認 `stages.first/second/upscale` 生成，`telaGenerate faceFix --plan` 完成後冇寫任何項目 log，continueWatch 完全唔知；`temporalRepair` 雖經 shotQueue 改 `stages.first` 會觸發，但訊息只顯示「一采」。
+- 修法：
+  1. `telaGenerate.mjs` `runFaceFixByPlan()` 寫 `<branch>\T-008\facefixLog.json`（`runs[]`：id／at／finishedAt／status running→done/failed／plan／source／shots／jobs[{shotId,jobId,status}]／outputPath／error），全部 job 完成＋合成輸出檔存在才標 `status=done`。
+  2. `continueWatch.mjs` 新增 `evaluateFaceFixCompletions()`：讀 facefixLog，只認 `status=done`、輸出檔存在、全部 facefix job 在 TELA 索引 completed、且 `finishedAt` 唔早過 `continueWatch.json` `startedAt`－1 分鐘（防上線重播舊 log）；產生 `stage=facefix` 候選，簽名 `facefix-<sha10>`，訊息「继续，人脸修复 A5、A7 已生成完成。」。
+  3. `evaluateGenComplete()` 加 `pendingTemporalCodes／temporalRepairJobIds／latestJobId`；`decide()` 若一采新簽名全部（或最新）係 `repair.kind=temporalUpscaler`，沿用一采簽名但 `stage=temporal`，訊息「继续，残影修复 A5 已生成完成。」（簽名不變，天然去重）；`continuePromptForBatch` 合併同類修復多鏡（`残影修复 A5、A9`）。
+- 驗證：`node --check` 兩個腳本 PASS；測試 T1–T10 全 PASS（T8 prompt、T9 temporal 標籤／去重／之後正常重抽回復一采標籤、T10 facefixLog 整合＋歷史 run 過濾＋decide prompt／去重）。
+
 ---
 
 ## KFS｜草船借箭・借東風前冇電（`kuFeiShaCharger/g15sTest`）一采 61 次重抽全紀錄濃縮（2027-01-01）
