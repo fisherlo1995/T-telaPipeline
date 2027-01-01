@@ -44,6 +44,13 @@ metadata:
 
 # T-telaPipeline（T-009） — 電影級配樂總綱、BGM 合成／查證、混音母帶、爆款封面、聲音後期與社交發布
 
+> **⚠ 2027-01-01 用戶新流程覆寫（v2.9.1｜優先於下文所有舊字句）**
+> 1. **超分全鏡 T-008 PASS → `shotConcat --stage upscale --segment all` → 直接自動入 T-009，唔使等用戶「通過」**（二采／超分＝自動關卡，見 `SKILL.md` 鐵則 4／12）。
+> 2. **全程唔停 BGM 試聽／L*／R* Gate**：要另配 BGM 就由代理按「BGM 由代理自己決定」鐵律自己調研、自己揀 B#、needsFallback 自己揀 L*（`apply-choice`）或 AI R*（`apply-ai`）、自己跑 `bgmResearch.py --stage approve --choice <B#> --userReply "<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>"`；`bgmResearch.py --stage previews` 照跑但**唔使 `present_files` 發全部 B 候選畀用戶、唔使等用戶回覆**。下文所有「必須發 ≥4 MP3 試聽／發 L*／R* 等用戶明確回覆／發完停下」字句新流程**一律唔用**。
+> 3. **最後一步＝最終預覽交付（一次過發，發完即停）**：同一個 `<RichMediaCard>` 放兩支帶鏡號副本——超分 `T-007\delivery\master_upscale_labeled.mp4`＋帶 BGM 成片 `T-009\final_master_labeled.mp4`；`present_files` 發 `T-008\gate\upscale\gateReport.md`、代表 `auditReport.html`、`T-009\bgmCoverReport.md`、`coverSheet.jpg`／主封面、`caption.md`／`hashtags.json`；正文貼繁簡文案＋Hashtag＋交付摘要；跑 `gate.mjs deliver --stage upscale …` ＋ `gate.mjs deliver --stage final …`；然後立即結束回覆等用戶。
+> 4. **用戶講「通過／交付／成片」→ `gate.mjs accept --folder "<branch>" --note "<用戶原文>"` → copy `<branch>\T-009\final_master.mp4` 到當前對話 `project_directory` → `<RichMediaCard>`（本機路徑＋env_id）發乾淨冇鏡號母版**（唔係 `final_master_labeled.mp4`；唔用 aka.doubaocdn.com URL）。
+> 5. 下文嘅封面、文案、Hashtag、報告、`masterAudio.py`、`prepareBgmCover.py` 等製作規格全部照舊適用；只係「停等用戶嘅位置」改成上面 1–4。
+
 本 Skill 專注以下工作：
 
 0. **BGM 決策前置 Gate（2026-12-29）**：先掃描所有 `R-*` 目錄找原視頻／stems（本專案原片實際在 `R-002` 非 `R-001`），判定原片有無 BGM；原片無 BGM 且用戶未要求另配→保留原聲、跳過 BGM 調研／合成／混音／母帶，`final_master.mp4` 直接複製已批准畫面母版（如 `master_upscale.mp4`），不重編碼、如實量測 LUFS／TP；BGM 被撤回時同步清文案／publish 的 BGM／attribution 並重建發布包。
