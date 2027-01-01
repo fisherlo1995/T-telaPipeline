@@ -144,8 +144,11 @@ function stageLabel(s) {
 // 現行正確做法（已驗證可用）：先把檔案複製到「本對話自己的 project_directory」，再用 RichMediaCard 發【本地絕對路徑】，
 // 唔壓縮、唔只給路徑或連結。所以「完成 → 原對話收到『继续』→ 由原對話自己發帶鏡號副本＋報告」，唔再由控制台代發。
 const DELIVER_RULE = '发送方式（必须照做）：① 先 manage_environment get_current 取【本对话】当前的 project_directory（每轮路径会变，旧路径移动端读不到）；② 把要发的 mp4 和报告复制进该目录；③ mp4 用 <RichMediaCard>{"refs":["<该目录下的本地绝对路径>"]} 发，报告用 present_files 发；④ 不要压缩（大文件照发），不要只给路径或链接，不要叫别的对话代发，不要假装已发。';
-// 2026-12-31 用戶更正：唔係要「五項交付清單」一次過列晒，而係【到咗邊個階段就只發嗰個階段嗰樣】——
-// 台詞審閱版階段只發台詞審閱版（帶鏡號）；一采只發一采帶鏡號副本＋一采報告；二采、超分同樣。唔好叫原對話一次過發五項。
+// 2026-12-31 用戶更正：唔係要「五項交付清單」一次過列晒，而係【到咗邊個階段就發嗰個階段嘅嘢】——
+// 2027-01-01 新流程（v2.9.1）：需要停等用戶的只有 ① G 系列 Step 1Z 劇本審計版 ② Gate 1 一采（帶鏡號副本＋一采報告）
+// ③ 最終預覽（超分帶鏡號副本 master_upscale_labeled.mp4 ＋ 帶 BGM 帶鏡號副本 T-009\final_master_labeled.mp4 ＋ 封面／報告一次過發）。
+// 二采／超分＝自動關卡：生成完收到「继续」→ 原對話自動審計，全 PASS 就 shotConcat → 直接接落下階段（二采→超分→T-009），唔停等用戶。
+// （以下 promptForStage 係舊版多段提示字串，decide() 現時只用 cfg.prompt || '继续'，保留作參考。）
 function promptForStage(cfg, stage) {
   const base = cfg.prompt || '继续';
   if (stage === 'script') {
@@ -568,9 +571,10 @@ function decide(branch, cfg, ev, opts = {}) {
   );
   const sentHas = (sig) => sentKeys.has(sigKey(sig));
   const sendAttempts = (sig) => sentListRef.filter((s) => !s.dryRun && s.status !== 'dry-run' && sigKey(s.signature) === sigKey(sig)).length;
-  // ── 2026-12-31 用戶定（最終簡化版）：腳本唯一職責＝TELA 生成完 → 原對話發一次「继续」 ──────
+  // ── 2026-12-31 用戶定（最終簡化版）＋2027-01-01 新流程：腳本唯一職責＝TELA 生成完 → 原對話發一次「继续」 ──────
   // 原對話收到「继续」後，按 T-telaPipeline 技能全自動做落去：
-  //   ・一次過審計全部未審鏡；全 PASS → 自己 shotConcat → 發帶鏡號副本＋auditReport 給用戶（Gate）；
+  //   ・一次過審計全部未審鏡；全 PASS → 自己 shotConcat → 二采／超分自動接落去（全 PASS → 下一階段，唔使等用戶通過）；
+  //     Gate 1 一采／G Step 1Z 劇本審計版／最終預覽（超分帶鏡號副本＋帶 BGM 帶鏡號副本＋封面）才發用戶等回覆；
   //   ・有 FAIL → 按 auditReport 改上游 → shotQueue --force 重抽 → 等生成完（屆時腳本再發「继续」）。
   // 唔再發「一次过审 N 镜／已审 FAIL 待重抽／母版未拼／請交付」等提示——嗰啲提示叫原對話「停手等系統再發」，
   // 反而打斷技能嘅全自動流程（2026-12-31 偷電事故：審完 FAIL 後冇咗下一步）。

@@ -6,7 +6,9 @@
  * 命令列超限（win32 error 206）、jobs.json 持久化 EPERM（Could not persist job history）等
  * 會令 job terminal failed；如果冇人重投就永久卡死，成條流水線停擺。
  *
- * 本腳本掃所有分支 shotQueue.json，把「failed 且分支無生成進程」的任務自動重新提交（隱藏啟動）：
+ * 本腳本掃所有分支 shotQueue.json 同 T-007\plans\retake_*.json，把「failed 且分支無生成進程」的任務自動重新提交（隱藏啟動）：
+ *   ⓪ 失敗合併任務（plan ↔ TELA failed job，逐鏡 shotQueue 睇唔到整批失敗）→ shotQueue --stage <stage> --code <全部鏡> --force --scene <action|balanced>
+ *      同一任務最多自動重投 --max-attempts 次；停手規則同 ① 一樣（必須向原對話發純「继续」）
  *   ① 逐鏡 stage failed（一采／二采／超分）→ shotQueue --stage <stage> --code <codes> --force
  *   ② 整段 segmentStages[seg][stage] failed，而且該段全部鏡在該 stage 都未 done
  *      → shotQueue --stage <stage> --auto --segment <seg>
@@ -47,6 +49,7 @@ function flag(name, dflt) {
 const DRY = argv.includes('--dry-run');
 const QUIET_SEC = Number(flag('quiet', 300)) || 300;
 const MAX_ATTEMPTS = Math.max(0, Number(flag('max-attempts', 2)) || 0); // 預設 2 次；0 = 不限次數
+const TASK_MAX_AGE_HOURS = Math.max(1, Number(flag('task-max-age-hours', 12)) || 12); // 任務級只追近 N 小時內失敗嘅合併任務（唔翻舊帳）
 const limitLabel = () => (MAX_ATTEMPTS > 0 ? `${MAX_ATTEMPTS}` : '不限');
 const CLI_ENTRY_CANDIDATES = [
   process.env.DOUBAO_CLI_ENTRY,
