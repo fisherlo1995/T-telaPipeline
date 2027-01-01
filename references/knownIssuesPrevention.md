@@ -579,7 +579,7 @@
 - 現象：二采整段 job `fd560707` 11:39:53 已完成（32 鏡，`D:\Los-TELA-WebUI-Windows\outputs\fd560707…mp4`＋已切好 `_shot_01..32.mp4`），但 `shotQueue.json` 仍 32 鏡 pending、`segmentStages.A.second.status='running'`、`jobId=null`；15:03 continueWatch 發「32 鏡片段過期／作廢（未 done 或檔案不存在）…需重抽」。
 - 根因：① `reconcileQueue.mjs` 規則 2c 只認 `T-007\<jobId>.mp4`，TELA 實際放 `TELA_HOME\outputs\<jobId>.mp4`（同埋逐鏡 `_shot_NN.mp4`）→ `if(!existsSync(out)) continue` 靜默跳過 → 永不回寫。② 同日 11:41–15:02 `continueWatch.mjs` 因 `badShots` 未定義（應為 `s.badShots`）拋 ReferenceError 停跑，全部分支斷監。
 - 已修：規則 2c 加讀 `outputs\<jobId>_shot_NN.mp4`（數量＝段鏡數就逐鏡 copy 去 `T-007\<code>_second.mp4`、寫 markDone）；`--dry-run` 後實跑，回寫 32/32 二采 done、段 A 二采 done（fd560707，1401 幀）。
-- 教訓：誤發嘅「重抽」**「继续」原對話會當真**——15:03 條 turn 真係執行咗 `shotQueue --stage second --auto --force`，15:07:09 交咗整段重抽 job `f6dce04a`（32 鏡 queued）。所以一發現誤判要即刻 kill 埋該 turn 嘅本地子進程；job 已排隊按 TELA 鐵則 15 唔可自行 cancel，要問用戶授權（今次用戶批准，`POST /api/jobs/<id>/cancel` → cancelled）。另外條誤發 sent 記錄要手動改 `status:'voided'`，否則 `lastSendUnsettled` 會擋住下一條真「继续」。
+- 教訓：誤發嘅「重抽」**「继续」原對話會當真**——15:03 條 turn 真係執行咗 `shotQueue --stage second --auto --force`，15:07:09 交咗整段重抽 job `f6dce04a`（32 鏡 queued）。所以一發現誤判要即刻 kill 埋該 turn 嘅本地子進程；job 已排隊按 TELA 鐵則 15 唔可自行 cancel，要問用戶授權（今次用戶批准，由用戶經 TELA 介面手動取消 → cancelled；代理不得自行呼叫取消 API）。另外條誤發 sent 記錄要手動改 `status:'voided'`，否則 `lastSendUnsettled` 會擋住下一條真「继续」。
 - 檢查：`node reconcileQueue.mjs --folder <branch> --dry-run` 要見「用 TELA 已切好逐鏡輸出回寫…」；回寫後 continueWatch 會發「二采已全部出片。本轮 T-008 一次过审这 N 镜（全部未审镜，不分批…）」。
 
 **AUTO-18｜單鏡二采重抽 job 完成但 shotQueue 冇記錄（提交進程中途死）→ 新片永遠唔回寫、舊 FAIL 一直被當「已重抽」→ 原對話收唔到繼續（2026-12-31 漁兵衛 A23）**
