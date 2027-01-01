@@ -334,7 +334,7 @@ node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage fir
    ```powershell
    node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage first --code A5[,A9] --force
    ```
-   成功後自動撤銷一采／二采確認、**只清該鏡自己的下游二采／超分（「一采一改」：其他鏡已通過的二采／超分保留，不清空全片下游）**，並自動重做該鏡審計證據 → 回 Step 2 複審該鏡一采。**重抽完成後由 `autoFinish.mjs`（計劃任務 `TELA-AutoFinish`，每 2 分鐘）自動收口：起獨立審計代理做 T-008 審計 → 全 PASS 自動 `shotConcat --segment all` 重拼母版 → 自動在原對話發「继续」交付 Gate**（見鐵則 20）；唔需要人手盯住或者等原對話醒。
+   成功後自動撤銷一采確認（二采／超分已無人工確認）、**只清該鏡自己的下游二采／超分（「一采一改」：其他鏡已通過的二采／超分保留，不清空全片下游）**，並自動重做該鏡審計證據 → 回 Step 2 複審該鏡一采。**重抽完成後由 `autoFinish.mjs`（計劃任務 `TELA-AutoFinish`，每 2 分鐘）自動收口：起獨立審計代理做 T-008 審計 → 全 PASS 自動 `shotConcat --segment all` 重拼母版 → 自動在原對話發「继续」交付 Gate**（見鐵則 20）；唔需要人手盯住或者等原對話醒。
    - 之後（若二采／超分已做過）：全片一采 PASS → `shotConcat.mjs --folder "<branch>" --stage first --segment all` 重拼 `master_first.mp4` → **重新走 Gate 1**（發帶鏡號副本＋`T-008\gate\first\gateReport.md`，等用戶「通過」）→ 通過後**只重做該鏡二采**：`shotQueue.mjs --folder "<branch>" --stage second --code <鏡> --force` → 複審 → `shotConcat.mjs --stage second --segment all` 重拼 `master_second.mp4` → **唔使等用戶，自動只重做該鏡超分**：`shotQueue.mjs --folder "<branch>" --stage upscale --code <鏡> --force` → 複審 → `shotConcat.mjs --stage upscale --segment all` 重拼 `master_upscale.mp4` → **自動重做 T-009 至最終預覽**（超分帶鏡號副本＋帶 BGM 帶鏡號副本＋封面＋報告一次過發，等「通過／交付／成片」）。全程其他鏡二采／超分原封不動。**2027-01-01 新流程已冇 Gate 2／Gate 3**（二采／超分＝自動關卡）。
 3. 循環直到**全片每一鏡 `verdict` PASS**。之後 `gate.mjs status --folder "<branch>"` 應顯示一采 `done N/N｜審計 PASS N/N`。
 
@@ -415,7 +415,7 @@ node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage up
      py -3 skills\T-telaPipeline\scripts\bgmResearch.py --stage research --folder "<branch>"
      ```
      → `T-009\bgmResearch.md`；**exit 0 才可進第 3 步**（pending、候選不足、原視頻未檢視、決策未覆蓋段落、prompt 含真實曲名或未授權 licensed-audio 都會 exit 2；要重建模板用 `bgmResearch.py --stage prepare --folder "<branch>" --force`）。
-2.5. **所選 BGM 版權檢查與同風格替換（只在第 3 步用戶選定 B# 後，如所選 B 有版權／未確認授權才做；先不要提前搜素材庫；先素材庫、後 AI，不可並行）**（詳見 `references\bgmLibraries.md`）：
+2.5. **所選 BGM 版權檢查與同風格替換（2027-01-01 新流程：代理喺第 3 步自己揀 B# 後即做；如所選 B 有版權／未確認授權才做；先素材庫、後 AI，不可並行；全程由代理自己揀 L*／R*，唔停等用戶——下面「發用戶選／停下等用戶」字句新流程一律唔用）**（詳見 `references\bgmLibraries.md`）：
    - 先跑 `bgmLibrary.py --stage selected-status --folder "<branch>" --choice B#`：**exit 0** = 已確認授權，直接回第 3 步 approve → 第 4 步，不用做本步；**exit 3** = `needsFallback`（所選 B 有版權／未確認授權），才做以下替換，**只針對所選 B#**。
    - **第一階段：素材庫同曲／同類風格替換**。prepare／search（用 `--candidate B#`；10 個素材庫＝國內愛給網／淘聲網／耳聆網 + 海外 Pixabay／Mixkit／Incompetech／Freesound／FMA／Openverse／Musopen；自動搜 Mixkit／Incompetech／Freesound／愛給網標題，海外經香港代理、國內直連，失敗記 `blocked`＋原因）：
      ```powershell
