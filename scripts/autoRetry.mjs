@@ -11,12 +11,14 @@
  *   ② 整段 segmentStages[seg][stage] failed，而且該段全部鏡在該 stage 都未 done
  *      → shotQueue --stage <stage> --auto --segment <seg>
  *      （段標 failed 但同段已有鏡 done＝自訂子鏡重投或人工流程失敗，唔自動覆寫）
- * 2027-01-01 用戶定案：「失敗的任務要自動重新提交」→ 預設唔再喺 2 次後停手（--max-attempts 0＝不限）。
+ * 2027-01-01 用戶定案：「失敗的任務要自動重新提交」→ 每次失敗最多自動重投 2 次（--max-attempts 2；0＝不限）。
+ * 重投 2 次仍 failed → 停手，並且必須喺該分支原對話（T-007\continueWatch.json 嘅 conversationId）發一次純「继续」，
+ * 交由原對話接手（改上游／判斷）；同一個失敗 job 唔會重複發，若原對話手動重投後再失敗（jobId 變咗）會重新計次再試。
  * 保留冷卻（quiet，預設 300 秒）＋防重複三查（狀態／成片 mtime／TELA 隊列提示詞）＋階段閘預檢，
  * 避免同一失敗未消化就重複投，或明知被閘擋都無限重投。
  *
  * 用法：
- *   node skills\T-telaPipeline\scripts\autoRetry.mjs scan [--dry-run] [--quiet 300] [--max-attempts 0]
+ *   node skills\T-telaPipeline\scripts\autoRetry.mjs scan [--dry-run] [--quiet 300] [--max-attempts 2]
  *   node skills\T-telaPipeline\scripts\autoRetry.mjs status
  *   node skills\T-telaPipeline\scripts\autoRetry.mjs reset [--branch "<branch>"]
  */
@@ -44,8 +46,84 @@ function flag(name, dflt) {
 }
 const DRY = argv.includes('--dry-run');
 const QUIET_SEC = Number(flag('quiet', 300)) || 300;
-const MAX_ATTEMPTS = Math.max(0, Number(flag('max-attempts', 0)) || 0); // 0 = 不限次數
+const MAX_ATTEMPTS = Math.max(0, Number(flag('max-attempts', 2)) || 0); // 預設 2 次；0 = 不限次數
 const limitLabel = () => (MAX_ATTEMPTS > 0 ? `${MAX_ATTEMPTS}` : '不限');
+const CLI_ENTRY_CANDIDATES = [
+  process.env.DOUBAO_CLI_ENTRY,
+  path.join(path.dirname(process.execPath), 'node_modules', '@bytedance', 'doubao-cli', 'scripts', 'run.cjs'),
+  'C:\\Users\\USER\\AppData\\Local\\Doubao\\User Data\\sandbox_runtime\\bases\\443d029cf52a32ab98529bf54f395ce1\\node\\node_modules\\@bytedance\\doubao-cli\\scripts\\run.cjs',
+].filter(Boolean);
+function cliEntry() {
+  const p = CLI_ENTRY_CANDIDATES.find((x) => { try { return fs.existsSync(x); } catch { return false; } });
+  if (!p) throw new Error('找不到豆包 CLI 入口（@bytedance/doubao-cli/scripts/run.cjs）');
+  return p;
+}
+// 原對話而家有冇 --resume 進程跑緊（同 continueWatch.liveResumeProc 同一支查詢）；有就唔好硬插「继续」打斷佢，下輪再發。
+function liveResumeProc(convId) {
+  if (!convId) return null;
+  try {
+    const ps = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='doubao.exe'" | Where-Object { $_.CommandLine -match '--resume["\\s]+"?${String(convId).replace(/[^0-9]/g, '')}' } | Select-Object -First 1 ProcessId,CommandLine | ConvertTo-Json -Compress`;
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: 30000 }).trim();
+    return out || null;
+  } catch { return null; }
+}
+// 向分支原對話發一次純「继续」（同 continueWatch 相同：VBS 隱藏背景 → cmd → node run.cjs → doubao CLI --resume）
+function sendContinueToConversation(branch, cfg) {
+  const convId = String(cfg.conversationId || '').replace(/[^0-9]/g, '');
+  if (!convId) return { ok: false, reason: 'conversationId 空白' };
+  const busy = liveResumeProc(convId);
+  if (busy) return { ok: false, busy: true, reason: `原對話仍有 --resume 進程（${busy.slice(0, 120)}）→ 等佢完再發「继续」` };
+  const prompt = cfg.prompt || '继续';
+  const cliArgs = ['--resume', convId, '-p', prompt, '--output-format', 'json'];
+  const pm = cfg.permissionMode === undefined ? 'always_allow' : cfg.permissionMode;
+  if (pm) cliArgs.push('--permission-mode', pm);
+  if (cfg.workdir && fs.existsSync(cfg.workdir)) cliArgs.push('-C', cfg.workdir);
+  const bgDir = path.join(branch, 'T-007', 'bg');
+  fs.mkdirSync(bgDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[^0-9A-Za-z]/g, '');
+  const logFile = path.join(bgDir, `auto-retry-continue-${convId}-${stamp}.log`);
+  const cmdFile = path.join(bgDir, `auto-retry-continue-${convId}-${stamp}.cmd`);
+  const q = (s) => `"${String(s).replace(/"/g, '')}"`;
+  const cliLine = [q(process.execPath), q(cliEntry()), ...cliArgs.map(q)].join(' ');
+  const wd = cfg.workdir && fs.existsSync(cfg.workdir) ? cfg.workdir : ROOT;
+  try { fs.writeFileSync(logFile, `[autoRetry ${new Date().toISOString()}] SEND continue -> conv ${convId}\r\n`); } catch {}
+  const body = ['@echo off', 'cd /d ' + wd, `${cliLine} >> "${logFile}" 2>&1`, ''].join('\r\n');
+  fs.writeFileSync(cmdFile, body);
+  execFileSync('wscript.exe', ['//B', '//Nologo', LAUNCH_VBS, cmdFile], { windowsHide: true, timeout: 20000 });
+  return { ok: true, cmdFile, logFile, convId, prompt };
+}
+// 停手（重投 N 次仍 failed）→ 必須在原對話發一次「继续」；同一失敗 job 只發一次，發送失敗／原對話忙就下輪再試。
+function stopAndNotifyContinue(branch, rec, label, jobKey) {
+  if (rec.stopNotifiedAt) return 'already';
+  const cfg = readJson(path.join(branch, 'T-007', 'continueWatch.json'));
+  if (!cfg || !cfg.conversationId) {
+    log(`✗ ${label}：已重投 ${rec.n} 次仍 failed → 停手；但 T-007\\continueWatch.json 冇 conversationId → 發唔到「继续」`);
+    return 'error';
+  }
+  if (DRY) {
+    log(`[dry-run] ${label}：已重投 ${rec.n} 次仍 failed → 會停手並向原對話 ${cfg.conversationId} 發「${cfg.prompt || '继续'}」`);
+    return 'dry';
+  }
+  try {
+    const sent = sendContinueToConversation(branch, cfg);
+    if (!sent.ok) {
+      log(`· ${label}：已重投 ${rec.n} 次仍 failed → 停手；${sent.reason} → 下輪再試`);
+      return sent.busy ? 'busy' : 'error';
+    }
+    rec.stoppedAt = rec.stoppedAt || new Date().toISOString();
+    rec.stopNotifiedAt = new Date().toISOString();
+    rec.stopJobKey = jobKey;
+    rec.stopNotifyCmdFile = sent.cmdFile;
+    rec.stopNotifyLogFile = sent.logFile;
+    rec.stopConversationId = sent.convId;
+    rec.stopPrompt = sent.prompt;
+    log(`✗ ${label}：已重投 ${rec.n} 次仍 failed → 停手 → 已向原對話 ${sent.convId} 發「${sent.prompt}」（${path.basename(sent.cmdFile)}）`);
+    return 'notified';
+  } catch (e) {
+    log(`！${label}：停手後發「继续」失敗：${e.message} → 下輪再試`);
+    return 'error';
+  }
+}
 
 function log(msg) {
   const line = `[${new Date().toISOString()}] ${msg}`;
