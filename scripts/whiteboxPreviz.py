@@ -4,12 +4,17 @@ whiteboxPreviz.py — Blender 4.x 无头（--background）白模 previz 逐镜�
 schema: whitebox-previz.v1（由 whiteboxPreviz.mjs 校验后调用；也可单独用 blender -b -P 本脚本）
 
 用法（在 `--` 之后传参）：
-  blender -b --factory-startup -noaudio -P whiteboxPreviz.py -- --spec "<previz.json>" --shot A1 --out "<out>/clips/A1.mp4" [--samples 8]
-  blender -b --factory-startup -noaudio -P whiteboxPreviz.py -- --spec "<previz.json>" --shot A1 --stills "1,28,56" --outdir "<out>/qa"
+  blender -b --factory-startup -noaudio -P whiteboxPreviz.py -- --spec "<previz.json>" --shot A1 --out "<out>/clips/A1.mp4" [--samples 8] [--shade soft|classic]
+  blender -b --factory-startup -noaudio -P whiteboxPreviz.py -- --spec "<previz.json>" --shot A1 --stills "1,28,56" --outdir "<out>/qa" [--look 3d|depth|silhouette|line]
+  blender -b --factory-startup -noaudio -P whiteboxPreviz.py -- --spec "<previz.json>" --shot A1 --look depth --out "<out>/looks/A1_depth.mp4"
+  blender -b --factory-startup -noaudio -P whiteboxPreviz.py -- --spec "<previz.json>" --jobsFile "<jobs.json>"
   blender -b --factory-startup -noaudio -P whiteboxPreviz.py -- --spec "<previz.json>" --list
 
 坐标：右手系，Z 向上，单位米。face=0° 朝 +Y；90° 朝 +X；180° 朝 -Y；270° 朝 -X。
-风格：Workbench（STUDIO 灯 + OBJECT 颜色 + cavity + shadow + outline，无纹理、无 GI）——只做几何/机位/走位/时序的“白模预告”。
+风格：Workbench（STUDIO 灯 + OBJECT 颜色 + cavity + shadow，无纹理、无 GI）——只做几何/机位/走位/时序的“白模预告”。
+look（2027-01-02 同源多 look）：3d＝灰模人台（clips/<code>.mp4 主参考 <Video 1>，默认）；depth＝EEVEE View-Z 灰阶
+（近白远黑、背景 0、每镜固定 near/far，sidecar 供 QA）；silhouette＝EEVEE 白剪影；line＝Workbench 平涂线稿（分镜/概念图用）。
+shade（3d look 质感）：soft＝默认（WaveSpeed 3D 对齐：无 outline、柔 cavity、关节球更细、头十字线更幼）；classic＝旧观感。
 """
 import bpy
 import sys
@@ -25,13 +30,14 @@ def parse_args():
     argv = argv[argv.index("--") + 1:] if "--" in argv else []
     args = {"spec": None, "shot": None, "out": None, "mode": "ffmpeg", "stills": None,
             "outdir": None, "samples": None, "width": None, "height": None, "fps": None,
-            "list": False, "verbose": False, "clay": False, "scene": None}
+            "list": False, "verbose": False, "clay": False, "scene": None,
+            "look": "3d", "shade": None, "jobsFile": None}
     i = 0
     while i < len(argv):
         token = argv[i]
         if token.startswith("--"):
             key = token[2:]
-            if key in ("list", "verbose", "clay"):
+            if key in ("list", "verbose", "clay", "list-poses"):
                 args[key] = True
                 i += 1
             elif i + 1 < len(argv):
@@ -45,6 +51,8 @@ def parse_args():
 
 
 ARGS = parse_args()
+LOOKS = ("3d", "depth", "silhouette", "line")
+_T0 = time.time()
 
 
 def load_spec(path):
@@ -91,6 +99,10 @@ def clear_scene():
     for mat in list(bpy.data.materials):
         bpy.data.materials.remove(mat, do_unlink=True)
     _MAT_CACHE.clear()  # 同進程多場景（--clay 逐 scene）時，材質快取不能指向已移除的材質
+    try:
+        _LOOK_MAT_BACKUP.clear()  # look 換材質 backup（depth／silhouette）不可帶到下一鏡
+    except Exception:
+        pass
     try:
         bpy.app.handlers.frame_change_pre.clear()  # 每人偶的逐幀姿勢 handler 不帶到下一鏡
     except Exception:
@@ -1064,6 +1076,38 @@ def _build_pose_library():
 
 POSE_LIB = _build_pose_library()
 
+# Pose preset 目錄（2027-01-02：參考 WaveSpeed Pose Gallery「每個 pose 帶 name＋英文描述」做法；`--list-poses` 可輸出供 prompt／分鏡引用）
+# 只係名稱＋英文提示詞描述（唔影響原有 pose 幾何）；(category, description)
+POSE_DESCRIPTIONS = {
+    "stand": ("standing", "The figure stands upright in a relaxed neutral stance, feet hip-width apart, arms hanging loosely at the sides."),
+    "relaxed": ("standing", "Same as stand: relaxed upright standing figure, arms loose at the sides."),
+    "idle": ("standing", "Same as stand: neutral idle standing pose with a calm posture."),
+    "hands_hips": ("standing", "The figure stands with both hands on the hips, elbows pushed out to the sides, feet apart."),
+    "akimbo": ("standing", "Same as hands_hips: standing with arms akimbo, hands on hips, elbows out."),
+    "sit": ("sitting", "The figure sits on a seat with hips lowered, knees bent about ninety degrees, feet flat on the floor, hands resting on the thighs."),
+    "sit_chair": ("sitting-chair", "Same as sit: seated on a chair, thighs horizontal, feet flat, hands on thighs."),
+    "crouch": ("crouching", "The figure crouches down low with knees deeply bent, torso leaning forward, arms forward for balance."),
+    "squat": ("crouching", "Same as crouch: deep squat, knees bent, torso upright-leaning, arms resting forward."),
+    "kneel": ("kneeling", "The figure kneels on one knee, the other foot planted in front, torso upright, arms relaxed."),
+    "kneel_right": ("kneeling", "Same as kneel: one-knee kneeling pose, front foot planted."),
+    "lie": ("lying", "The figure lies flat on the floor on its back, body straight, arms alongside the body."),
+    "lie_supine": ("lying", "Same as lie: lying flat on the back, body extended, arms at the sides."),
+    "lie_prone": ("lying", "The figure lies flat on the floor face down, body straight, arms alongside."),
+    "bow": ("standing", "The figure bends forward at the waist in a bow, head lowered, arms hanging down."),
+    "point_right": ("gesture", "The figure points forward with the right arm extended at shoulder height, index finger out, other arm relaxed."),
+    "point_left": ("gesture", "The figure points forward with the left arm extended at shoulder height, index finger out."),
+    "point": ("gesture", "Same as point_right: pointing forward with the right arm and index finger."),
+    "reach": ("gesture", "The figure reaches forward with the right arm extended, open hand, leaning slightly in."),
+    "grab": ("gesture", "The figure reaches forward with the right hand in a gripping shape, as if grabbing an object, leaning in."),
+    "push": ("gesture", "The figure pushes forward with both arms extended, palms open, torso leaning in."),
+    "pull": ("gesture", "The figure pulls toward itself with both arms bent and hands gripping, torso leaning back."),
+    "throw": ("gesture", "The figure winds up and throws with the right arm raised high behind, gripping, the left arm forward."),
+    "wave": ("gesture", "The figure waves with the right arm raised high, elbow bent, open palm facing out."),
+    "raise_hand": ("gesture", "The figure raises the right arm straight up overhead with an open hand."),
+    "guard": ("action", "The figure stands in a fighting guard, knees slightly bent, both fists raised in front of the chest."),
+    "fall": ("action", "The figure falls backward off balance, torso tilted back, arms flung up and outward, knees bent."),
+}
+
 
 def _norm_joint_name(key):
     return JOINT_ALIASES.get(key, key)
@@ -1252,8 +1296,13 @@ def build_mannequin(entry, defaults, frames):
     H = float(entry.get("h", 1.70))
     color = to_color(entry.get("c") or entry.get("color") or (0.78, 0.78, 0.80))
     prof = _profile(entry.get("build") or entry.get("gender") or "neutral")
-    joint_col = tuple(max(0.0, min(1.0, c * 0.82)) for c in color)
-    line_col = tuple(max(0.0, min(1.0, c * 0.38)) for c in color)
+    # shade: soft（預設；2027-01-02 WaveSpeed 3D 質感對齊：關節球色差更細、頭十字線更幼）／classic（舊觀感）
+    shade = str(ARGS.get("shade") or defaults.get("shade") or entry.get("shade") or "soft").lower()
+    if shade not in ("soft", "classic"):
+        shade = "soft"
+    soft = (shade == "soft")
+    joint_col = tuple(max(0.0, min(1.0, c * (0.90 if soft else 0.82))) for c in color)
+    line_col = tuple(max(0.0, min(1.0, c * (0.52 if soft else 0.38))) for c in color)
 
     # ---- 骨架 Empty 層級（所有 local offset 以 h 為單位）
     root = add_empty("FIG_%s_ROOT" % cid, None, (0, 0, 0), display=0.2)
@@ -1290,8 +1339,10 @@ def build_mannequin(entry, defaults, frames):
     head_center = (0, 0, 0.050 * H)
     ell("headMesh", head, head_center, (0.073 * H, 0.083 * H, 0.095 * H), seg=24, rings=16)
     # 頭部十字參考線（稍微突出頭皮，唔離地浮線）+ 鼻楔朝向
-    ell("faceV", head, head_center, (0.0075 * H, 0.086 * H, 0.098 * H), line_col, seg=12, rings=8)
-    ell("faceH", head, (0, 0, 0.056 * H), (0.076 * H, 0.086 * H, 0.0075 * H), line_col, seg=12, rings=8)
+    # soft：十字線更幼（0.0050h vs 0.0075h）、突出量更細，減「護具／縫線」觀感但保持可讀
+    cv = 0.0050 if soft else 0.0075
+    ell("faceV", head, head_center, (cv * H, (0.0852 if soft else 0.086) * H, (0.0975 if soft else 0.098) * H), line_col, seg=12, rings=8)
+    ell("faceH", head, (0, 0, 0.056 * H), ((0.0752 if soft else 0.076) * H, (0.0852 if soft else 0.086) * H, cv * H), line_col, seg=12, rings=8)
     ell("nose", head, (0, 0.083 * H, 0.043 * H), (0.012 * H, 0.020 * H, 0.021 * H), joint_col, seg=12, rings=8)
     if prof["bust"]:
         for sign in (1.0, -1.0):
@@ -1307,11 +1358,12 @@ def build_mannequin(entry, defaults, frames):
         hip_r = max(0.040, prof["thigh_r"] * 1.00) * H
         knee_r = max(0.036, max(prof["thigh_r"], prof["shin_r"]) * 0.98) * H
         ankle_r = max(0.028, prof["shin_r"] * 0.85) * H
-        ell("shoulderBall_" + side, sh, (0, 0, 0), (sh_r, sh_r, sh_r), joint_col, seg=16, rings=10)
+        jb = 0.93 if soft else 1.0  # soft：關節球略收細（仍 ≥ 相接肢體半徑，彎曲時四肢只在球內相接）
+        ell("shoulderBall_" + side, sh, (0, 0, 0), (sh_r * jb, sh_r * jb, sh_r * jb), joint_col, seg=16, rings=10)
         ell("upperArm_" + side, sh, (0, 0, -upper_len * 0.5), (prof["arm_upper_r"] * H, prof["arm_upper_r"] * 1.06 * H, upper_len * 0.50))
-        ell("elbowBall_" + side, el, (0, 0, 0), (el_r, el_r, el_r), joint_col, seg=16, rings=10)
+        ell("elbowBall_" + side, el, (0, 0, 0), (el_r * jb, el_r * jb, el_r * jb), joint_col, seg=16, rings=10)
         ell("foreArm_" + side, el, (0, 0, -fore_len * 0.5), (prof["arm_fore_r"] * H, prof["arm_fore_r"] * 1.08 * H, fore_len * 0.50))
-        ell("wristBall_" + side, wr, (0, 0, 0), (wr_r, wr_r, wr_r), joint_col, seg=14, rings=8)
+        ell("wristBall_" + side, wr, (0, 0, 0), (wr_r * jb, wr_r * jb, wr_r * jb), joint_col, seg=14, rings=8)
         # 手掌（掌心朝內：厚度 X、掌寬 Y、掌長 Z）；手指根部放掌緣外，屈指時唔會插入掌心
         ell("palm_" + side, wr, (0, 0, -0.030 * H), (0.011 * H, 0.027 * H, 0.032 * H), color, seg=16, rings=10)
         ell("thumb_" + side, wr, (0, 0.027 * H, -0.032 * H), (0.0075 * H, 0.008 * H, 0.020 * H), color, rot=(38, 0, 0), seg=10, rings=6)
@@ -1329,11 +1381,11 @@ def build_mannequin(entry, defaults, frames):
         J["fingers_" + side] = fingers
         # 腿
         hi, kn, an = J["hip_" + side], J["knee_" + side], J["ankle_" + side]
-        ell("hipBall_" + side, hi, (0, 0, 0), (hip_r, hip_r, hip_r), joint_col, seg=16, rings=10)
+        ell("hipBall_" + side, hi, (0, 0, 0), (hip_r * jb, hip_r * jb, hip_r * jb), joint_col, seg=16, rings=10)
         ell("thigh_" + side, hi, (0, 0, -thigh_len * 0.5), (prof["thigh_r"] * H, prof["thigh_r"] * 1.05 * H, thigh_len * 0.50))
-        ell("kneeBall_" + side, kn, (0, 0, 0), (knee_r, knee_r, knee_r), joint_col, seg=16, rings=10)
+        ell("kneeBall_" + side, kn, (0, 0, 0), (knee_r * jb, knee_r * jb, knee_r * jb), joint_col, seg=16, rings=10)
         ell("shin_" + side, kn, (0, 0, -shin_len * 0.5), (prof["shin_r"] * H, prof["shin_r"] * 1.06 * H, shin_len * 0.50))
-        ell("ankleBall_" + side, an, (0, 0, 0), (ankle_r, ankle_r, ankle_r), joint_col, seg=14, rings=8)
+        ell("ankleBall_" + side, an, (0, 0, 0), (ankle_r * jb, ankle_r * jb, ankle_r * jb), joint_col, seg=14, rings=8)
         # 腳掌（腳跟＋腳背＋足弓）＋五趾；腳背唔高出腳踝關節，避免轉踝時插穿小腿
         ell("heel_" + side, an, (0, -0.006 * H, -0.030 * H), (0.033 * H, 0.038 * H, 0.032 * H), color, seg=16, rings=10)
         ell("footMid_" + side, an, (0, 0.050 * H, -0.032 * H), (0.035 * H, 0.066 * H, 0.030 * H), color, seg=16, rings=10)
@@ -1901,9 +1953,161 @@ def build_camera(shot, defaults, frames):
 
 
 # ---------------------------------------------------------------- render settings
-def setup_render(spec, shot, args, frames, still_mode, out_file):
+# ---------------------------------------------------------------- looks（2027-01-02 同源多 look：3d／depth／silhouette／line）
+# 參考 WaveSpeed Pose Studio「同一個 3D 源出多個 look」：3d 主參考（clips/<code>.mp4，入 TELA <Video 1>）不變；
+# depth／silhouette／line 只做 sidecar（looks/<code>_<look>.mp4），不入 <Video 1>／refs／master／manifest。
+# depth：EEVEE Next + 全場景 emission material（Camera Data → View Z Depth → MapRange → Emission）；
+#        每鏡固定 near/far（同鏡不逐幀 normalize，否則推鏡會成幅變光 flicker）、近白遠黑、背景純黑、Raw view transform 直出 0–255。
+#        注意：EEVEE Next 不支援 view_layer.material_override（實測會全黑），所以逐個 mesh 換材質再還原。
+_LOOK_MAT_BACKUP = {}
+
+
+def _emit_material(name, color=None, depth_range=None):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+    if depth_range is not None:
+        near, far = float(depth_range[0]), float(depth_range[1])
+        cd = nt.nodes.new("ShaderNodeCameraData")
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.clamp = True
+        mr.inputs["From Min"].default_value = near
+        mr.inputs["From Max"].default_value = max(far, near + 0.01)
+        mr.inputs["To Min"].default_value = 1.0   # 近 = 白
+        mr.inputs["To Max"].default_value = 0.0   # 遠 = 黑
+        nt.links.new(cd.outputs["View Z Depth"], mr.inputs["Value"])
+        nt.links.new(mr.outputs["Result"], emit.inputs["Color"])
+    else:
+        c = color or (1.0, 1.0, 1.0)
+        emit.inputs["Color"].default_value = (c[0], c[1], c[2], 1.0)
+    emit.inputs["Strength"].default_value = 1.0
+    return mat
+
+
+def _obj_is_subject(obj):
+    """silhouette look：只計角色／道具／特效（FIG_*／PROP_*／FX_*，含零件 PART_* 經 parent 追溯），場景 SET_* 當黑底。"""
+    o = obj
+    while o is not None:
+        nm = str(o.name)
+        if nm.startswith("SET_"):
+            return False
+        if nm.startswith(("FIG_", "PROP_", "FX_")):
+            return True
+        o = o.parent
+    return False
+
+
+def _set_look_materials(look, depth_range=None):
+    """把全場景 mesh 換成 emission material（depth＝全幾何 Z；silhouette＝主體白、場景黑）；restore_look_materials() 還原。"""
+    if look == "depth":
+        mat = _emit_material("WB_DEPTH", depth_range=depth_range)
+        bg_mat = mat
+    elif look == "silhouette":
+        mat = _emit_material("WB_SILHOUETTE_SUBJECT", color=(1.0, 1.0, 1.0))
+        bg_mat = _emit_material("WB_SILHOUETTE_BG", color=(0.0, 0.0, 0.0))
+    elif look == "line":
+        mat = _emit_material("WB_LINE_WHITE", color=(1.0, 1.0, 1.0))
+        bg_mat = mat
+    else:
+        return
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH" or obj.data is None:
+            continue
+        key = obj.data.name
+        if key not in _LOOK_MAT_BACKUP:
+            _LOOK_MAT_BACKUP[key] = [m for m in obj.data.materials if m is not None]
+        use = mat if (look != "silhouette" or _obj_is_subject(obj)) else bg_mat
+        obj.data.materials.clear()
+        obj.data.materials.append(use)
+
+
+def restore_look_materials():
+    for mesh_name, mats in list(_LOOK_MAT_BACKUP.items()):
+        mesh = bpy.data.meshes.get(mesh_name)
+        if mesh is None:
+            continue
+        mesh.materials.clear()
+        for m in mats:
+            if m is not None:
+                try:
+                    mesh.materials.append(m)
+                except Exception:
+                    pass
+    _LOOK_MAT_BACKUP.clear()
+
+
+def compute_depth_range(spec, shot, frames, max_samples=18):
+    """同鏡固定 near／far（米）：沿相機 View Z 量全 scene 所有 mesh bbox（首／尾＋最多 max_samples 個取樣格）。"""
+    from mathutils import Vector
+    sc = bpy.context.scene
+    cam = sc.camera
+    if cam is None:
+        return (0.1, 50.0)
+    if frames <= max_samples:
+        sample_frames = list(range(1, frames + 1))
+    else:
+        sample_frames = sorted(set([1] + [int(round(1 + i * (frames - 1) / float(max_samples - 1))) for i in range(max_samples)] + [frames]))
+    zmin = None
+    zmax = None
+    for f in sample_frames:
+        sc.frame_set(f)
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        cw = cam.matrix_world
+        cam_pos = cw.translation.copy()
+        fwd = (cw.to_3x3() @ Vector((0.0, 0.0, -1.0))).normalized()
+        for obj in sc.objects:
+            if obj.type != "MESH":
+                continue
+            ev = obj.evaluated_get(dg)
+            try:
+                bb = ev.bound_box
+            except Exception:
+                continue
+            mw = ev.matrix_world
+            for corner in bb:
+                w = mw @ Vector(corner)
+                z = (w.x - cam_pos.x) * fwd.x + (w.y - cam_pos.y) * fwd.y + (w.z - cam_pos.z) * fwd.z
+                if z <= 0.02:
+                    continue
+                if zmin is None or z < zmin:
+                    zmin = z
+                if zmax is None or z > zmax:
+                    zmax = z
+    if zmin is None:
+        return (0.1, 50.0)
+    near = max(0.05, round(zmin * 0.92 - 0.05, 2))
+    far = round(max(zmax * 1.08 + 0.25, near + 0.5), 2)
+    return (near, far)
+
+
+def apply_view_color(look):
+    """view transform：3d＝AgX（Blender 4.5 出廠預設，同舊觀感一致）；depth／silhouette＝Raw（灰階直出）；line＝Standard。"""
+    vs = bpy.context.scene.view_settings
+    try:
+        if look in ("depth", "silhouette"):
+            vs.view_transform = "Raw"
+            vs.look = "None"
+        elif look == "line":
+            vs.view_transform = "Standard"
+            vs.look = "None"
+        else:
+            vs.view_transform = "AgX"
+            vs.look = "None"
+    except Exception:
+        pass
+
+
+def setup_render(spec, shot, args, frames, still_mode, out_file, look=None, depth_range=None):
     sc = bpy.context.scene
     r = sc.render
+    look = str(look or args.get("look") or "3d").lower()
+    if look not in LOOKS:
+        raise SystemExit("whiteboxPreviz.py: 未知 look %s（可用：%s）" % (look, "、".join(LOOKS)))
     width = int(args.get("width") or spec.get("width") or 1080)
     height = int(args.get("height") or spec.get("height") or 1920)
     fps = int(args.get("fps") or spec.get("fps") or 24)
@@ -1917,20 +2121,120 @@ def setup_render(spec, shot, args, frames, still_mode, out_file):
     r.film_transparent = False
     defaults = spec.get("defaults") or {}
     world_color = shot.get("world") or defaults.get("world") or [0.55, 0.57, 0.60]
-    world = bpy.data.worlds.new("WB_WORLD")
-    world.color = to_color(world_color)[:3]
-    sc.world = world
-    r.engine = "BLENDER_WORKBENCH"
-    sh = sc.display.shading
-    sh.light = "STUDIO"
-    sh.color_type = "OBJECT"
-    sh.show_shadows = True
-    sh.show_cavity = True
-    sh.cavity_type = "BOTH"
-    sh.show_object_outline = True
-    sh.show_specular_highlight = False
+    if look in ("depth", "silhouette"):
+        world = bpy.data.worlds.new("WB_WORLD_BLACK")
+        world.use_nodes = True
+        try:
+            bg = world.node_tree.nodes.get("Background")
+            bg.inputs[0].default_value = (0.0, 0.0, 0.0, 1.0)
+            bg.inputs[1].default_value = 0.0
+        except Exception:
+            pass
+        world.color = (0.0, 0.0, 0.0)
+        sc.world = world
+    elif look == "line":
+        world = bpy.data.worlds.new("WB_WORLD_WHITE")
+        world.use_nodes = True
+        try:
+            bg = world.node_tree.nodes.get("Background")
+            bg.inputs[0].default_value = (1.0, 1.0, 1.0, 1.0)
+            bg.inputs[1].default_value = 1.0
+        except Exception:
+            pass
+        world.color = (1.0, 1.0, 1.0)
+        sc.world = world
+    else:
+        world = bpy.data.worlds.new("WB_WORLD")
+        world.use_nodes = False
+        world.color = to_color(world_color)[:3]
+        sc.world = world
+    apply_view_color(look)
     samples = str(args.get("samples") or shot.get("samples") or defaults.get("samples") or 8)
-    sc.display.render_aa = samples
+    # Freestyle 只用於 line look；其餘 look 明確關閉（同進程切 look 時唔會殘留）
+    try:
+        r.use_freestyle = (look == "line")
+        bpy.context.view_layer.use_freestyle = (look == "line")
+    except Exception:
+        pass
+    if look in ("depth", "silhouette"):
+        restore_look_materials()
+        _set_look_materials(look, depth_range=depth_range)
+        try:
+            r.engine = "BLENDER_EEVEE_NEXT"
+        except Exception:
+            r.engine = "BLENDER_EEVEE"
+        try:
+            sc.eevee.taa_render_samples = max(4, int(float(samples)))
+        except Exception:
+            pass
+        try:
+            sc.eevee.use_shadows = False
+        except Exception:
+            pass
+    elif look == "line":
+        # line＝EEVEE 白 emission ＋ Freestyle 黑線稿（2027-01-02 實測：EEVEE Next 支援 Freestyle；白底輪廓＋內部摺線）
+        restore_look_materials()
+        _set_look_materials("line")
+        try:
+            r.engine = "BLENDER_EEVEE_NEXT"
+        except Exception:
+            r.engine = "BLENDER_EEVEE"
+        try:
+            sc.eevee.taa_render_samples = max(4, int(float(samples)))
+            sc.eevee.use_shadows = False
+        except Exception:
+            pass
+        try:
+            r.line_thickness_mode = "ABSOLUTE"
+            r.line_thickness = 1.0
+            vl = bpy.context.view_layer
+            vl.use_freestyle = True
+            fs = vl.freestyle_settings
+            ls = fs.linesets[0] if len(fs.linesets) else fs.linesets.new("WB_LINE")
+            ls.select_silhouette = True
+            ls.select_border = True
+            ls.select_crease = True
+            ls.select_contour = True
+            ls.select_external_contour = True
+            ls.linestyle.color = (0.02, 0.02, 0.02)
+            ls.linestyle.thickness = 2.4
+        except Exception:
+            pass
+    else:
+        restore_look_materials()
+        r.engine = "BLENDER_WORKBENCH"
+        shade = str(args.get("shade") or defaults.get("shade") or "soft").lower()
+        if shade not in ("soft", "classic"):
+            shade = "soft"
+        sh = sc.display.shading
+        sh.light = "STUDIO"
+        sh.color_type = "OBJECT"
+        sh.show_shadows = True
+        sh.show_cavity = True
+        sh.cavity_type = "BOTH"
+        sh.show_specular_highlight = False
+        if shade == "classic":
+            sh.show_object_outline = True
+            try:
+                sh.shadow_intensity = 0.5
+                sh.cavity_ridge_factor = 1.0
+                sh.cavity_valley_factor = 1.0
+                sh.curvature_ridge_factor = 1.0
+                sh.curvature_valley_factor = 1.0
+            except Exception:
+                pass
+        else:
+            # soft（預設，2027-01-02）＝WaveSpeed 3D look 對齊：無 object outline、cavity 只留柔和接觸影、投影更淡
+            sh.show_object_outline = False
+            try:
+                sh.shadow_intensity = 0.34
+                sh.cavity_ridge_factor = 0.35
+                sh.cavity_valley_factor = 0.72
+                sh.curvature_ridge_factor = 0.40
+                sh.curvature_valley_factor = 0.62
+            except Exception:
+                pass
+        sc.display.render_aa = samples
     r.image_settings.color_mode = "RGB"
     if still_mode:
         r.image_settings.file_format = "PNG"
@@ -2101,7 +2405,10 @@ def run_clay(spec):
         cam.data.ortho_scale = max(sx, sy * width / float(height)) * 1.10
         cam.location = (cx, cy, maxz + 2.0)
         cam.rotation_euler = (0.0, 0.0, 0.0)
-        setup_render(spec, {"world": world}, ARGS, 1, True, os.path.join(outdir, "tmp.png").replace("\\", "/"))
+        clay_args = dict(ARGS)
+        clay_args["shade"] = "classic"   # 場景母版（施工圖／clay 幾何真值）保持舊觀感，唔食 3d clip 的 soft shade
+        clay_args["look"] = "3d"
+        setup_render(spec, {"world": world}, clay_args, 1, True, os.path.join(outdir, "tmp.png").replace("\\", "/"), look="3d")
         sc.display.shading.show_shadows = False  # 施工圖/標注圖：平面圖不要大片投影，只留 cavity 讀牆線
         plan_png = os.path.join(outdir, "%s_PLAN_TOPDOWN.png" % name).replace("\\", "/")
         sc.render.filepath = plan_png
@@ -2192,29 +2499,10 @@ def run_clay(spec):
 
 
 # ---------------------------------------------------------------- main
-def main():
-    t0 = time.time()
-    if not ARGS.get("spec") or not os.path.exists(ARGS["spec"]):
-        raise SystemExit("whiteboxPreviz.py: 缺少或找不到 --spec")
-    spec = load_spec(ARGS["spec"])
-    shots = spec.get("shots") or []
-    if ARGS.get("list"):
-        for s in shots:
-            print("WB_SHOT %s %s frames=%s set=%s" % (s.get("code"), s.get("shotId", ""), s.get("frames"), s.get("set", "")))
-        return
-    if ARGS.get("clay"):
-        run_clay(spec)
-        return
-    code = ARGS.get("shot")
-    shot = next((s for s in shots if str(s.get("code")) == str(code)), None)
-    if shot is None:
-        raise SystemExit("whiteboxPreviz.py: spec 中找不到鏡號 %s" % code)
-    frames = int(shot.get("frames") or 0)
-    if frames < 1:
-        raise SystemExit("whiteboxPreviz.py: 鏡 %s frames 必須 >= 1" % code)
-    defaults = spec.get("defaults") or {}
+def build_shot_scene(spec, shot, defaults, frames):
+    """清場並按 shot 建 set／cast／props／fx／camera（main 單鏡與 --jobsFile 批次共用）。"""
+    code = shot.get("code")
     sets = spec.get("sets") or {}
-
     clear_scene()
     set_name = shot.get("set")
     if set_name:
@@ -2231,30 +2519,128 @@ def main():
         build_fx(entry, idx, frames)
     build_camera(shot, defaults, frames)
 
+
+def _render_shot_look(spec, shot, defaults, frames, look, still_mode, out_file, still_frames=None, outdir=None):
+    """單一 look 渲染（3d／depth／silhouette／line；動畫 mp4 或靜格 PNG），回傳 meta（depth 有 near／far）。"""
+    code = shot.get("code")
+    look = str(look or "3d").lower()
+    if look not in LOOKS:
+        raise SystemExit("whiteboxPreviz.py: 未知 look %s（可用：%s）" % (look, "、".join(LOOKS)))
+    meta = {"look": look}
+    depth_range = None
+    if look == "depth":
+        depth_range = compute_depth_range(spec, shot, frames)
+        meta["near"], meta["far"] = depth_range
+    try:
+        if still_mode:
+            sc = bpy.context.scene
+            setup_render(spec, shot, ARGS, frames, True, os.path.join(outdir, "tmp.png").replace("\\", "/"), look=look, depth_range=depth_range)
+            suffix = "" if look == "3d" else ("_" + look)
+            for f in still_frames:
+                sc.frame_set(f)
+                png = os.path.join(outdir, "%s_f%03d%s.png" % (code, f, suffix)).replace("\\", "/")
+                sc.render.filepath = png
+                bpy.ops.render.render(write_still=True)
+                print("WB_STILL %s f=%d look=%s -> %s" % (code, f, look, png), flush=True)
+        else:
+            os.makedirs(os.path.dirname(os.path.abspath(out_file)), exist_ok=True)
+            setup_render(spec, shot, ARGS, frames, False, out_file, look=look, depth_range=depth_range)
+            bpy.ops.render.render(animation=True)
+            print("WB_DONE shot=%s look=%s frames=%d out=%s sec=%.1f" % (code, look, frames, out_file, time.time() - _T0), flush=True)
+    finally:
+        restore_look_materials()
+    if look == "depth":
+        print("WB_LOOK_META " + json.dumps({"shot": code, "look": look, "near": meta["near"], "far": meta["far"]}), flush=True)
+    return meta
+
+
+def run_jobs(spec):
+    """--jobsFile：同一個 Blender 進程連續處理多個 {shot, look, out} job（省逐鏡 7–15s 進程啟動；
+    同一鏡連續多個 look 只建一次場景）。每個 job 印 WB_JOB_DONE {...}；失敗印 WB_JOB_FAIL {...}。"""
+    jf = ARGS.get("jobsFile")
+    with open(jf, "r", encoding="utf-8-sig") as fh:
+        data = json.load(fh)
+    jobs = data.get("jobs") or []
+    defaults = spec.get("defaults") or {}
+    shot_map = {str(s.get("code")): s for s in (spec.get("shots") or [])}
+    cur_code = None
+    for i, job in enumerate(jobs):
+        code = str(job.get("shot"))
+        look = str(job.get("look") or "3d").lower()
+        shot = shot_map.get(code)
+        if shot is None:
+            print("WB_JOB_FAIL " + json.dumps({"i": i, "shot": code, "look": look, "error": "shot not in spec"}), flush=True)
+            continue
+        frames = int(shot.get("frames") or 0)
+        out_file = str(job.get("out") or "").replace("\\", "/")
+        if not out_file:
+            print("WB_JOB_FAIL " + json.dumps({"i": i, "shot": code, "look": look, "error": "missing out"}), flush=True)
+            continue
+        try:
+            if code != cur_code:
+                build_shot_scene(spec, shot, defaults, frames)
+                cur_code = code
+            jt0 = time.time()
+            meta = _render_shot_look(spec, shot, defaults, frames, look, False, out_file)
+            sec = round(time.time() - jt0, 1)
+            print("WB_JOB_DONE " + json.dumps({"i": i, "shot": code, "look": look, "out": out_file, "frames": frames, "sec": sec, "meta": meta}), flush=True)
+        except Exception as ex:
+            cur_code = None
+            print("WB_JOB_FAIL " + json.dumps({"i": i, "shot": code, "look": look, "error": str(ex)}), flush=True)
+    print("WB_BATCH_DONE jobs=%d sec=%.1f" % (len(jobs), time.time() - _T0), flush=True)
+
+
+def main():
+    t0 = time.time()
+    if not ARGS.get("spec") or not os.path.exists(ARGS["spec"]):
+        raise SystemExit("whiteboxPreviz.py: 缺少或找不到 --spec")
+    spec = load_spec(ARGS["spec"])
+    shots = spec.get("shots") or []
+    if ARGS.get("list"):
+        for s in shots:
+            print("WB_SHOT %s %s frames=%s set=%s" % (s.get("code"), s.get("shotId", ""), s.get("frames"), s.get("set", "")))
+        return
+    if ARGS.get("list-poses"):
+        for name in POSE_LIB.keys():
+            cat, desc = POSE_DESCRIPTIONS.get(name, ("misc", ""))
+            print("WB_POSE %s\t%s\t%s" % (name, cat, desc))
+        return
+    if ARGS.get("clay"):
+        run_clay(spec)
+        return
+    if ARGS.get("jobsFile"):
+        run_jobs(spec)
+        return
+    code = ARGS.get("shot")
+    shot = next((s for s in shots if str(s.get("code")) == str(code)), None)
+    if shot is None:
+        raise SystemExit("whiteboxPreviz.py: spec 中找不到鏡號 %s" % code)
+    frames = int(shot.get("frames") or 0)
+    if frames < 1:
+        raise SystemExit("whiteboxPreviz.py: 鏡 %s frames 必須 >= 1" % code)
+    defaults = spec.get("defaults") or {}
+    look = str(ARGS.get("look") or "3d").lower()
+    if look not in LOOKS:
+        raise SystemExit("whiteboxPreviz.py: 未知 look %s（可用：%s）" % (look, "、".join(LOOKS)))
+
+    build_shot_scene(spec, shot, defaults, frames)
+
     stills = ARGS.get("stills")
     if stills:
         outdir = ARGS.get("outdir") or os.path.dirname(os.path.abspath(ARGS["out"] or "."))
         os.makedirs(outdir, exist_ok=True)
-        sc = bpy.context.scene
-        setup_render(spec, shot, ARGS, frames, True, os.path.join(outdir, "tmp.png").replace("\\", "/"))
+        still_frames = []
         for part in str(stills).split(","):
             part = part.strip()
             if not part:
                 continue
-            f = max(1, min(frames, int(part)))
-            sc.frame_set(f)
-            png = os.path.join(outdir, "%s_f%03d.png" % (code, f)).replace("\\", "/")
-            sc.render.filepath = png
-            bpy.ops.render.render(write_still=True)
-            print("WB_STILL %s f=%d -> %s" % (code, f, png))
+            still_frames.append(max(1, min(frames, int(part))))
+        _render_shot_look(spec, shot, defaults, frames, look, True, None, still_frames=still_frames, outdir=outdir)
     else:
         out_file = (ARGS.get("out") or "").replace("\\", "/")
         if not out_file:
             raise SystemExit("whiteboxPreviz.py: 需要 --out 輸出 mp4 路徑")
-        os.makedirs(os.path.dirname(os.path.abspath(out_file)), exist_ok=True)
-        setup_render(spec, shot, ARGS, frames, False, out_file)
-        bpy.ops.render.render(animation=True)
-        print("WB_DONE shot=%s frames=%d out=%s sec=%.1f" % (code, frames, out_file, time.time() - t0))
+        _render_shot_look(spec, shot, defaults, frames, look, False, out_file)
 
 
 if __name__ == "__main__":

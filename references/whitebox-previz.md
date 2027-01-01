@@ -28,8 +28,9 @@
 ## 2. 工具與命令
 
 工具位置（所有技能共用，不要複製改寫）：
-- `D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.mjs` — Node 入口：校驗 spec → 逐鏡呼叫 Blender 無頭渲染 mp4 → ffprobe 驗幀數 → ffmpeg concat 拼 `whitebox_master.mp4` → 寫 `whitebox_manifest.json`（含 sha256、逐鏡耗時）。
-- `D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.py` — Blender 4.x 無頭渲染腳本（`--factory-startup -b -P`）。
+- `D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.mjs` — Node 入口：校驗 spec → 呼叫 Blender 無頭渲染 mp4（`--batch-size` 預設 8 鏡／進程；`--looks` 可加 depth／silhouette／line sidecar）→ ffprobe 驗幀數 → ffmpeg concat 拼 `whitebox_master.mp4` → 寫 `whitebox_manifest.json`（含 sha256、逐鏡耗時）；sidecar 寫 `looks/looks_manifest.json`。
+- `D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxPreviz.py` — Blender 4.x 無頭渲染腳本（`--factory-startup -b -P`；3d＝Workbench、depth／silhouette／line＝EEVEE Next、`--jobsFile` 批次模式）。
+- `D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxDepthQa.mjs` — 讀 `looks/` depth＋silhouette sidecar 出 `qa/depthQa.json`（warning only，見 §2.2）。
 - Blender：`D:\Blender\blender-4.5.18-windows-x64\blender.exe`（可用 `--blender` 或環境變數 `WHITEBOX_BLENDER` 覆蓋；預設自動搜 `D:\Blender\blender-*\blender.exe`）。
 - ffmpeg／ffprobe：`D:\Los-TELA-WebUI-Windows\bin\`（可用 `--ffmpeg`／`--ffprobe`／環境變數覆蓋；預設找 PATH）。
 
@@ -54,6 +55,15 @@ node $WB --spec "…\previz.json" --dry-run              # 只列每鏡將渲染
 node $WB --spec "…\previz.json" --samples 4            # 降 Workbench AA（更快出草稿）；正式交付用預設 8
 node $WB --spec "…\previz.json" --no-master            # 只出逐鏡 clips，不拼 master
 
+# 4b) 同源多 look sidecar（2027-01-02；depth／silhouette／line → <out>/looks/，唔入 <Video 1>）
+node $WB --spec "…\previz.json" --looks depth,silhouette          # 3d clips 照出 ＋ 另出 depth／silhouette sidecar
+node $WB --spec "…\previz.json" --looks depth --shots A1,A2       # 只補某幾鏡 depth；唔重渲 3d clips／master／manifest
+node $WB --spec "…\previz.json" --looks depth --stills "A1:1,28,56"  # 深度關鍵格 PNG（qa/A1_f001_depth.png…）
+node $WB --spec "…\previz.json" --shade soft|classic               # 3d look 質感（預設 soft；classic＝舊觀感）
+node $WB --spec "…\previz.json" --batch-size 8                     # 1 個 Blender 進程連續 render 8 鏡（預設；1＝舊逐鏡）
+node $WB --spec "…\previz.json" --list-poses                       # 印 27 個 pose preset：WB_POSE <name>｜<category>｜<英文描述>
+node "…\scripts\whiteboxDepthQa.mjs" --folder "<branch>"           # 讀 looks depth＋silhouette → <whitebox>/qa/depthQa.json（warning only）
+
 # 5) 場景同源母版（施工圖／標注圖／clay A·B；只出 PNG，不渲染影片）——場景資產新流程 r15（2026-12-27）
 node $WB --spec "<branch>\R-004\whitebox\previz.json" --clay --out "<branch>\R-004\sceneAssets"
 node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-003\sceneAssets"
@@ -66,6 +76,57 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 - **渲染耗時（本機 RTX 3070 Ti／i7-12700K 實測）**：Workbench 1080×1920@24fps 約 **0.2–0.6 s／幀**（含 Blender 每鏡一次進程啟動開銷約 7–15 秒）；一段 60 秒（1440 幀）約 **10–18 分鐘**；3–5 秒單鏡約 **15–30 秒**。靜格（`--stills`）每次進程啟動 7–15 秒但只出 1 格，**不要逐格啟動**。
 - 執行建議：白模渲染喺本機 GPU 上跑，**若 TELA 隊列正忙（GPU 滿載），先等空檔或排在其他 TELA 生成前後**；不得 cancel／kill／重啟 TELA 進程（見 T 鐵則 15）。`spawnSync` 已 `windowsHide`，無窗口彈出。
 
+### 2.1 同源多 look：3D／depth／silhouette／line（2027-01-02 用戶定）
+
+> 參考 WaveSpeed Pose Studio「同一個 3D 源出 3D／Line art／Depth map／Silhouette 多個 look」：我哋嘅 `previz.json` 已經係唯一幾何真值，唔另建 source，直接由同一個 spec 加 pass。**3D clay 主參考（`clips/<code>.mp4` → TELA `<Video 1>`）維持不變**；其餘 look 只係 sidecar，**永遠唔入 `<Video 1>`／`refs`／`whitebox_master.mp4`／`whitebox_manifest.json`**（`assertRefBudget` 每鏡只准 1 支影片）。
+
+**`--looks`（別名 `--look`）**：逗號分隔，`3d`（預設）／`depth`／`silhouette`／`line`。
+- 唔寫 `--looks`＝同以前一樣，只出 3d clips＋master＋manifest。
+- `--looks 3d,depth,silhouette`：3d 照舊；另出 `looks/<code>_depth.mp4`、`looks/<code>_silhouette.mp4` ＋ `looks/looks_manifest.json`。
+- 只寫 `--looks depth`（唔包 `3d`）：**只出 sidecar**，唔郁 `clips/`／`whitebox_master.mp4`／`whitebox_manifest.json`（用嚟事後補 look 最安全）；`--shots A1,A2` 可只補某幾鏡；`--resume` 會略過已存在且幀數正確的 sidecar。
+- `--stills`：逐個 look 出圖；3d 仍然係 `<code>_f%03d.png`（舊命名不變），其餘 look＝`<code>_f%03d_<look>.png`。
+- `--dry-run` 會列埋 sidecar job；`--no-master` 只影響 3d 主線。
+
+**各 look 定義**
+| look | 引擎／做法 | 像素定義 | 用途 |
+|---|---|---|---|
+| `3d`（預設） | Blender Workbench（STUDIO 燈＋OBJECT 顏色＋cavity＋柔和投影；`--shade soft` 默認） | 灰模人台（角色色碼保留） | TELA `<Video 1>` 主參考（唯一入片） |
+| `depth` | EEVEE Next＋全場景 emission material（`Camera Data → View Z Depth → MapRange → Emission`）；**每鏡固定 near／far**；Raw view transform 直出 | 8-bit 灰階：**近＝白 255、遠＝黑 0、背景＝0**；near／far 按相機沿 View Z 到全 scene bbox（首尾＋最多 18 個取樣格量度，×0.92／×1.08 留邊） | QA（主體深度、轉場跳變）；日後 depth-control 模型 |
+| `silhouette` | EEVEE Next＋emission material（**主體＝白、場景黑**） | 二值遮罩：`FIG_*`／`PROP_*`／`FX_*`（含 `PART_*` 經 parent）＝白 255；`SET_*` 場景＝黑 0 | QA（遮罩覆蓋率／bbox／出畫檢測） |
+| `line` | EEVEE Next＋白 emission＋**Freestyle 黑線稿**（silhouette／border／crease／contour） | 白底 255、黑線（≈2.4px） | 分鏡／概念圖 paper edit；唔建議入 TELA |
+
+- ⚠ **depth 唔可以逐幀 normalize**：near／far 係每鏡固定（寫入 `looks/looks_manifest.json` `shots[].near／far`），否則推鏡時成幅畫面會一齊變光 → flicker。
+- ⚠ EEVEE Next 唔支援 `view_layer.material_override`（實測全黑）→ 實作係逐個 mesh 換 emission material、render 完即還原；同一個 Blender 進程連跑幾個 look（3d→depth→silhouette→line→下一鏡）已實測正常。
+- `looks/looks_manifest.json`（schema `whitebox-looks-manifest.v1`）：`looks[]`、`shots[{code,look,file,frames,width,height,fps,near,far,renderSec,sha256}]`、`depthRangeMode`。多次跑會 merge（保留磁盤上仍存在嘅舊 look 條目）。
+
+**`--shade`（3d look 質感；預設 `soft`，可 `classic` 回舊觀感）**
+- `soft`（2027-01-02，WaveSpeed 3D 對齊）：`show_object_outline=False`（去黑色輪廓線）、cavity 因素 0.35／0.72／0.40／0.62（只留柔和接觸影）、`shadow_intensity=0.34`；人台**關節球半徑 ×0.93、關節球色 ×0.90**（舊 0.82）、**頭部十字線粗 0.0050h**（舊 0.0075h）＋線色 ×0.52（舊 0.38）。**保留角色色碼＋鼻楔＋頭十字線**（白模審計要求不變）。`--clay` 場景母版（施工圖／clay A·B）**強制 classic**，唔受 soft 影響。
+- `classic`：舊版（outline＋cavity 1.0＋shadow 0.5＋舊關節球／十字線比例）。
+- spec 亦可寫 `defaults.shade`（`--shade` 優先）；預設 `soft`。
+
+**`--batch-size`（預設 8）**
+- 以前逐鏡 spawn 一個 Blender（7–15s startup／鏡）。現在將一批鏡寫入臨時 jobs file → 一個 Blender 進程連續 render（`--jobsFile`；`WB_JOB_DONE` marker 回報每 job 秒數／meta）；同一個鏡連續幾個 look 只建一次場景。
+- 批量進程中途 fail 時，mjs 會自動對未完成鏡改回逐鏡 spawn 補渲（最多 1 次），唔會靜靜當成功。`--batch-size 1`＝舊逐鏡行為。
+- 實測（RTX 3070 Ti／1080p）：3 鏡 83 幀 3d 批量 20s 內完成（第 2、3 鏡只需 1.6–1.9s／22 幀）；depth ~0.1–0.2 s/幀；silhouette 同級；line（Freestyle）~0.25–0.35 s/幀。
+
+### 2.2 Depth／Silhouette 自動 QA：`whiteboxDepthQa.mjs`（warning only，唔係 hard gate）
+
+```powershell
+node "D:\Los-TELA-WebUI-Windows\skills\T-telaPipeline\scripts\whiteboxDepthQa.mjs" --folder "<branch>" [--whitebox "<dir>"] [--json] [--no-write] [--strict] [--max-frames 60]
+```
+- 前置：`whiteboxPreviz.mjs --looks depth,silhouette` 已出 `<whitebox>/looks/<code>_depth.mp4`／`<code>_silhouette.mp4`（＋`looks_manifest.json` 有 near／far）。
+- 做法：ffmpeg 將兩條 clip 縮到 192 闊灰階 raw frames 逐格讀；遮罩＝silhouette>127；`z ≈ near + (1 − gray/255)×(far − near)`（depth clip 8-bit，近似值）。每個鏡最多抽 `--max-frames`（預設 60）格等距取樣。
+- 輸出 `<whitebox>/qa/depthQa.json`（schema `whitebox-depth-qa.v1`）：逐鏡 `coverage`（首／中位／尾／min／max）、`bboxHeightMedian`、`bboxWidthMedian`、`centerXMedian`、`zMeters`（first／median／last）、`storyboardShotSize`、`warnings[]`、`samples[]`；`transitions[]`（相鄰鏡：前鏡尾 vs 後鏡首主體中位深度、ratio、verdict）；`summary`。
+- Warning 類型（全部 heuristic、只供審計參考，**唔改 `whiteboxAudit.json`、唔會擋 `shotQueue`／`storyboardCoverageCheck`**）：
+  - `empty_subject_mask`／`empty_frames`：主體遮罩空白（≥ 半數取樣格＝近乎空鏡；少數格＝可能角色出畫／被遮／反打穿幫）。
+  - `mask_near_full_frame`：中位覆蓋 > 90%（相機可能貼住角色／模型遮鏡頭）。
+  - `subject_exit_end`：尾格遮罩 < 中位 × 15%（如非有意出畫／淡出，檢查走位）。
+  - `shot_size_vs_storyboard`：粗略對照 storyboard `compositionLock.shotSize`（特寫但 bbox 高 < 30%＝似偏遠；全景但 bbox 高 > 97% 且覆蓋 > 55%＝似偏近；混合景別如「近景→遠景」唔檢）。
+  - `depth_range_wide`：near→far 跨度大（>25m 且 1 級灰階 > 0.1m，主體深度對比偏低，只作提示）。
+  - 轉場 `ratio > 1.6`（前鏡尾 → 後鏡首主體中位深度倍變 > 60%）＝warning（正常切特寫／全景都會中，只作人工核對提示）。
+- 使用時機：白模 clip 出齊之後、`whiteboxVideoAudit.mjs` 抽格／人手填 `blockingAudit`／`transitionAudit` 之前，先跑一次 depthQa 當「機器預檢」；warning 逐條同 storyboard 對，唔代表 FAIL。
+- 退出碼：0 完成（有 warning 仍 0）；`--strict` 有 warning → 1；讀取／解碼錯 → 1；用法錯 → 2。
+
 ---
 
 ## 3. 產物契約
@@ -76,7 +137,8 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 ├── clips/
 │   ├── A1.mp4、A2.mp4…（或原片鏡號 S01.mp4…）  ← 逐鏡白模 clip（H.264 MP4，無音軌，24fps，畫幅＝成片）
 │   └── _concat_list.txt          ← ffmpeg concat 清單（工具自動寫）
-├── qa/                           ← 可選：--stills 抽的靜格 PNG（過程 QA，不是交付）
+├── qa/                           ← 可選：--stills 抽的靜格 PNG（3d＝<code>_fNNN.png；其他 look＝<code>_fNNN_<look>.png）＋ depthQa.json（whiteboxDepthQa.mjs）；過程 QA，不是交付
+├── looks/                        ← 可選 sidecar（--looks depth,silhouette,line；永不入 refs／<Video 1>／whitebox_master／whitebox_manifest）：<code>_<look>.mp4 ＋ looks_manifest.json
 ├── whitebox_master.mp4           ← 全部 clip 順序拼接的整片白模（無縫、無音軌）
 └── whitebox_manifest.json        ← {schema:"whitebox-previz-manifest.v1", fps,width,height,totalFrames,totalSec,shots[{code,shotId,frames,clip,renderSec}],master,masterSha256,generatedAt,blender}
 ```
@@ -165,6 +227,8 @@ node $WB --spec "<branch>\G-003\whitebox\previz.json" --clay --out "<branch>\G-0
 > 參考 AI Pose Gallery 嘅帶關節球人體素體：目的係令白模可以**精準控制手勢、腳部、站坐跪蹲躺、行路跑步、拎／推／拉／指／揮手**，TELA 睇 `<Video 1>` 時可讀到清楚四肢動作與重心。形狀係我哋自己程序化生成嘅 3D 灰白雕塑人台，唔會直接使用圖庫 PNG；圖庫圖片版權屬原作者，只作外觀參考。
 >
 > **關節防穿模（2026-12-29 修）**：四肢每段由「關節中心到下一個關節中心」為止（長度半徑 = 0.50L，唔再越過關節中心），關節球半徑按該段肢體半徑配合，令彎曲時上下兩段只會在關節球內部相接、唔會由側邊穿出；手指根部放喺掌緣外（-0.058h）避免屈指插入掌心；腳背壓低到腳踝球以下避免轉踝時插穿小腿。測試覆蓋嘅站、坐、蹲、單膝跪、指向、揮手、IK 伸手同叉腰已無可見穿模；如果擺出超出測試範圍嘅極端角度（例如膝屈曲超過 115°、肘屈曲超過 130°、軀幹極端前彎扭轉），因為人台係剛性分段體塊而非連續蒙皮，仍有機會出現相交，屬造型限制。
+>
+> **`--shade soft` 人台微調（2027-01-02）**：關節球半徑 ×0.93、關節球色 ×0.90（舊 0.82）、頭十字線粗度 0.0050h（舊 0.0075h）／線色 ×0.52（舊 0.38）；只影響觀感，唔改關節角度、碰撞半徑邏輯（球仍 ≥ 相接肢體半徑，站坐蹲跪等既有測試姿勢邏輯不變）。`classic`＝舊值。姿勢目錄（參考 WaveSpeed Pose Gallery「name＋英文描述」）：`blender -b --factory-startup -P whiteboxPreviz.py -- --spec "<previz.json>" --list-poses` 印 `WB_POSE <name>｜<category>｜<英文描述>`（27 個 preset，可直接砌 prompt，幾何不變）。
 
 #### 4.1.1 cast 新可選欄位（全部向後兼容）
 | 欄位 | 值 | 說明 |
