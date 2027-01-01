@@ -992,8 +992,9 @@ function approveStage(stage, note) {
   };
   state.approvals[stage] = approval;
   saveQueueState(branch, state);
+  if (stage === 'second') log('（注意：2027-01-01 新流程二采＝自動關卡，唔使 --approve second；此紀錄只作舊流程／歷史相容，新流程會直接由二采全 PASS → shotConcat second → shotQueue --stage upscale --auto）');
   log(`已記錄用戶對${STAGE_LABEL[stage]}的確認：${approval.approvedAt}｜note="${approval.note}"｜master=${master}｜${approval.masterFrames} 幀`);
-  if (stage === 'first') log('下一步：執行 shotQueue.mjs --stage second --auto（整段一個二采 job，先逐鏡審計）');
+  if (stage === 'first') log('下一步（自動，唔使再等用戶）：執行 shotQueue.mjs --stage second --auto（整段一個二采 job，先逐鏡審計）→ 全 PASS → shotConcat --stage second --segment all → 直接 shotQueue --stage upscale --auto → 全 PASS → shotConcat upscale → T-009 後期 → 最終預覽交付');
   if (stage === 'second') log('下一步：執行 shotQueue.mjs --stage upscale --auto（整段一個超分 job）');
 }
 
