@@ -538,7 +538,7 @@ node skills\T-telaPipeline\scripts\projectsSync.mjs sync --path "<productSlug>/<
 
 ## 交付回覆補充（2026-12-25 用戶定）
 
-- **同一對話 2 小時內完成**係主路徑：每支母版通過就喺同一回覆發「母版 MP4（<RichMediaCard>）＋報告（present_files）＋正文交付摘要」→ 發完即停，等用戶喺同一對話回覆再續跑。
+- **同一對話 2 小時內完成**係主路徑：**2027-01-01 新流程**——二采／超分／T-009 全程自動（唔停），最後做一次「最終預覽交付」：同一個回覆發「兩支帶鏡號副本（超分＋帶 BGM）（同一個 <RichMediaCard>）＋封面＋報告（present_files）＋正文文案＋Hashtag＋交付摘要」→ `deliver --stage upscale` ＋ `deliver --stage final` → 發完即停，等用戶喺同一對話回覆「通過／交付／成片」（之後 `gate.mjs accept` → 發乾淨冇鏡號 `final_master.mp4`）或修改意見。
 - **本地定時任務只係超過 2 小時／對話時限時嘅延長機制**：佢接手盯 TELA 隊列，**延長監控完成嘅回覆要同「時限內完成」嘅正常回覆一模一樣**（母版＋報告＋交付摘要＋gate.mjs deliver，講清楚發生咩事、等用戶回覆咩），唔可以只報「已完成」或只貼路徑。報告檔缺失只會警告（eportsMissing），唔硬性卡死檔名。
 
 
