@@ -181,7 +181,7 @@ metadata:
    ```
    按「下一步建議」決定由哪一步接續，不重做已完成階段。輸出同時顯示每個階段母版的**交付記錄**（`deliveryState.json`：已發送時間／sha256／等用戶回覆；或「舊交付已失效，要重新發送」）。
    - **對話續跑鐵則（見鐵則 12）**：豆包會話約 2 小時上限，上一個會話可能已超時或係新會話——**唔可以假設自己記得先前對話**，一律以 `gate.mjs status`＋磁盤檔案（`shotQueue.json`／`deliveryState.json`／`gateApprovals.json`／`master_*.mp4`／`T-009\final_master.mp4`）為準。
-   - `status` 顯示「已交付並等用戶回覆」→ 核對用戶今次訊息：係「通過」先做 `--approve`／`record` 再進下一階段；係修改意見就按問題鏡流程；係「繼續」就按下一步建議接續。
+   - `status` 顯示「已交付並等用戶回覆」→ 只會係 Step 1Z、Gate 1 或最終預覽：核對用戶今次訊息——「通過」：Gate 1 做 `shotQueue --approve first`＋`gate.mjs record --gate first` 再入二采（之後全自動）；最終預覽講「通過／交付／成片」→ `gate.mjs accept --note "<原文>"` → 發乾淨冇鏡號 `T-009\final_master.mp4`；修改意見 → 按問題鏡流程；「繼續」→ 按下一步建議接續（二采／超分／T-009 唔使等回覆，直接自動做落去）。
    - `status` 顯示某階段母版存在但「尚未記錄發送」或「舊交付已失效」→ 先逐支發送（`FileBatchUpload`→`<RichMediaCard>`→`gate.mjs deliver`），發完即停。
 4. 查看 T 入口預檢：`<branch>\T-007\preflightAndCompliance.json` 是否存在且 `result` 為 `PASS`／`FIXED`。未做、缺失、`FAIL`，或提示詞／資產已改而 `promptSha256` 不符 → 先做 **Step 0.5**，未通過不得提交生成。
 5. **登記「每分鐘檢查母版：完成才發继续」監控（v1.13.0 鐵則 13，必做）**：本次生成所屬的對話一開跑就登記，這是該對話的專屬監控腳本：
@@ -205,7 +205,7 @@ metadata:
 6. **白模 previz 齊備檢查（v2.1.0 白模鐵則，必做）**：找 `<branch>\R-004\whitebox\`（R 系列）或 `<branch>\G-003\whitebox\`（G 系列）的 `whitebox_manifest.json` ＋ `whiteboxAudit.json`：`allClipsPresent:true`、`failedCodes:[]`、每鏡 `clips/<code>.mp4` 存在、`frames`＝`telaAssets\segments.json` 的 `shots[].frames`、`whiteboxAudit.result` 為 `PASS`／`FIXED`；**2026-12-30 起並核 `whiteboxAudit.blockingAudit.status="PASS"`（逐鏡站位／朝向／左右／無鏡像）＋`transitionAudit.status="PASS"`（逐相鄰鏡轉接），逐鏡／逐對全部 PASS、證據格在 `whitebox\qa\audit\` 存在（見鐵則 21；先用 `whiteboxVideoAudit.mjs --folder "<branch>"` 抽格取模板）**；並核 `telaAssets\prompts\*.txt` 有 `<Video 1>` 白模參考句。齊備 → 記入 `preflightAndCompliance.json` 的 `whitebox` 欄位（`dir`／`manifestSha256`／`clips`／`auditResult`／`result:"PASS"`）；並核同源場景母版 `sceneAssets/clay_manifest.json`（由同一份 `sets` 經 `whiteboxPreviz --clay` 導出；只有 A／B 兩張寫實錨圖入 refs）；**同時必跑 `node skills\T-telaPipeline\scripts\storyboardCoverageCheck.mjs --folder "<branch>" --stage first --scope production`（鐵則 19），要求 exit 0／`overall:"PASS"`，並把 `storyboardCoverage_first.json` 摘要記入 `preflightAndCompliance.json.storyboardCoverage`；凡缺白模或目標分鏡少一鏡 → STOP，依鐵則 19 回 R／G 補生成（不再有「舊項目／純文字路人鏡可豁免」）**。
 7. **Pitfall Gate（v2.2.0 鐵則 17，必做）**：按 `references\auditFailureDigest.md` §7 的 16 條（P01–P16：stateLocks／首尾狀態句／FRAME-1＋END-FRAME LOCK／OTS 前景鎖／subject_definitions 無可變狀態／refs 只含本鏡主體＋單一錨圖／PR01_plugged_outward／一動作一手／台詞逐字＋讀音／屏幕狀態／單線／np 清單／hard cut 不接錨／音頻目標／白模齊／三處一致）逐條核實際會投餵的提示詞與 refs，寫 `preflightAndCompliance.json.pitfallGate`（每項 `result`＋`evidence`＋`fix`）。**另按 `references\knownIssuesPrevention.md` §4.5 逐鏡加核 r44 充電器專案避坑 12 問（所有含人類鏡真人感鎖／爆炸積雲單色時序吞沒延續／產品三態與展示座空／易混讀音與 speech window／黑名單詞只在 negative／refs 齊 Cxx＋Cxx_FACE／no-text），結果寫入 `pitfallGate.r44KnownIssues`（逐鏡 PASS/FAIL＋evidence）；兩份文件衝突時取更嚴者。** 任何一項 FAIL 先修上游（分鏡／資產／提示詞）再復檢；`FAIL` 不得提交生成。§6 grep 清單為機械輔助，人工仍要讀句。
 
-5. **與其他 Gate 的關係**：R 的 R-005 預檢或 G 的 G-004 預檢已 PASS 仍要做本步；本步 PASS 亦不取代 T-008 生成後逐幀審計或三個人工 Gate。
+5. **與其他 Gate 的關係**：R 的 R-005 預檢或 G 的 G-004 預檢已 PASS 仍要做本步；本步 PASS 亦不取代 T-008 生成後逐幀審計或 Gate 1 等要停等用戶嘅交付節點（Step 1Z／Gate 1／最終預覽；二采／超分＝自動關卡）。
 
 ### Step 1 — 一采（T-007 first，整段 1 個 storyboard job）
 
