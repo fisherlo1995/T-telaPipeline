@@ -949,7 +949,7 @@ def main() -> int:
         print(f"[error] bgmResearch.json 未通過合成前 Gate（{len(r_errors)} 項錯誤）：", file=sys.stderr)
         for e in r_errors:
             print(f"  - {e}", file=sys.stderr)
-        print("[error] 必須先完成網上調研、準備 ≥4 個完整 BGM MP3 並用 present_files 發給用戶試聽、等用戶明確選定後跑 bgmResearch.py --stage previews／--stage approve，才可執行 bgmCompose.py", file=sys.stderr)
+        print("[error] 必須先完成網上調研、準備 ≥4 個完整 BGM MP3 並跑 bgmResearch.py --stage previews；2027-01-01 新流程由代理自己揀 B# 後跑 bgmResearch.py --stage approve --choice <ID> --userReply \"<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>\"（needsFallback 先 apply-choice／apply-ai），才可執行 bgmCompose.py", file=sys.stderr)
         return 1
     for w in r_warnings:
         print(f"[warn] {w}")

@@ -1226,7 +1226,7 @@ def verify_document(doc: dict[str, Any], reg: dict[str, Any], research: dict[str
         "delivery": {
             "method": "present_files",
             "delivered": False,
-            "instruction": "必須用 present_files 把原始 ≥4 個 B 候選 MP3 與全部 L*.mp3 替換候選一起發給用戶試聽（逐首列 L 對應取代哪個 B、來源庫、授權／署名、時長、為何相似）；等用戶明確回覆後，選 B 用 bgmResearch.py --stage approve --choice Bx，選 L 先用 bgmLibrary.py --stage apply-choice --choice Lx 再 previews→approve。",
+            "instruction": "2027-01-01 新流程：唔使發 MP3 畀用戶、唔使等回覆——代理自己揀 B#（selected-status），needsFallback 時自己揀 L*（bgmLibrary.py --stage apply-choice --choice Lx）或 AI R*（--stage apply-ai）→ bgmResearch.py --stage previews → --stage approve --choice Bx --userReply \"<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>\"。",
         },
     }
     return errors, warnings, manifest
@@ -1526,7 +1526,7 @@ def main() -> int:
             mb = float(f.get("bytes") or 0) / (1024 * 1024)
             print(f"[T-009] {f['replacementId']}（取代 {f['replacesCandidateId']}）｜{f.get('libraryName')}｜{f.get('title')}／{f.get('artist')}｜{f.get('matchType')}｜{f.get('durationSec')}s｜{mb:.2f} MB｜{f.get('path')}")
         print(f"[T-009] Manifest：{audit_dir / 'bgmLibraryManifest.json'}")
-        print("[T-009] 下一步（必須）：用 present_files 把所選 B# 的全部 L*.mp3 與 AI 同風格替換 R*.mp3 逐個發給用戶再選（先選 B 已在前一步完成；先不要合成）；逐首列 L 對應取代哪個 B#、來源庫、exact／similar、授權／署名、時長、為何相似；R 列 AI 生成方式、風格 BPM、時長；等用戶明確回覆選 L# 定 R#，或講明保留原 B")
+        print("[T-009] 下一步（2027-01-01 新流程：唔停等用戶）：代理自己睇 L*.mp3（素材庫）／R*.mp3（AI 同風格）揀一條——揀 L：bgmLibrary.py --stage apply-choice --choice Lx → bgmResearch.py --stage previews → --stage approve --choice Bx --userReply \"<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>\"；素材庫 0 可下載結果先用 text_to_music／synthBgm 生成 R*，再 apply-ai --choice B# --file <R MP3> → previews → approve。記低 L／R 授權同 attribution 寫入 bgmCoverReport.md。")
         print("[T-009] 用戶若選 Lx：先跑 bgmLibrary.py --stage apply-choice --choice Lx（取代 B#）→ previews → approve --choice B#；若選 AI Rx：先跑 apply-ai --choice B# --file <R MP3> → previews → approve --choice B#")
         return 0
 
