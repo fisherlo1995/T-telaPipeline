@@ -852,7 +852,7 @@ async function main() {
     if (!items.length) continue;
     const pending = items.filter((it) => it.stages?.upscale?.status !== 'done');
     if (!pending.length) continue;
-    // 只做「段二采全 done」的段（未過 Gate 2 不應超分）
+    // 只做「段二采全 done」的段（2027-01-01 新流程：二采＝自動關卡，二采全 PASS＋重拼母版即自動接超分，唔使等用戶確認）
     if (items.some((it) => it.stages?.second?.status !== 'done')) continue;
     // 2026-12-31 r49 修（缺口 3）：舊版用 basename 比對 `${segId}_second.mp4`（例如 A_second.mp4）→ 跨 branch／跨段亂配
     // 外星人 job 830f9608 就咁被誤認做本段超分；而且只認 T-007\<id>.mp4（死進程時可能冇副本）。
