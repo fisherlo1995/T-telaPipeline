@@ -230,7 +230,14 @@ function shotReallyProduced(info, jobIdx) {
   if (!jobId) return { ok: true, mtime };
   const job = jobIdx.get(jobId);
   if (!job) return { ok: true, mtime };                       // 舊資料無 job 記錄，唔強判
-  if (job.status !== 'completed') return { ok: false, why: `job ${jobId} ${job.status}（仲未生成完）` };
+  const jst = String(job.status || '');
+  const jerr = String(job.error || '');
+  // 2027-01-01 修（爆炸 A5 r110 事故）：TELA 輸出已 100% 落盤，但 jobs.json rename EPERM 令 job 被標 failed。
+  // 呢類「已出片、只係持久化失敗」嘅 job 唔可以當未生成，否則 continueWatch 永遠 20/21 唔發「继续」。
+  const persistFailedButProduced = jst === 'failed'
+    && Number(job.progress) >= 100
+    && /persist job history|EPERM|EBUSY/i.test(jerr);
+  if (jst !== 'completed' && !persistFailedButProduced) return { ok: false, why: `job ${jobId} ${jst}（仲未生成完）` };
   // 關鍵：用 startedAt 而**唔係** finishedAt 做下界。一個 job 可以一次出多鏡（整段 --force／storyboard），
   // 第一鏡的 mtime 一定早於 job 完成時間成半個鐘以上；攞 finishedAt 比會誤判好片做舊片。
   // 舊批作廢片一定早於本 job 的 startedAt（容差 10 分鐘，防時鐘／時區／寫盤順序差異）。
@@ -617,6 +624,28 @@ function decide(branch, cfg, ev, opts = {}) {
     out.reason = `${stageLabel(pending.stage)}生成完（${pending.done} 真正出片）→ 在原對話發一次「${prompt}」叫佢做 T-008 審計（之後 PASS 交付／FAIL 改上游重抽，由技能全自動）`;
     return out;
   }
+  // 2027-01-01：復活空轉缺口（SKILL 13.5／鐵則 20）——生成完已發過「继续」後，若原對話冇做審計／重抽／重拼、
+  // 又冇任何生成進程同 TELA 隊列 job，就再發一次「继续」推動；同一缺口簽名只發一次，並避開剛發完生成繼續嘅 5 分鐘冷卻。
+  {
+    const stateForStall = readJson(join(stageDir(branch), 'shotQueue.json'));
+    if (stateForStall && !opts.busyProc && !lastSendUnsettled(cfg)) {
+      for (const st of STAGES_WATCH) {
+        if (!ev.gen?.[st]?.genDone) continue;
+        const stageSent = sentListRef.filter((s) => s.stage === st && !s.dryRun && s.status !== 'dry-run' && (!s.status || s.status === 'done' || s.status === 'spawned'));
+        const lastAt = stageSent.reduce((m, s) => Math.max(m, Date.parse(s.at || '') || 0), 0);
+        if (lastAt && now - lastAt < 5 * 60 * 1000) continue;
+        const stall = evaluateStall(branch, stateForStall, st, cfg);
+        if (!stall.stalled || sentHas(stall.signature)) continue;
+        const prompt = cfg.prompt || '继续';
+        if (sendAttempts(stall.signature) >= 3) continue;
+        out.action = 'send';
+        out.prompt = prompt;
+        out.candidate = { stage: st, signature: stall.signature, done: `${stall.total - (stall.notProduced?.length || 0)}/${stall.total}`, prompt };
+        out.reason = `${stall.reason} → 原對話停咗冇審計／重抽／重拼，發一次「${prompt}」續做`;
+        return out;
+      }
+    }
+  }
   if (!candidates.length) {
     out.masterComplete = false;
     const cur = STAGES_WATCH.map((s) => ev.gen?.[s]).find((g) => g && !g.genDone) || null;
@@ -967,7 +996,7 @@ function cmdRun() {
         logWatch(`[${nowIso()}] ${cfg.title || branch}｜發送核對更新：${tailS}`);
       }
       const ev = evaluateBranch(branch, cfg);
-      const d = decide(branch, cfg, ev, { force });
+      const d = decide(branch, cfg, ev, { force, busyProc });
       let entry = null;
       if (d.action === 'send') {
         entry = spawnContinue(branch, cfg, ev, d, { dryRun: dry });

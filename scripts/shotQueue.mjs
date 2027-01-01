@@ -25,7 +25,7 @@
 //   node shotQueue.mjs --folder "<分支目錄>" --stage upscale --code A5 --force
 //   node shotQueue.mjs --folder "<分支目錄>" --auditStatus
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
   STAGES, STAGE_SUFFIX, STAGE_LABEL, T007_SCRIPTS, T008_SCRIPTS, blankStage, blankSegmentStage, MAX_SEGMENT_SHOTS, partitionShots, FPS,
@@ -422,6 +422,53 @@ function runTela(argsList, onJobId) {
   });
 }
 
+// --queue-only：提交即走（用戶 2027-01-01 定「有任務就需要排隊，唔等空閒」）。
+// 背景 spawn telaGenerate 提交 TELA job，一見到 jobId 即回調寫 pendingRetakeJobId；telaGenerate 兒童繼續喺背景輪詢到完成，
+// 完成／失敗由 reconcileQueue 規則 2g 按 pendingRetakeJobId 回寫，避免多鏡重抽逐個阻塞等生成。
+function submitTelaQueued(argsList, onJobId, tag) {
+  return new Promise((resolveRun) => {
+    const bgDir = join(videoDir, 'bg');
+    try { mkdirSync(bgDir, { recursive: true }); } catch {}
+    const safeTag = String(tag || 'shot').replace(/[^0-9A-Za-z_-]/g, '_');
+    const logFile = join(bgDir, `queue-only-${safeTag}-${Date.now()}.log`);
+    let fd;
+    try { fd = openSync(logFile, 'a'); } catch (e) { resolveRun({ status: 1, stdout: '', stderr: `無法建立 queue-only 日誌：${e.message}`, logFile }); return; }
+    try {
+      try { writeFileSync(logFile, `[queue-only ${nowIso()}] 提交背景 TELA job：${argsList.join(' ')}\n`); } catch {}
+      const child = spawn(process.execPath, argsList, { detached: true, stdio: ['ignore', fd, fd], windowsHide: true, cwd: process.cwd() });
+      child.unref();
+    } catch (e) {
+      try { closeSync(fd); } catch {}
+      resolveRun({ status: 1, stdout: '', stderr: `背景提交失敗：${e.message}`, logFile });
+      return;
+    }
+    try { closeSync(fd); } catch {}
+    const started = Date.now();
+    let settled = false;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      clearInterval(timer);
+      resolveRun(res);
+    };
+    const timer = setInterval(() => {
+      let text = '';
+      try { text = readFileSync(logFile, 'utf8'); } catch {}
+      const m = /\[submit\] 已建立任務\s+([0-9a-fA-F-]{8,})\b/.exec(text);
+      if (m) {
+        try { if (typeof onJobId === 'function') onJobId(m[1]); } catch (error) { console.error(`[shotQueue] queue-only onJobId 回調失敗：${error.message}`); }
+        finish({ status: 0, stdout: text, stderr: '', jobId: m[1], logFile });
+        return;
+      }
+      if (/\[submit\][^\n]*(失敗|error)|API \/api\/jobs 失敗|EXIT [1-9]/i.test(text)) {
+        finish({ status: 1, stdout: text, stderr: text.slice(-800), logFile });
+        return;
+      }
+      if (Date.now() - started > 60000) finish({ status: 1, stdout: text, stderr: 'queue-only 等待 jobId 超時（60s）', logFile });
+    }, 150);
+  });
+}
+
 function buildSegmentMaster(segmentId, stage) {
   log(`重建段 ${segmentId} ${STAGE_LABEL[stage]}母版：${segmentId}_${stage}.mp4（frame-exact，只拼接已通過分鏡）`);
   const concatArgs = [concatScript, '--folder', branch, '--stage', stage, '--segment', segmentId];
@@ -760,7 +807,12 @@ async function generateRetakeBatch(items) {
 }
 
 // 審計後問題鏡才單鏡重抽（一采雙錨；二采/超分只重做本階段，不重跑上一階段）
-async function generatePerShot(item, stage) {
+async function generatePerShot(item, stage, opts = {}) {
+  const queueOnly = Boolean(opts.queueOnly);
+  if (queueOnly && stage === 'first') {
+    console.error(`[shotQueue] ${item.code} --queue-only 只支援二采／超分單鏡重抽（一采批量要即時拆鏡）；請勿用於一采`);
+    return false;
+  }
   const stageInfo = item.stages[stage];
   if (stage === 'first') {
     const promptFile = resolvePromptFile(item);
@@ -943,12 +995,23 @@ async function generatePerShot(item, stage) {
     genArgs = [telaScript, '超分', '--folder', branch, '--source', sourceFile, '--noAutoAudit'];
     log(`超分 單鏡重抽 ${item.code}：來源＝該鏡已通過二采分鏡檔 ${basename(sourceFile)}（不重跑一采／二采）【審計後問題鏡】`);
   }
-  const run = await runTela(genArgs, (jobId) => {
+  const onJobId = (jobId) => {
     stageInfo.pendingRetakeJobId = jobId;
     stageInfo.pendingRetakeAt = nowIso();
     saveQueueState(branch, state);
     log(`${STAGE_LABEL[stage]} 單鏡重抽 ${item.code} 已提交 TELA job ${jobId}：jobId 即時寫入 shotQueue.json（pendingRetakeJobId；進程中途死，reconcileQueue 可按 jobId 回寫）`);
-  });
+  };
+  if (queueOnly) {
+    const runQ = await submitTelaQueued(genArgs, onJobId, `${stage}-${item.code}`);
+    if (runQ.status !== 0 || !stageInfo.pendingRetakeJobId) {
+      stageInfo.status = 'failed';
+      console.error(`[shotQueue] ${item.code} ${STAGE_LABEL[stage]}排隊失敗（queue-only exit ${runQ.status}）：${String(runQ.stderr || '').slice(-500)}`);
+      return false;
+    }
+    log(`${item.code} ${STAGE_LABEL[stage]} 已排隊 TELA job ${String(stageInfo.pendingRetakeJobId).slice(0, 8)}（queue-only；生成完成後由 reconcileQueue 回寫）`);
+    return true;
+  }
+  const run = await runTela(genArgs, onJobId);
   if (stageInfo.pendingRetakeJobId) { delete stageInfo.pendingRetakeJobId; delete stageInfo.pendingRetakeAt; saveQueueState(branch, state); }
   if (run.status !== 0) { stageInfo.status = 'failed'; console.error(`[shotQueue] ${item.code} ${STAGE_LABEL[stage]}失敗（exit ${run.status}）`); return false; }
   const parsed = parseGenOutput(run.stdout);
@@ -1085,6 +1148,10 @@ const auto = Boolean(args.auto);
 const force = Boolean(args.force);
 // 時域去拖影（T-008 審計後單鏡修復專用）：只允許 --stage first --code X --force；二采／超分與引擎守衛不相容
 const temporal = args.temporal === undefined ? undefined : (args.temporal === true ? 'auto_adaptive_4x' : String(args.temporal));
+const queueOnly = Boolean(args['queue-only']);
+if (queueOnly) {
+  if (!explicit || !force || (stage !== 'second' && stage !== 'upscale')) fail('--queue-only 只支援 --stage second|upscale --code <鏡...> --force（一次過將多鏡重抽排入 TELA 隊列，唔逐鏡阻塞等生成）');
+}
 if (temporal !== undefined) {
   if (stage !== 'first') fail(`--temporal 時域去拖影僅支援 --stage first --code <鏡> --force 單鏡修復（引擎守衛禁止與${STAGE_LABEL[stage]}同用）`);
   if (!explicit || !force) fail('--temporal 時域去拖影只作 T-008 審計後單鏡修復：請用 --stage first --code <鏡> --force --temporal [motion]');
@@ -1137,7 +1204,7 @@ if (explicit) {
   }
   let okCount = 0;
   for (const item of eligible) {
-    const ok = await generatePerShot(item, stage);
+    const ok = await generatePerShot(item, stage, { queueOnly });
     if (ok) okCount += 1;
     saveQueueState(branch, state);
   }

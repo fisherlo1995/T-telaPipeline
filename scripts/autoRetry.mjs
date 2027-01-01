@@ -417,6 +417,7 @@ function checkDuplicate(branch, stage, failed, queue) {
     const st = it?.stages?.[stage];
     if (!st) continue;
     if (st.status === 'done') return `${f.code} 已轉 done`;
+    if (st.status === 'running' || st.pendingRetakeJobId) return `${f.code} 已有重抽進行中／待回寫（${String(st.pendingRetakeJobId || 'running').slice(0, 8)}）`;
     const fin = Date.parse(st.finishedAt || '') || 0;
     const file = st.file || it.file;
     if (file && fs.existsSync(file) && fin) {
@@ -435,11 +436,15 @@ function submit(branch, stage, argsList, tag) {
   fs.mkdirSync(bgDir, { recursive: true });
   const logFile = path.join(bgDir, `auto-retry-${tag}-${id}.log`);
   const cmdFile = path.join(bgDir, `auto-retry-${tag}-${id}.cmd`);
+  // 用戶 2027-01-01 定：有任務就即刻排隊，唔等階段空閒。二采／超分單鏡重抽用 --queue-only 一次過提交晒所有鏡入 TELA 隊列，交由 reconcileQueue 回寫；
+  // 唔好逐鏡阻塞等生成完（會令後面嘅鏡呆等）。一采批量 job 維持原本 storyboard 合成流程。
+  const queueOnly = (stage === 'second' || stage === 'upscale') && argsList.includes('--code');
+  const finalArgs = queueOnly ? [...argsList, '--queue-only'] : argsList;
   const body = [
     '@echo off',
     'cd /d ' + ROOT,
     'set PATH=' + path.join(ROOT, 'bin', 'ffmpeg') + ';%PATH%',
-    `node "${SHOTQUEUE}" --folder "${branch}" --stage ${stage} ${argsList.join(' ')} >> "${logFile}" 2>&1`,
+    `node "${SHOTQUEUE}" --folder "${branch}" --stage ${stage} ${finalArgs.join(' ')} >> "${logFile}" 2>&1`,
     'echo EXIT %ERRORLEVEL% >> "' + logFile + '"',
     '',
   ].join('\r\n');
@@ -491,11 +496,11 @@ async function scan() {
       const { failed, busy } = failedCodes(queue, stage);
       const segInfo = failedSegments(queue, stage);
       if (segInfo.skipped.length) log(`· ${branch}／${STAGE_LABEL[stage]}：段 ${segInfo.skipped.join('、')} 標 failed 但同段已有鏡 done（自訂子鏡／人工流程）→ 唔自動覆寫`);
-      if (busy || segInfo.busy) continue;
+      if (busy || segInfo.busy) log(`· ${branch}／${STAGE_LABEL[stage]}：同階段已有 running／queued 任務，但失敗任務照排隊（靠 pendingRetakeJobId＋activeHeads 防重複）`);
       const pendingTasks = allTasks.filter((t) => !handledJobs[t.jobId]);
       if (!failed.length && !segInfo.failed.length && !pendingTasks.length) continue;
       const procs = activeProcesses(branch);
-      if (procs.length) { log(`· ${branch}／${STAGE_LABEL[stage]}：有 ${failed.length + segInfo.failed.length + pendingTasks.length} 項 failed，但仍有生成進程（${procs.map((p) => p.pid).join(',')}）→ 等`); continue; }
+      if (procs.length) log(`· ${branch}／${STAGE_LABEL[stage]}：有生成進程（${procs.map((p) => p.pid).join(',')}），但失敗任務照樣提交排隊（唔等空閒；防重複靠 pendingRetakeJobId＋activeHeads）`);
 
       let taskActed = false;
       if (pendingTasks.length) {

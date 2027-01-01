@@ -121,6 +121,8 @@ export function telaJobIndex() {
       if (!id) continue;
       map.set(id.slice(0, 8), {
         status: String(j.status || ''),
+        progress: Number(j.progress) || 0,
+        error: String(j.error || ''),
         finishedAt: Date.parse(j.finishedAt || j.updatedAt || '') || 0,
         startedAt: Date.parse(j.startedAt || '') || 0,
         shots: j.request?.shots?.length || 0,

@@ -624,6 +624,16 @@
 - 孫悟空善後（同日 08:53Z）：取消舊 4 鏡 queued job `9b55778d`（shotQueue 4 鏡轉 failed）；state 手動 seed task rec `n=2`（daf0d799 的 20 鏡）＋ handledFailedJobs 記舊 4 鏡 job `938ad07e`／`0974db6b`；scan 停手並向 conv `38462395186986754` 發「继续」（首次因 cmd 編碼變「缁х画」但原對話照做；發送器已修 UTF-16LE VBS）；原對話即提交完整 20 鏡 balanced 文戲 `6f4a9969`（1205 幀，shotQueue 20 鏡 running），唔再重投武戲 `e8f2fa95`。
 - 驗證：`node --check` OK；真分支 `scan --dry-run` 只報 20 鏡失敗任務停手通知、無其他分支動作；實跑後 state 記 `stopNotifiedAt`／`stopJobKey`／`handledFailedJobs[daf0d799]`，對話新 turn user「继续」in_progress，新 job `6f4a9969` 已入列。
 
+**AUTO-23｜有任務就要排隊，唔可以等階段空閒（2027-01-01 醫生救食物二采事故）
+- 現象：醫生二采 A21/A22/A23/A24 failed 後，`autoRetry` 檢查到階段 `busy`／有活躍進程就直接 skip，舊 runner 又逐鏡阻塞，結果重投任務一直唔入 TELA 隊列，原對話亦唔發「继续」。
+- 修法：`autoRetry.mjs` 移除 `busy`／`activeProcesses` 跳過（只 log 提示；防重靠 `pendingRetakeJobId`＋activeHeads／提示詞指紋）；`shotQueue.mjs` 新增 `--queue-only`（只准 second／upscale＋`--code`＋`--force`，透過 `submitTelaQueued()` detached 提交 telaGenerate，見 `[submit] 已建立任務 <jobId>` 即回寫 pendingRetakeJobId，唔等生成完成，由 reconcileQueue 2g 回寫）。`autoRetry` 對 second／upscale 帶 code 時自動加 `--queue-only`。
+- 實跑：醫生 A21→`1e7e324f`、A22→`4354c517`、A23→`496538c6`、A24→`5f58b179` 全部已入 TELA queue（status=running＋pendingRetakeJobId）；舊逐鏡阻塞 runner 已停。
+
+**AUTO-24｜jobs.json EPERM 持久化失敗會令已出片 job 被當 failed（2027-01-01 爆炸 A5）
+- 現象：爆炸 A5 job `a420fc7e` 出片 653KB 但 job status=failed progress=100 error EPERM，`continueWatch` 只認 status=completed 所以以為未出片；reconcile 亦唔收容。
+- 修法：`server/src|dist/config.js` `writeJson` 對 EPERM/EBUSY/EACCES/ENOTEMPTY/EAGAIN 退避重試最多 12 次（檔案已改，server 進程下次空檔重啟生效）；`telaGenerate.mjs` POST `/api/jobs` 遇持久化錯誤自動退避重試 8 次；`reconcileQueue.mjs` 2d/2g＋`continueWatch.mjs` `shotReallyProduced` 接受 `status=failed && progress>=100 && error 含 persist/EPERM/EBUSY && 輸出檔存在` 為已出片；`telaActivity.mjs` `telaJobIndex()` 補回 `progress`／`error` 欄位（原本被剝走令新判定失效）。
+- 實跑：爆炸 continueWatch 於 10:40:09Z 向 conv `38462394987899394` 發出 `first-e722d83aab`「继续」spawned（pid 26556），10:40:41Z 見原對話 `--resume` pid 5552 存活；`evaluateStall` 已重新接入 `decide()`（候選簽名已發過＋genDone＋無 busy／未結算＋距上次≥5分鐘＋未超 3 次才發）。
+
 ---
 
 ## KFS｜草船借箭・借東風前冇電（`kuFeiShaCharger/g15sTest`）一采 61 次重抽全紀錄濃縮（2027-01-01）

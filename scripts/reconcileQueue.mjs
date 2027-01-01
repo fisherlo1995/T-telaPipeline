@@ -483,11 +483,17 @@ async function main() {
         const job = byId.get(prId);
         if (!job) { log(`${item.code}：${stage} pendingRetakeJobId ${prId.slice(0, 8)} 喺 /api/jobs 搵唔到，保留待查`); continue; }
         const st = String(job.status || '');
-        if (st === 'completed') {
-          const outLocal = join(VIDEO_DIR, `${job.id}.mp4`);
-          const outOutputs = join(outputsDir, `${job.id}.mp4`);
-          const outPath = job.outputPath && existsSync(String(job.outputPath)) ? String(job.outputPath) : null;
-          const src = [outPath, existsSync(outOutputs) ? outOutputs : null, existsSync(outLocal) ? outLocal : null].filter(Boolean)[0] || null;
+        const outLocal = join(VIDEO_DIR, `${job.id}.mp4`);
+        const outOutputs = join(outputsDir, `${job.id}.mp4`);
+        const outPath = job.outputPath && existsSync(String(job.outputPath)) ? String(job.outputPath) : null;
+        const srcCandidate = [outPath, existsSync(outOutputs) ? outOutputs : null, existsSync(outLocal) ? outLocal : null].filter(Boolean)[0] || null;
+        // TELA server 寫 jobs.json EPERM 時會將已完成輸出嘅 job 標 failed（progress 100＋輸出檔已落盤）→ 當完成回寫，唔好當失敗清走
+        const persistFailedButProduced = st === 'failed'
+          && Number(job.progress) >= 100
+          && /persist job history|EPERM|EBUSY/i.test(String(job.error || ''))
+          && Boolean(srcCandidate);
+        if (st === 'completed' || persistFailedButProduced) {
+          const src = srcCandidate;
           if (!src) { log(`${item.code}：${stage} 重抽 job ${prId.slice(0, 8)} 已完成但搵唔到輸出檔，保留待查`); continue; }
           const frames = probeFrameCount(src);
           const expected = Number(item.frames);
@@ -542,6 +548,15 @@ async function main() {
       const n = Array.isArray(r.shots) ? r.shots.length : 0;
       return n <= 1;
     });
+    // 同樣收容「EPERM 被標 failed 但輸出已落盤」嘅孤兒單鏡二采 job
+    const orphanPersistFailedJobs = jobs.filter((j) => {
+      if (String(j.status) !== 'failed' || Number(j.progress) < 100) return false;
+      if (!/persist job history|EPERM|EBUSY/i.test(String(j.error || ''))) return false;
+      const r = j.request || {};
+      if (/upscale/i.test(String(r.mode || ''))) return false;
+      const n = Array.isArray(r.shots) ? r.shots.length : 0;
+      return n <= 1;
+    });
     for (const item of state.items) {
       const cur = item.stages?.second;
       if (!cur || cur.status !== 'done') continue;
@@ -553,7 +568,7 @@ async function main() {
       // 所以單睇 mtime 會每 2 分鐘重複命中（15:18:17 就重複回寫一次、再將審計 reset pending，會弄壞進行中的審計）。
       // 改為同時睇 cur.finishedAt（markDone 會設做 now）＋ copy 後 utimes 設做 now。
       const curMs = Math.max(mtimeMs(curFile), Date.parse(cur.finishedAt || '') || 0);
-      for (const job of orphanJobs) {
+      for (const job of [...orphanJobs, ...orphanPersistFailedJobs]) {
         const r = job.request || {};
         const canvas = norm(String(r.canvas || r.secondPassInput || '')).toLowerCase();
         if (!canvas || canvas !== srcFirst) continue;

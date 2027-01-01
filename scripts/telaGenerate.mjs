@@ -654,28 +654,36 @@ function normalizeOptions(raw, command, positional) {
 
 async function apiJson(baseUrl, path, init = {}) {
   const target = `${baseUrl}${path}`;
-  let response;
-  try {
-    response = await fetch(target, {
-      ...init,
-      signal: init.signal ?? AbortSignal.timeout(300_000),
-    });
-  } catch (error) {
-    throw new Error(`無法連接 Tela WebUI（${target}）：${error.message}`);
-  }
-  const text = await response.text();
-  let body;
-  try {
-    body = text ? JSON.parse(text) : undefined;
-  } catch {
-    body = text;
-  }
-  if (!response.ok) {
+  const retrySubmit = path === '/api/jobs' && String(init.method || 'GET').toUpperCase() === 'POST';
+  const maxAttempts = retrySubmit ? 8 : 1;
+  let lastError;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(target, {
+        ...init,
+        signal: init.signal ?? AbortSignal.timeout(300_000),
+      });
+    } catch (error) {
+      throw new Error(`無法連接 Tela WebUI（${target}）：${error.message}`);
+    }
+    const text = await response.text();
+    let body;
+    try {
+      body = text ? JSON.parse(text) : undefined;
+    } catch {
+      body = text;
+    }
+    if (response.ok) return body;
     const message = body && typeof body === 'object' && typeof body.message === 'string'
       ? body.message : `HTTP ${response.status}`;
-    throw new Error(`API ${path} 失敗：${message}`);
+    lastError = new Error(`API ${path} 失敗：${message}`);
+    const transientPersist = retrySubmit && /EPERM|EBUSY|EACCES|Could not persist job history|persist job history|rename .*jobs\.json/i.test(message);
+    if (!transientPersist || attempt === maxAttempts - 1) throw lastError;
+    // TELA server 寫 jobs.json 偶發 Windows rename EPERM：POST /api/jobs 退避重試，唔好直接當任務失敗
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(1500, 150 * 2 ** attempt)));
   }
-  return body;
+  throw lastError;
 }
 
 async function tryHealth(baseUrl) {
