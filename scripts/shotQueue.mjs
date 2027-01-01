@@ -258,6 +258,23 @@ function approvalGate(stage) {
   return { ok: true };
 }
 
+// 2027-01-01 用戶新流程：二采／超分＝自動關卡（唔使等用戶「通過」）
+//   second  → Gate 1 一采已確認（approvals.first 驗證 OK，含 master_first 未變）＋一采全鏡 done 且 T-008 PASS
+//   upscale → 二采全鏡 done 且 T-008 PASS（唔再要 approvals.second；二采母版由 shotConcat second 重拼）
+function stageAutoReady(stage) {
+  if (stage === 'second') {
+    const g1 = approvalGate('first');
+    if (!g1.ok) return g1;
+    if (!allItemsStagePassed('first')) return { ok: false, reason: '一采未全鏡完成或未通過 T-008 審計，不可進入二采' };
+    return { ok: true };
+  }
+  if (stage === 'upscale') {
+    if (!allItemsStagePassed('second')) return { ok: false, reason: '二采未全鏡完成或未通過 T-008 審計，不可進入超分（二采＝自動關卡：全鏡 PASS 後 shotConcat --stage second --segment all，再直接 shotQueue --stage upscale --auto）' };
+    return { ok: true };
+  }
+  return { ok: true };
+}
+
 function supersedeAudit(branchDir, code, stage) {
   const start = STAGES.indexOf(stage);
   for (let i = start; i < STAGES.length; i += 1) {
@@ -1081,13 +1098,9 @@ if (explicit) {
     const info = item.stages[stage];
     if (info.status === 'done' && !force) { log(`略過 ${item.code}：已完成（重抽請加 --force）`); continue; }
     if (info.status === 'running') { log(`略過 ${item.code}：執行中`); continue; }
-    if (stage === 'second') {
-      const g1 = approvalGate('first');
-      if (!g1.ok) { log(`略過 ${item.code}：${g1.reason}`); continue; }
-    }
-    if (stage === 'upscale') {
-      const g2 = approvalGate('second');
-      if (!g2.ok) { log(`略過 ${item.code}：${g2.reason}`); continue; }
+    if (stage === 'second' || stage === 'upscale') {
+      const ready = stageAutoReady(stage);
+      if (!ready.ok) { log(`略過 ${item.code}：${ready.reason}`); continue; }
     }
     const prev = stage === 'second' ? 'first' : stage === 'upscale' ? 'second' : null;
     if (prev && !(item.stages[prev].status === 'done' && item.stages[prev].file && existsSync(item.stages[prev].file) && (skipGate || shotAuditPassed(branch, item.code, prev)))) {
