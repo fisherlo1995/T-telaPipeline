@@ -999,7 +999,7 @@ function approveStage(stage, note) {
 
 function listQueue() {
   console.log(`分段 storyboard 佇列：${join(videoDir, 'shotQueue.json')}（mode=${state.mode}／version=${state.version}）`);
-  console.log(`人工確認 Gate：一采=${state.approvals?.first ? `已確認 ${state.approvals.first.approvedAt}（${state.approvals.first.note}）` : '未確認'}｜二采=${state.approvals?.second ? `已確認 ${state.approvals.second.approvedAt}（${state.approvals.second.note}）` : '未確認'}`);
+  console.log(`Gate：一采（人工 Gate 1，等用戶「通過」）=${state.approvals?.first ? `已確認 ${state.approvals.first.approvedAt}（${state.approvals.first.note}）` : '未確認'}｜二采（自動關卡・免確認，全鏡 PASS＋重拼母版即自動接超分）${state.approvals?.second ? `（舊 approvals.second 紀錄 ${state.approvals.second.approvedAt}，只作歷史）` : ''}｜超分（自動關卡・免確認，全鏡 PASS 即自動接 T-009）`);
   for (const seg of state.segments || []) {
     const segInfo = state.segmentStages?.[seg.id] || {};
     const segFlags = STAGES.map((s) => {
@@ -1147,15 +1147,9 @@ if (explicit) {
 }
 
 if (!auto) fail('請指定 --auto（整段 storyboard 階段）或 --code A5[,A9] --force（審計後單鏡重抽）');
-if (stage === 'second') {
-  const g1 = approvalGate('first');
-  if (!g1.ok) fail(g1.reason);
-  if (!allItemsStagePassed('first')) fail('尚有分鏡一采未完成或未通過 T-008 審計，不可進入二采');
-}
-if (stage === 'upscale') {
-  const g2 = approvalGate('second');
-  if (!g2.ok) fail(g2.reason);
-  if (!allItemsStagePassed('second')) fail('尚有分鏡二采未完成或未通過 T-008 審計，不可進入超分');
+if (stage === 'second' || stage === 'upscale') {
+  const ready = stageAutoReady(stage);
+  if (!ready.ok) fail(ready.reason);
 }
 const targets = sortedSegments().filter((seg) => force || !segmentAllDone(seg.id, stage));
 if (!targets.length) {
