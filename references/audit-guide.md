@@ -24,6 +24,8 @@ metadata:
   step: 8
 ---
 
+> **2027-01-01 新流程覆寫（v2.9.1｜優先於下文舊字句）**：**只有 Gate 1 一采**要等用戶明確「通過」（一采全 PASS → `shotConcat --stage first --segment all` → 發帶鏡號副本＋`gateReport.md` → `--approve first` → `gate.mjs record --gate first`）。**二采、超分＝自動關卡**：逐鏡 T-008 全 PASS ＋ `shotConcat --stage <stage> --segment all` 重拼母版後**同一輪直接下一階段**（二采→`shotQueue --stage upscale --auto`；超分→T-009 後期），**唔發用戶、唔等「通過」、唔使 `--approve second`／`gate.mjs record --gate upscale`**。最終預覽一次過發超分帶鏡號副本＋帶 BGM 帶鏡號副本＋封面＋報告；用戶講「通過／交付／成片」→ `gate.mjs accept` → 發乾淨冇鏡號 `final_master.mp4`。T-008 審計標準、逐幀要求、殘影優先判定全部不變。
+
 # T-telaPipeline（T-008） — 廣告影片逐幀審計
 
 本 Skill 用於審計 **T-telaPipeline（T-007）** 生成的廣告影片（或任何本機影片）。它不是只看摘要或抽樣，而是：
