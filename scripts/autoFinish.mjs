@@ -364,6 +364,8 @@ function evaluateBranch(branch) {
     // 2026-12-30：母版已被用戶確認、且確認之後沒有新片 → 不再重拼。
     // 背景：外星人一采母版 12-29 23:05 已確認，但其後白模 transitionAudit 硬閘未 PASS，
     // concat 每次都 exit 1，autoFinish 每 2 分鐘徒勞重試（同一條錯誤重覆寫 log）。
+    // 2027-01-01 新流程：只有 first（Gate 1）仍有人工確認紀錄；second／upscale 係自動關卡（冇 approvedAt → approvedMs=0），
+    // 照舊用 mtime 判 masterStale，全 PASS 後會自動重拼母版畀下一階段用。
     const approvedMs = Date.parse(state.approvals?.[stage]?.approvedAt || '') || 0;
     const approvedStillValid = approvedMs > 0 && masterExists && latestShot <= approvedMs + 5000;
     const masterStale = !masterExists || (masterMtime + 3000 < latestShot && !approvedStillValid);

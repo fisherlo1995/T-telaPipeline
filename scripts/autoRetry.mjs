@@ -257,19 +257,98 @@ function head120(t) {
   return s.slice(0, 120);
 }
 
-async function activeJobPromptHeads() {
+async function fetchAllJobs() {
   try {
-    const res = await fetch('http://127.0.0.1:3002/api/jobs', { signal: AbortSignal.timeout(15000) });
+    const res = await fetch('http://127.0.0.1:3002/api/jobs', { signal: AbortSignal.timeout(20000) });
     const data = await res.json();
-    const heads = [];
-    for (const j of data.jobs || []) {
-      if (!['running', 'queued'].includes(j.status)) continue;
-      if (Array.isArray(j.request?.shots) && j.request.shots.length) {
-        for (const s of j.request.shots) heads.push(head120(s.prompt));
-      } else if (j.request?.prompt) heads.push(head120(j.request.prompt));
-    }
-    return heads;
+    return Array.isArray(data.jobs) ? data.jobs : null;
   } catch { return null; }
+}
+
+function activeJobPromptHeads(jobs) {
+  if (!Array.isArray(jobs)) return null;
+  const heads = [];
+  for (const j of jobs) {
+    if (!['running', 'queued'].includes(j.status)) continue;
+    if (Array.isArray(j.request?.shots) && j.request.shots.length) {
+      for (const s of j.request.shots) heads.push(head120(s.prompt));
+    } else if (j.request?.prompt) heads.push(head120(j.request.prompt));
+  }
+  return heads;
+}
+
+// ── 任務級失敗偵測：shotQueue 整批重投失敗時，可能把唔少鏡 rollback 返舊 done，
+//    只睇 shotQueue.json 逐鏡 failed 會漏掉整批失敗（例：孫悟空 20 鏡文戲 EPERM 失敗，只重投了 4 鏡）。
+//    用 T-007\plans\retake_<stage>_*.json（shotQueue 提交前寫）↔ TELA /api/jobs 嘅 failed job 對返。
+function failedBatchTasks(branch, stage, jobs) {
+  if (!Array.isArray(jobs) || !jobs.length) return [];
+  const dir = path.join(branch, 'T-007', 'plans');
+  if (!fs.existsSync(dir)) return [];
+  const prefix = `retake_${stage}_`;
+  const cutoff = Date.now() - TASK_MAX_AGE_HOURS * 3600 * 1000;
+  const tasks = [];
+  let files = [];
+  try { files = fs.readdirSync(dir); } catch { return []; }
+  for (const f of files) {
+    if (!f.startsWith(prefix) || !f.endsWith('.json')) continue;
+    const p = readJson(path.join(dir, f));
+    if (!p || !Array.isArray(p.shots) || !p.shots.length) continue;
+    const gen = Date.parse(p.generatedAt || '');
+    if (!Number.isFinite(gen)) continue;
+    const codes = [...new Set(p.shots.map((s) => s.code).filter(Boolean))];
+    if (codes.length !== p.shots.length) continue;
+    let best = null;
+    let bestDelta = Infinity;
+    for (const j of jobs) {
+      if (j.status !== 'failed') continue;
+      const js = j.request?.shots;
+      if (!Array.isArray(js) || js.length !== p.shots.length) continue;
+      const jc = Date.parse(j.createdAt || '');
+      if (!Number.isFinite(jc)) continue;
+      const delta = Math.abs(jc - gen);
+      if (delta > 180000) continue;
+      let ok = true;
+      for (let i = 0; i < js.length; i += 1) {
+        if (String(js[i].prompt || '').trim() !== String(p.shots[i].prompt || '').trim()
+          || Number(js[i].frames) !== Number(p.shots[i].frames)) { ok = false; break; }
+      }
+      if (!ok) continue;
+      if (delta < bestDelta) { best = j; bestDelta = delta; }
+    }
+    if (!best) continue;
+    const at = best.finishedAt || best.createdAt || null;
+    const atMs = Date.parse(at || '') || 0;
+    if (atMs && atMs < cutoff) continue; // 太舊（歷史已處理）唔翻舊帳
+    const scene = best.request?.knots ? 'action' : 'balanced';
+    tasks.push({
+      planFile: f, jobId: best.id, at, atMs, codes, scene,
+      sig: `task:${stage}:${scene}:${codes.join(',')}`,
+      firstPrompt: String(p.shots[0].prompt || ''),
+    });
+  }
+  // 同一 job 去重
+  const seen = new Set();
+  const uniq = tasks.filter((t) => {
+    const k = t.jobId + '|' + t.sig;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  // 丟棄被更大同階段失敗任務包住嘅子集重投（例：20 鏡文戲失敗後，只重投 4 鏡嘅失敗 job）
+  return uniq.filter((t) => !uniq.some((u) => u !== t && u.codes.length > t.codes.length
+    && t.codes.every((c) => u.codes.includes(c)) && u.atMs <= t.atMs));
+}
+
+// 失敗任務之後全部鏡都已完成，而且檔案時間比失敗時間新 → 已解決（唔再當待處理失敗任務）
+function taskSuperseded(queue, stage, codes, failMs) {
+  if (!failMs) return false;
+  const items = Array.isArray(queue.items) ? queue.items : [];
+  return codes.every((c) => {
+    const it = items.find((x) => x.code === c);
+    const st = it?.stages?.[stage];
+    if (!st || st.status !== 'done' || !st.file) return false;
+    try { return fs.statSync(st.file).mtimeMs > failMs + 60000; } catch { return false; }
+  });
 }
 
 function whiteboxGateReason(branch, stage) {
