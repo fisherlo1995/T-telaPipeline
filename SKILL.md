@@ -719,3 +719,12 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 2. **用「聲音優化技能」（`sound-optimizer`）做配樂 Spotting，自己判 BGM 幾時入／幾時收**：唔可以全片鋪滿；逐 cue 寫 `cue in／cue out／no-music zone／hit points／淡入淡出（秒）`，每個 cue 有戲劇功能（強化／預言／反差／揭示潛台詞／統一蒙太奇／釋放…），唔係「每段襯底」；對白段標避讓 D1／D2（D2 禁 300 Hz–3 kHz 主奏、pp–p）；每 15 秒 hit points 只留 2–4 個真正重音。
 3. **卡點 BGM 要跟劇情**：hit points 對齊實測鏡頭邊界／動作 frame（`ffprobe` 實測或 `final_master_labeled.json` 累計 frame ÷ 24，如：人物名字牌登場、充電器抽出、牆插「咔」、平板「叮」、「唔好問！」、七燈逐盞著起、東風起、閃電、「起！」、品牌 CTA）；AI 生成時 prompt 寫明 BPM／拍號同是但一個 cue 長度，令落拍位對得上；混音可用 `bgmMixPlan.json` 嘅 segments 自訂 `start／end／volumePercent／fadeInSec／fadeOutSec`，用起／止時間實現 no-music zone 同逐 cue 音量（避讓段較低、釋放段較高）。配樂總綱（Global Score Bible：3–5 件音色宇宙、調性、Anchor、Leitmotifs、純器樂鎖 `purely instrumental, no vocals…`）仍然要寫，提示詞**不可含真實曲名／藝人名／品牌名**。
 4. **小工具坑（已踩過）**：`bgmLibrary.py --stage selected-status --choice` 一次只收**一個** B#（多個已選 B 要逐個 loop 跑）；`prepare／search／merge／download／verify` 嘅 `--candidate` 接受逗號多個（一次過跑 B1,B2,…）；`verify` 要求所選每個 B# × 10 個素材庫都 `checked=true`（blocked 要寫 HTTP 證據）；`download --library fma --maxPerCandidate 1 --maxPerLibrary 1` 可只攞 FMA 嘅 CC BY 4.0 曲做 L*。
+
+
+---
+
+## 2027-01-01 用戶鐵律｜重抽預防：草船借箭 g15sTest 一采 61 次退役 take 濃縮（KFS）
+
+- 用戶要求：把該項目全部問題（用戶退回＋T-008 審計＋重抽）濃縮入技能，令之後一次過。已寫入 `references\knownIssuesPrevention.md`「**KFS｜草船借箭・借東風前冇電（g15sTest）一采 61 次重抽全紀錄濃縮**」：KFS-01…KFS-15 表＋「KFS 交付前 12 問」；`references\audit-guide.md` 尾加「KFS 審計備註（判 FAIL 前先過五關）」。
+- 生成前（G-004 定稿／T-005 預檢）必讀 KFS-01…KFS-15 同逐鏡答 12 問；T-008 FAIL 要重抽前，先按 KFS 表找根因、改上游（同 AUTO-16），唔好原句撞運氣。
+- 最貴五條：KFS-01 背景實景鎖（灰棚 18+ 鏡）、KFS-02 非說話者嘴鎖（B14 9 次重抽）、KFS-04 對白歸屬鎖角色名抄錯、KFS-09 超分全局 +1 幀先對齊診斷唔好判 28 鏡 FAIL、KFS-13 禁內插拉長（非原生時序即 FAIL）。
