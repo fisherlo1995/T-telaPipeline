@@ -474,7 +474,13 @@ function evaluateBranch(branch, cfg) {
   if (finalDone) {
     try {
       const fsha = sha256File(join(finalDir(branch), 'final_master.mp4'));
-      res.stages.final = { stage: 'final', total: 1, done: 1, pass: 1, complete: true, delivered: false, sha: fsha, signature: `final-${fsha.slice(0, 10)}` };
+      // 2027-01-01 新流程：最終預覽（gate.mjs deliver --stage final）已交付且 sha 對得上 → delivered=true，
+      // 令 decide() 終態閘（finalEv.complete && finalEv.delivered）真正生效：最終預覽交付後唔會再自動發「继续」。
+      // （改片後 final_master sha 變 → delivered 自動變返 false；重新交付後再 true。）
+      const dstate = readJson(join(stageDir(branch), 'deliveryState.json')) || {};
+      const frec = dstate.deliveries?.final;
+      const delivered = Boolean(frec && frec.sha256 && frec.sha256 === fsha);
+      res.stages.final = { stage: 'final', total: 1, done: 1, pass: 1, complete: true, delivered, sha: fsha, signature: `final-${fsha.slice(0, 10)}` };
     } catch { res.stages.final = null; }
   }
   res.masterCompleteStages = STAGES_WATCH.map((s) => res.stages[s]).filter((x) => x && x.complete);
