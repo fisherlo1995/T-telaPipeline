@@ -487,7 +487,7 @@ node skills\T-telaPipeline\scripts\storyboardCoverageCheck.mjs --folder "<branch
 2. **一采前（`shotQueue.mjs --stage first`，含 `--auto` 與 `--code … --force`）**：任何鏡缺白模 clip → 直接 FAIL（不再只警告）；再跑 `scope=production` 覆蓋硬閘（白模＋提示詞＋shotQueue），FAIL → 不生成。
 3. **T-008 審計（`auditIntegrityCheck.mjs`）**：先跑 `scope=production` 覆蓋硬閘；覆蓋 FAIL → 報告 `storyboardCoverage.overall=FAIL`、`auditIntegrity.overall=FAIL`（即使已入佇列的鏡逐鏡 PASS 也不能整體 PASS）。
 4. **母版拼接（`shotConcat.mjs --stage <stage> --segment all`，含 Step 1Z `--skipAuditGate`）**：拼接前 `scope=production` FAIL → 不拼；拼接後 `scope=all`（帶本次實際 `masterFile`／`masterReport`）再核 clips 鏡序／合計幀數／母版實測幀數，FAIL → exit 1。`--allowPending`／`--replace` 預覽除外。
-5. **Gate（`gate.mjs deliver`／`record`）**：`deliver first|second|upscale|review` 前必跑覆蓋硬閘（正式階段 `scope=all`；`review` 用 `scope=production`＋當次母版）；`record first|second|upscale` 前再跑 `scope=all`；FAIL → 不得交付記錄／不得記 Gate 通過。
+5. **Gate（`gate.mjs deliver`／`record`）**：`deliver first|upscale|final|review` 前必跑覆蓋硬閘（正式階段 `scope=all`；`review` 用 `scope=production`＋當次母版）；`record --gate first` 前再跑 `scope=all`；FAIL → 不得交付記錄／不得記 Gate 通過。**2027-01-01 新流程**：`record` 只接受 `--gate first`（Gate 1 一采）；二采／超分＝自動關卡（免確認），用 `gate.mjs verify --gate second|upscale` 自動核「全鏡 done＋T-008 PASS＋母版存在且唔早於最後鏡頭」；`deliver --stage second` 新流程唔用；最終預覽用 `deliver --stage upscale` ＋ `deliver --stage final`，用戶講「通過／交付／成片」後 `gate.mjs accept --note "<原文>"`。
 
 ### 8.4 白模改動後的同步順序
 `previz.json` 改鏡（新增／刪除／改 frames／走位）→ `whiteboxPreviz.mjs`（spec 覆蓋預檢 → 渲染 clips → 重拼 `whitebox_master.mp4` → 重寫 manifest）→ 重做白模視覺審計並更新 `whiteboxAudit.json`（PASS/FIXED、同步新 `totalFrames`／`masterSha256`／`shotOrder`）→ 同步 `shotQueue.json`（該鏡 `frames`／`whiteboxClip`／`refs`／`promptFile`，新增鏡補齊 item 與 segments）→ 重跑 `storyboardCoverageCheck.mjs --scope production` PASS → 才可一采。
