@@ -161,7 +161,7 @@ metadata:
 - **Gate 報告必含（v1.9.0）**：錨點表＋允許變化、鏡頭×八維矩陣摘要（0–3 級數量）、L1–L4 修復路由、真人／AI 混合光照檢查（如適用）、回歸 `finalVerdict`。`3 級未清零` 不得送 Gate；`CONDITIONAL PASS` 必須在 Gate 發送文字明列 2 級遺留項與具名批准人；Gate 通過 `note` 引用批准原文與遺留清單。
 - **報告必發（唔可以只發 MP4）**：每次停等交付＝① `<RichMediaCard>` 帶鏡號副本 MP4（最終預覽＝兩支副本：超分 `master_upscale_labeled.mp4` ＋ 帶 BGM `final_master_labeled.mp4`）；② `present_files` 報告檔（Gate 1＝`T-008\gate\first\gateReport.md` 必發＋代表 `auditReport.html`；Step 1Z＝逐鏡台詞表；最終預覽＝`T-008\gate\upscale\gateReport.md`＋`T-009\bgmCoverReport.md`＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`）；③ 對話正文「交付摘要」（N/N PASS、逐鏡 verdict、已修／遺留問題、限制、母版規格、下一步；最終預覽要貼埋完整文案＋Hashtag）。三者齊＝交付完成；同一對話兩小時內完成嘅正式任務同樣要做。
 - 確認／自動關卡失效（**單鏡 lineage：單鏡重抽只清該鏡自己的下游，不清空全片下游**）：單鏡一采重抽（`--stage first --code X --force`）→ 只清該鏡的 second／upscale（**其他鏡已通過的二采／超分保留、不歸檔**），並撤銷一采確認（Gate 1 要重拼母版重新發等「通過」）；Gate 1 通過後 → 只重做該鏡二采 → 複審 → `shotConcat second` → 自動只重做該鏡超分 → 複審 → `shotConcat upscale` → 自動重做 T-009 → 最終預覽。單鏡二采重抽（`--stage second --code X --force`）→ 只清該鏡的 upscale（其他鏡超分保留）；超分單鏡重抽只替換該鏡。只有整段一采重跑或整段二采重跑才清空全片下游。**二采／超分唔再有「人工確認」**：`gate.mjs verify --gate second|upscale` 係自動核「全鏡 done＋T-008 PASS＋母版存在且唔早於最後鏡頭」；母版一變舊交付自動作廢。`gate.mjs status` 會直接顯示各節點 OK／未通過原因。
-- 用戶在 Gate 說「要改／再抽」→ 按 T-008 問題鏡重抽流程處理，重新全 PASS、重新合成母版、重新發同一 Gate。
+- 用戶在 Gate 1 或最終預覽說「要改／再抽」→ 按 T-008 問題鏡重抽流程處理，重新全 PASS、重新合成母版、重新發（Gate 1 重新發一采帶鏡號副本＋報告等「通過」；最終預覽重做後重新發超分副本＋帶 BGM 副本＋封面＋報告）。
 - **T-009 BGM 試聽批准 Gate（不是 T-007/T-008 那三個影片 Gate，但同樣不可跳）**：超分 Gate 通過後自動完成熱門 BGM 網上調研，為 ≥4 個候選各準備一條完整 BGM MP3，跑 `bgmResearch.py --stage previews` 後**必須用 `present_files` 把全部 ≥4 個 MP3 發給用戶試聽**，然後停止等待；用戶明確回覆選定哪個（原文寫入 `--userReply`）並跑 `bgmResearch.py --stage approve --choice <ID> --userReply "<原文>"` exit 0 後，才可 `bgmCompose.py` 與任何合成／混音。用戶未回覆前不得合成。
 
 ## 流程（Step 0 → Step 8）
