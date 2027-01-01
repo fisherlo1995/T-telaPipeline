@@ -741,7 +741,7 @@ def validate_research(
     need_approval = require_approval or status == "approved"
     if need_approval:
         if status != "approved":
-            errors.append("BGM 尚未獲用戶批准（status 必須為 'approved'）：請先把全部 ≥4 個完整 BGM MP3 發給用戶試聽，等用戶明確回覆選定哪個後，執行 bgmResearch.py --stage approve --choice <候選ID> --userReply \"<用戶原文>\"")
+            errors.append("BGM 尚未批准（status 必須為 'approved'）：2027-01-01 新流程唔使等用戶試聽——代理自己揀 B# 後執行 bgmResearch.py --stage approve --choice <候選ID> --userReply \"<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>\"（needsFallback 先 bgmLibrary.py apply-choice／apply-ai → previews → approve）")
         if not approved_flag:
             errors.append("userApproval.approved 必須為 true：未收到用戶明確批准前不可合成")
         if not approved_ids:
@@ -826,7 +826,7 @@ def build_markdown(research: dict[str, Any], errors: list[str], warnings: list[s
         lines.append(f"- 已批准：是｜選定候選：{', '.join(approval.get('approvedCandidateIds') or [])}｜時間：{approval.get('approvedAt') or '—'}")
         lines.append(f"- 用戶回覆原文：{approval.get('userReply') or '—'}")
     else:
-        lines.append("- 尚未獲用戶批准（必須把全部 ≥4 個 MP3 發給用戶，等用戶明確選擇／通過後執行 `bgmResearch.py --stage approve --choice <ID> --userReply \"<原文>\"` 才可合成）")
+        lines.append("- 尚未批准（2027-01-01 新流程：唔使等用戶試聽；代理自己揀 B# 後執行 `bgmResearch.py --stage approve --choice <ID> --userReply \"<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>\"` 才可合成）")
     lines.append("")
     lines.append("## 逐段選用與合成路線")
     lines.append("")
@@ -929,9 +929,9 @@ def main() -> int:
         if status_now == "approved":
             print("[T-009] 下一步：已獲用戶批准，可執行 bgmCompose.py 產生配樂總綱與 Cue 提示詞")
         elif status_now == "awaiting_approval":
-            print("[T-009] 下一步：將全部 ≥4 個 BGM MP3 用 present_files 發給用戶試聽（不可只給路徑），等用戶明確回覆選定後跑 --stage approve --choice <ID> --userReply \"<用戶原文>\"")
+            print("[T-009] 下一步：2027-01-01 新流程——由代理自己揀最貼合 B#（唔使 present_files 發 MP3 畀用戶、唔使等回覆），跑 bgmLibrary.py --stage selected-status --choice B#（exit 3 就先 apply-choice L*／apply-ai R* → previews），再 --stage approve --choice <ID> --userReply \"<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>\"")
         else:
-            print("[T-009] 下一步：為每個候選準備完整 BGM MP3（≥4 個、長度至少等於影片長度、內容互不重複；在 candidates[].previewMp3 填路徑，如 bgm\\previews\\B1_<名稱>.mp3）→ 跑 --stage previews → 用 present_files 把全部 MP3 發給用戶試聽，等用戶明確批准後跑 --stage approve，才可 bgmCompose.py")
+            print("[T-009] 下一步：為每個候選準備完整 BGM MP3（≥4 個、長度至少等於影片長度、內容互不重複；在 candidates[].previewMp3 填路徑，如 bgm\\previews\\B1_<名稱>.mp3）→ 跑 --stage previews → 由代理自己揀 B# 並 --stage approve（2027-01-01 新流程：唔停試聽 Gate，唔使發 MP3 畀用戶），才可 bgmCompose.py")
         return 0
 
     if args.stage == "previews":
@@ -961,7 +961,7 @@ def main() -> int:
             "delivery": {
                 "method": "present_files",
                 "delivered": False,
-                "instruction": "用 present_files 把全部 ≥4 個完整 BGM MP3 發給用戶試聽；等用戶明確回覆選定哪個／通過後，才可執行 --stage approve 並合成",
+                "instruction": "2027-01-01 新流程：唔使發 MP3 畀用戶、唔使等用戶揀；代理自己揀 B# 後執行 --stage approve --choice <ID> --userReply \"<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>\" 才可合成",
             },
         })
         final_norm = validate_research(updated, brief, audit_dir=audit_dir)[2]
