@@ -359,7 +359,7 @@ node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage fi
    node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --approve first --note "<用戶原文>"
    node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate first --note "<用戶原文>"
    ```
-   → 進 Step 5。用戶要求修改 → 回 Step 3。
+   → 進 Step 5（二采）。**通過後全程自動接落去**：二采全鏡 PASS → `shotConcat --stage second --segment all` → 直接 `shotQueue --stage upscale --auto` → 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → 直接 T-009 後期 → 最終預覽交付（唔使再等用戶，見 Step 5／6／7）。用戶要求修改 → 回 Step 3。
 
 ### Step 5 — 二采（整段 1 個 canvas storyboard job）
 
