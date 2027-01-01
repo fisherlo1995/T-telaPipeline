@@ -634,6 +634,16 @@
 - 修法：`server/src|dist/config.js` `writeJson` 對 EPERM/EBUSY/EACCES/ENOTEMPTY/EAGAIN 退避重試最多 12 次（檔案已改，server 進程下次空檔重啟生效）；`telaGenerate.mjs` POST `/api/jobs` 遇持久化錯誤自動退避重試 8 次；`reconcileQueue.mjs` 2d/2g＋`continueWatch.mjs` `shotReallyProduced` 接受 `status=failed && progress>=100 && error 含 persist/EPERM/EBUSY && 輸出檔存在` 為已出片；`telaActivity.mjs` `telaJobIndex()` 補回 `progress`／`error` 欄位（原本被剝走令新判定失效）。
 - 實跑：爆炸 continueWatch 於 10:40:09Z 向 conv `38462394987899394` 發出 `first-e722d83aab`「继续」spawned（pid 26556），10:40:41Z 見原對話 `--resume` pid 5552 存活；`evaluateStall` 已重新接入 `decide()`（候選簽名已發過＋genDone＋無 busy／未結算＋距上次≥5分鐘＋未超 3 次才發）。
 
+**AUTO-25｜同階段多鏡重抽要合併成一個 TELA job（二采／超分唔可以逐鏡拆 job）（2027-01-01 醫生救食物事故）**
+- 現象：醫生救食物二采 A21/A22/A23/A24（22f/73f/39f/73f）出現多個任務：A22 `4354c517`（原對話 09:45 提交）、A21 `1e7e324f`（autoRetry 10:38 提交）、A23 `496538c6`、A24 `5f58b179`（手動 queue-only 10:40 提交）；原對話 08:29 的 `retake_second_5shots.cmd` 已寫 `--stage second --code A2,A21,A22,A23,A24 --force`，但日誌顯示 shotQueue 逐鏡處理：A2→單鏡 job `335c7c05` 完成、A21 POST EPERM 失敗、A22→單鏡 job `4354c517`。
+- 根因：`shotQueue.mjs` 舊版 `canBatch` 只限 `stage === 'first'`；二采／超分 `--code` 多鏡永遠落入 `for (item of eligible) generatePerShot()`，每鏡一個 job；`--queue-only` 亦只支援單鏡。`autoRetry.mjs` 逐鏡失敗分組已傳多 code，但下游 shotQueue 仍拆單鏡，並且逐鏡分組冇按 scene 分隊。
+- 修法：① `shotQueue.mjs` 新增 `generateStageRetakeBatch()`：`stage=second|upscale` 且 `eligible.length>=2`（非 `--noBatch`）時，先將各鏡上一階段分鏡檔按 timeline 串成合併來源影片（ffmpeg concat，先 stream-copy、幀數不符才 filter 重編碼），二采用 `telaGenerate 二采 --source <合併來源> --shotsFile <多鏡 plans/retake_second_*.json>` 建一個 canvas job；超分用 `telaGenerate 超分 --source <合併來源>` 建一個 job；完成後按各鏡 frames（幀數差按比例貼合）切回並逐鏡 `applyPerShotResult`＋起 T-008 審計；`--queue-only` 一次提交同一個 job，每個 item 寫 `pendingRetakeJobId`＋`pendingRetakeBatch{jobId,index,count,totalFrames,batchCodes,kind}`。
+② `reconcileQueue.mjs` 新增規則 2g-批量：同一 `stage:pendingRetakeJobId` 的多鏡 pending job 完成（或 EPERM failed+progress100+輸出存在）後按 `pendingRetakeBatch.index` 排序、按 frames 切回各鏡、逐鏡 `markDone`（重設審計 pending；二采批量完成同時清該鏡舊 upscale）；單鏡 2g 遇到 `pendingRetakeBatch` 直接跳過，避免當單鏡整條覆蓋。
+③ `autoRetry.mjs` 逐鏡失敗按 `stage×scene`（用失敗 job request 的 knots／secondPass sampler er_sde／denoise 0.75 判武戲）分隊，每隊一次 `shotQueue --code codes --force --scene <scene>` 提交（second/upscale 自動 `--queue-only`）；舊 action 用 `${stage}:action:${codes}` sig。
+④ SKILL.md 鐵則 26 明文：合併單位＝項目×階段×文戲／武戲；>32 鏡、`--noBatch`、`--temporal` 例外；已入隊單鏡 job 不可擅自 cancel。
+- 驗證：`node --check` shotQueue/reconcileQueue/autoRetry 全部通過；用醫生 A21–A24 四條一采分鏡實測 ffmpeg concat stream-copy 得 207 幀（22+73+39+73）無誤。
+- 遺留：醫生現有 4 個**已入 TELA queue** 的單鏡 job（`4354c517`／`1e7e324f`／`496538c6`／`5f58b179`）係舊代碼提交，按「不可 cancel」鐵律未取消；待用戶批准取消後，才可重新用 `--stage second --code A21,A22,A23,A24 --force --queue-only` 合成一個 job。日後新失敗／重抽自動走合併路徑。
+
 ---
 
 ## KFS｜草船借箭・借東風前冇電（`kuFeiShaCharger/g15sTest`）一采 61 次重抽全紀錄濃縮（2027-01-01）

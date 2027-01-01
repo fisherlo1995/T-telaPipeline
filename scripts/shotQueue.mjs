@@ -29,7 +29,7 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync,
 import { basename, dirname, join, resolve } from 'node:path';
 import {
   STAGES, STAGE_SUFFIX, STAGE_LABEL, T007_SCRIPTS, T008_SCRIPTS, blankStage, blankSegmentStage, MAX_SEGMENT_SHOTS, partitionShots, FPS,
-  loadQueueState, saveQueueState, probeFrameCount, extractFirstFrame, extractLastFrame,
+  loadQueueState, saveQueueState, probeFrameCount, probeMedia, extractFirstFrame, extractLastFrame,
   parseGenOutput, shotAuditPassed, auditDirFor, expectedStageFile, nowIso, buildQueueState,
   segmentMasterFile, fullMasterFile, segmentJobFile, storyboardPlanFile, fileSha256,
   stageStateDigest, splitVideoByFrames, syncWhiteboxRefs, refsLimitError,
@@ -64,6 +64,7 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log('用法：node shotQueue.mjs --folder "<分支目錄>" --list｜--approve <first|second> --note "<用戶確認原文>"（2027-01-01 新流程：只有 Gate 1 一采要 --approve first 等用戶「通過」；二采／超分＝自動關卡唔使 approve）｜--stage <first|second|upscale> [--auto] [--segment A] [--code A1,A2] [--force] [--promptDir <dir>] [--firstFrame <png>] [--lastFrame <png>] [--noChain] [--noBatch] [--skipAuditGate] [--noAudit] [--auditStatus] [--reset]');
   console.log('  一采 --code 多鏡（例 A1,A7,A13 --force）：合成同一個 storyboard job 批量重抽（每鏡 chain:false 不接上一鏡；只受 TELA ≤32 鏡上限，已無 60 秒限制），完成後按各鏡 frames 拆回獨立片段');
+  console.log('  二采／超分 --code 多鏡（例 A21,A22,A23,A24 --force）：同一項目同一階段同一文戲／武戲多鏡合成同一個 TELA job（二采＝canvas shotsFile；超分＝串合來源一條片）；完成後按 frames 切回各鏡；--queue-only 提交即回、由 reconcileQueue 回寫');
   console.log('  --noBatch：強制逐鏡單獨 job（舊行為）；--temporal 時域去拖影仍只支援單鏡');
   console.log('  T-008 審計後單鏡時域去拖影修復（僅一采）：--stage first --code <鏡> --force --temporal [auto_adaptive_4x|auto_adaptive_3x|auto_adaptive_2x|full_2x|full_3x|full_4x] [--temporalSteps 1|2] [--temporalModel <stem>]');
   console.log('    僅限「快速運鏡／快速動作」造成的殘影／拖影／鬼影；爆炸／煙塵／粉塵／粒子／火光／碎片／CG 等 VFX 特效鏡頭一律拒絕（detectVfxPrompt 守衛）→ 特效問題改普通一采重抽（不帶 --temporal）');
@@ -531,6 +532,224 @@ function fitFramesProportional(items, actualTotal) {
     const n = b - prev; prev = b;
     return { ...it, frames: n };
   });
+}
+
+// 2027-01-01 用戶定：同一項目、同一階段（二采／超分）、同一文戲／武戲嘅多個問題鏡，
+// 要集合成同一個 TELA job（唔好逐鏡拆 job）。TELA 二采 canvas 一個 job 可以收多鏡 shotsFile，
+// 但來源一定要係一條連續影片；超分亦只食一條來源影片。所以先將各鏡上一階段分鏡檔按時間順序
+// 串成臨時來源影片，生成完再按每鏡 frames 切回（批量二采／批量超分共用）。
+function ffmpegConcatQuote(file) {
+  return String(file).replace(/\\/g, '/').replace(/'/g, "'\\''");
+}
+
+function buildBatchSourceVideo(items, stage, stamp) {
+  const prevStage = stage === 'second' ? 'first' : 'second';
+  const files = items.map((it) => {
+    const f = it.stages?.[prevStage]?.file;
+    if (!f || !existsSync(f)) throw new Error(`${it.code} 找不到${STAGE_LABEL[prevStage]}分鏡檔，無法合併${STAGE_LABEL[stage]}重抽來源`);
+    return f;
+  });
+  const codes = items.map((it) => it.code).join('-');
+  const batchDir = join(videoDir, 'segments', '_batch');
+  mkdirSync(batchDir, { recursive: true });
+  const outFile = join(batchDir, `retake_${stage}_${codes}_${stamp}_src.mp4`);
+  const listFile = `${outFile}.txt`;
+  writeFileSync(listFile, `${files.map((f) => `file '${ffmpegConcatQuote(f)}'`).join('\n')}\n`, 'utf8');
+  const expected = files.reduce((s, f) => s + (Number(probeFrameCount(f)) || 0), 0);
+  let run = spawnSync('ffmpeg', [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-f', 'concat', '-safe', '0', '-i', listFile,
+    '-c', 'copy', '-movflags', '+faststart', outFile,
+  ], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  let actual = existsSync(outFile) ? Number(probeFrameCount(outFile)) : NaN;
+  if (run.status !== 0 || !Number.isFinite(actual) || (expected > 0 && actual !== expected)) {
+    log(`批量來源 stream-copy 唔可用（exit ${run.status}，幀 ${Number.isFinite(actual) ? actual : '?'}/${expected}）→ 改用 filter concat 重編碼`);
+    const infos = files.map((f) => { try { return probeMedia(f); } catch { return null; } });
+    const allAudio = infos.every((m) => m && m.hasAudio);
+    const args = ['-y', '-hide_banner', '-loglevel', 'error'];
+    for (const f of files) args.push('-i', f);
+    const labels = files.map((_, i) => (allAudio ? `[${i}:v:0][${i}:a:0]` : `[${i}:v:0]`)).join('');
+    const filter = allAudio
+      ? `${labels}concat=n=${files.length}:v=1:a=1[v][a]`
+      : `${labels}concat=n=${files.length}:v=1:a=0[v]`;
+    args.push('-filter_complex', filter, '-map', '[v]');
+    if (allAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '256k');
+    args.push('-c:v', 'libx264', '-preset', 'fast', '-crf', '12', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outFile);
+    run = spawnSync('ffmpeg', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    if (run.status !== 0 || !existsSync(outFile)) throw new Error(`合併${STAGE_LABEL[stage]}重抽來源失敗：${(run.stderr || '').slice(-500)}`);
+    actual = Number(probeFrameCount(outFile));
+    if (expected > 0 && actual !== expected) throw new Error(`合併來源 ${basename(outFile)} 幀數 ${actual} ≠ 各鏡合計 ${expected}`);
+  }
+  log(`${STAGE_LABEL[stage]} 批量來源影片：${basename(outFile)}（${items.map((it) => `${it.code}←${basename(String(it.stages[prevStage].file))}`).join(' + ')}；${actual} 幀）`);
+  return outFile;
+}
+
+// 二采／超分多鏡批量重抽：同一個 TELA job（二采＝canvas + shotsFile；超分＝串合來源一條片），
+// queue-only 時提交即回（background telaGenerate 收到 jobId 即寫 pendingRetakeBatch，由 reconcileQueue 切回）；
+// 同步模式（唔帶 --queue-only）生成完即按 frames 切回各鏡並逐鏡起 T-008 審計。
+async function generateStageRetakeBatch(items, stage, { queueOnly = false } = {}) {
+  if (!items.length) return 0;
+  const codes = items.map((it) => it.code);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const totalFrames = items.reduce((sum, it) => sum + Number(it.frames), 0);
+  const totalSec = Number((totalFrames / FPS).toFixed(3));
+  let sourceFile;
+  let planFile = null;
+  try {
+    if (stage === 'second') {
+      const shots = items.map((item) => {
+        const promptFile = resolvePromptFile(item);
+        if (!promptFile || !existsSync(promptFile)) throw new Error(`${item.code} 找不到提示詞檔：${promptFile || item.promptFile}`);
+        const prompt = readFileSync(promptFile, 'utf8').trim();
+        if (!prompt) throw new Error(`${item.code} 提示詞檔內容為空：${promptFile}`);
+        const negFile = item.negativePromptFile && existsSync(item.negativePromptFile) ? item.negativePromptFile : null;
+        const promptNeg = negFile ? readFileSync(negFile, 'utf8').trim() : undefined;
+        const whiteboxClip = item.whiteboxClip ? String(item.whiteboxClip).toLowerCase() : '';
+        const refs = (item.refs || []).map(String).filter((r) => !(whiteboxClip && r.toLowerCase() === whiteboxClip));
+        const limitErr = refsLimitError(refs, item.code);
+        if (limitErr) throw new Error(limitErr);
+        for (const f of refs) if (!existsSync(f)) throw new Error(`${item.code} 參考圖不存在：${f}`);
+        return {
+          code: item.code,
+          shotId: item.shotId,
+          prompt,
+          ...(promptNeg ? { promptNeg } : {}),
+          frames: Number(item.frames),
+          seed: -1,
+          chain: false,
+          promptFile,
+          refs,
+        };
+      });
+      const plan = {
+        segmentId: `RETAKE_${codes.join('-')}`,
+        stage: 'second',
+        batchRetake: true,
+        chain: false,
+        generatedAt: nowIso(),
+        totalFrames,
+        totalSec,
+        refsMode: 'perShot',
+        refs: [],
+        shots,
+      };
+      const planDir = join(videoDir, 'plans');
+      mkdirSync(planDir, { recursive: true });
+      planFile = join(planDir, `retake_second_${codes.join('-')}_${stamp}.json`);
+      writeFileSync(planFile, `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
+    }
+    sourceFile = buildBatchSourceVideo(items, stage, stamp);
+  } catch (e) {
+    console.error(`[shotQueue] ${STAGE_LABEL[stage]} 批量重抽前置檢查／合併來源失敗：${e.message}`);
+    for (const item of items) item.stages[stage].status = 'failed';
+    saveQueueState(branch, state);
+    return 0;
+  }
+  const genArgs = stage === 'second'
+    ? [
+        telaScript, '二采', '--folder', branch,
+        '--source', sourceFile,
+        '--shotsFile', planFile,
+        '--scene', String(args.scene || 'balanced'),
+        '--noAutoAudit',
+      ]
+    : [telaScript, '超分', '--folder', branch, '--source', sourceFile, '--noAutoAudit'];
+  for (const item of items) {
+    const info = item.stages[stage];
+    info.status = 'running';
+    delete info.pendingRetakeJobId;
+    delete info.pendingRetakeAt;
+    delete info.pendingRetakeBatch;
+  }
+  saveQueueState(branch, state);
+  log(`${STAGE_LABEL[stage]} 批量重抽 ${items.length} 鏡同一個 Tela ${stage === 'second' ? 'canvas 二采' : '超分'} job：${items.map((it) => `${it.code}(${it.frames}f)`).join('、')}｜合共 ${totalFrames} 幀／${totalSec}s｜來源＝${basename(sourceFile)}｜${queueOnly ? 'queue-only 即時排隊' : '同步等生成'}`);
+  const markFailed = (reason) => {
+    for (const item of items) {
+      const info = item.stages[stage];
+      info.status = 'failed';
+      delete info.pendingRetakeJobId;
+      delete info.pendingRetakeAt;
+      delete info.pendingRetakeBatch;
+      info.retakeError = String(reason).slice(0, 300);
+    }
+    saveQueueState(branch, state);
+    return 0;
+  };
+  const onJobId = (jobId) => {
+    for (const [idx, item] of items.entries()) {
+      const info = item.stages[stage];
+      info.pendingRetakeJobId = jobId;
+      info.pendingRetakeAt = nowIso();
+      info.pendingRetakeBatch = {
+        jobId,
+        index: idx,
+        count: items.length,
+        totalFrames,
+        batchCodes: codes,
+        kind: stage,
+      };
+    }
+    saveQueueState(branch, state);
+    log(`${STAGE_LABEL[stage]} 批量重抽已提交 TELA job ${jobId}：${codes.join('、')} 共用同一個 job（pendingRetakeJobId／pendingRetakeBatch 已即時寫入 shotQueue.json）`);
+  };
+  if (queueOnly) {
+    const runQ = await submitTelaQueued(genArgs, onJobId, `${stage}-batch-${codes.join('-')}`);
+    if (runQ.status !== 0 || !items.every((it) => it.stages[stage].pendingRetakeJobId)) {
+      return markFailed(`queue-only exit ${runQ.status}：${String(runQ.stderr || '').slice(-500)}`);
+    }
+    log(`${codes.join('、')} ${STAGE_LABEL[stage]}已排隊同一個 TELA job ${String(items[0].stages[stage].pendingRetakeJobId).slice(0, 8)}（queue-only；完成後由 reconcileQueue 按分鏡 frames 切回各鏡）`);
+    return items.length;
+  }
+  const run = await runTela(genArgs, onJobId);
+  if (run.status !== 0) return markFailed(`telaGenerate 執行失敗（exit ${run.status}）`);
+  const parsed = parseGenOutput(run.stdout);
+  const savedPath = resolveSavedPath(parsed);
+  if (!savedPath) return markFailed('telaGenerate 完成但找不到輸出檔案');
+  try {
+    const batchJobCopy = join(videoDir, 'segments', `retake_${stage}_${stamp}_job.mp4`);
+    mkdirSync(dirname(batchJobCopy), { recursive: true });
+    copyFileSync(savedPath, batchJobCopy);
+  } catch (e) {
+    console.warn(`[shotQueue] 批量 job 原始輸出備份失敗（不影響交付）：${e.message}`);
+  }
+  const actualFrames = Number(probeFrameCount(savedPath));
+  let splitItems = items;
+  if (Number.isFinite(actualFrames) && actualFrames > 0 && actualFrames !== totalFrames) {
+    splitItems = fitFramesProportional(items, actualFrames);
+    log(`${STAGE_LABEL[stage]} 批量重抽輸出 ${actualFrames} 幀（分鏡合計 ${totalFrames}，差 ${actualFrames - totalFrames} 幀）→ 按比例貼合切分照交付（幀數差異交 T-008 審計判）`);
+  }
+  let shotPaths;
+  try {
+    shotPaths = resolveSegmentShotOutputs(savedPath, parsed, splitItems, `retake_${stage}_${codes.join('-')}`, stage);
+  } catch (e) {
+    return markFailed(e.message);
+  }
+  for (const item of items) {
+    delete item.stages[stage].pendingRetakeJobId;
+    delete item.stages[stage].pendingRetakeAt;
+    delete item.stages[stage].pendingRetakeBatch;
+  }
+  let okCount = 0;
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    const clip = shotPaths.get(item.code);
+    if (!clip || !existsSync(clip)) { console.error(`[shotQueue] ${item.code} 批量輸出缺少此鏡片段`); item.stages[stage].status = 'failed'; continue; }
+    const frames = Number(probeFrameCount(clip));
+    if (Number.isFinite(frames) && frames !== Number(item.frames)) log(`${item.code} 批量切出 ${frames} 幀 ≠ 分鏡 ${item.frames} 幀（差 ${frames - item.frames}）→ 照交付，交 T-008 審計判`);
+    applyPerShotResult(item, stage, parsed, clip, {
+      origin: 'retakeBatch',
+      batchJobId: parsed.jobId || null,
+      batchCodes: codes,
+      actualFrames: frames,
+      sourceFile,
+    });
+    saveQueueState(branch, state);
+    startAudit(item.code, stage, item.stages[stage].file);
+    saveQueueState(branch, state);
+    log(`交付 ${item.code}${STAGE_SUFFIX[stage]}（${item.frames} 幀，批量 ${stage === 'second' ? 'canvas 二采' : '超分'} job ${parsed.jobId || '未知'} 第 ${i + 1}/${items.length} 鏡）`);
+    okCount += 1;
+  }
+  return okCount;
 }
 
 // 整段一個 job（一采 storyboard／二采 canvas storyboard／超分整段）；成功後才逐鏡審計
@@ -1150,7 +1369,7 @@ const force = Boolean(args.force);
 const temporal = args.temporal === undefined ? undefined : (args.temporal === true ? 'auto_adaptive_4x' : String(args.temporal));
 const queueOnly = Boolean(args['queue-only']);
 if (queueOnly) {
-  if (!explicit || !force || (stage !== 'second' && stage !== 'upscale')) fail('--queue-only 只支援 --stage second|upscale --code <鏡...> --force（一次過將多鏡重抽排入 TELA 隊列，唔逐鏡阻塞等生成）');
+  if (!explicit || !force || (stage !== 'second' && stage !== 'upscale')) fail('--queue-only 只支援 --stage second|upscale --code <鏡...> --force（多鏡會合併成同一個 TELA job 排隊，唔逐鏡阻塞等生成）');
 }
 if (temporal !== undefined) {
   if (stage !== 'first') fail(`--temporal 時域去拖影僅支援 --stage first --code <鏡> --force 單鏡修復（引擎守衛禁止與${STAGE_LABEL[stage]}同用）`);
@@ -1187,14 +1406,31 @@ if (explicit) {
     if (cov.overall !== 'PASS') fail(`目標分鏡全集覆蓋硬閘 FAIL（一采重抽前，見 T-008/storyboardCoverage_first.json）：\n  - ${cov.fails.join('\n  - ')}`);
     log(`目標分鏡全集覆蓋硬閘 PASS：目標 ${cov.storyboard.total} 鏡／白模 ${cov.whitebox.total} 鏡 ${cov.whitebox.expectedFrames} 幀／佇列 ${cov.queue.total} 鏡／提示詞 ${cov.prompts.checked} 份`);
   }
-  const canBatch = stage === 'first' && !temporal && !args.noBatch && !args.firstFrame && !args.lastFrame && eligible.length >= 2;
-  if (canBatch) {
+  const canBatchFirst = stage === 'first' && !temporal && !args.noBatch && !args.firstFrame && !args.lastFrame && eligible.length >= 2;
+  if (canBatchFirst) {
     const ordered = eligible.slice().sort((a, b) => Number(a.timelineStartFrame || 0) - Number(b.timelineStartFrame || 0));
     const chunks = partitionShots(ordered.map((it) => Number(it.frames))).map((s) => ordered.slice(s.shotStartIndex, s.shotEndIndex));
     let okCount = 0;
     log(`一采 批量重抽：${ordered.length} 個問題鏡 → ${chunks.length} 個 Tela storyboard job（每鏡 chain:false 不接上一鏡；每批 ${chunks.map((c) => c.map((it) => it.code).join('+')).join('｜')}）`);
     for (const batch of chunks) {
       okCount += await generateRetakeBatch(batch);
+      saveQueueState(branch, state);
+    }
+    log(`完成 ${okCount}/${explicitCodes.length} 鏡（${STAGE_LABEL[stage]} 批量重抽）`);
+    listQueue();
+    if (okCount < explicitCodes.length) process.exitCode = 1;
+    process.exit(process.exitCode || 0);
+  }
+  // 2027-01-01 用戶定：二采／超分同一階段多個問題鏡亦要合併成同一個 TELA job（同文戲／武戲已由 --scene 分開）；
+  // 只有 >32 鏡受 TELA 單次 storyboard 硬上限才按 timeline 分 chunk。
+  const canBatchStage = (stage === 'second' || stage === 'upscale') && !args.noBatch && eligible.length >= 2;
+  if (canBatchStage) {
+    const ordered = eligible.slice().sort((a, b) => Number(a.timelineStartFrame || 0) - Number(b.timelineStartFrame || 0));
+    const chunks = partitionShots(ordered.map((it) => Number(it.frames))).map((s) => ordered.slice(s.shotStartIndex, s.shotEndIndex));
+    let okCount = 0;
+    log(`${STAGE_LABEL[stage]} 批量重抽：${ordered.length} 個問題鏡 → ${chunks.length} 個 Tela ${stage === 'second' ? 'canvas 二采' : '超分'} job（同一 job 內逐鏡按 frames 切回；每批 ${chunks.map((c) => c.map((it) => it.code).join('+')).join('｜')}）`);
+    for (const batch of chunks) {
+      okCount += await generateStageRetakeBatch(batch, stage, { queueOnly });
       saveQueueState(branch, state);
     }
     log(`完成 ${okCount}/${explicitCodes.length} 鏡（${STAGE_LABEL[stage]} 批量重抽）`);

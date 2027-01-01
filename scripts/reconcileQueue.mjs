@@ -468,6 +468,101 @@ async function main() {
     }
   }
 
+  // ── 規則 2g-批量：同一項目同一階段（二采／超分）多鏡共用同一個 pendingRetakeJobId + pendingRetakeBatch ──
+  // 2027-01-01 用戶定：同一階段多個問題鏡要合成同一個 TELA job。shotQueue 將各鏡上一階段分鏡檔
+  // 串成來源影片，生成完輸出係一整條片；呢度按 pendingRetakeBatch.index 排序，再按各鏡 frames
+  // （有幀數差時按比例貼合）一次過切回各鏡，逐鏡 markDone（重設審計 pending），唔可以當成單鏡整條覆蓋。
+  {
+    const outputsDir = join(TELA_HOME, 'outputs');
+    const groups = new Map();
+    for (const item of state.items) {
+      for (const stage of ['first', 'second', 'upscale']) {
+        const cur = item.stages?.[stage];
+        const prId = cur && cur.pendingRetakeJobId ? String(cur.pendingRetakeJobId) : '';
+        if (!prId || !cur.pendingRetakeBatch) continue;
+        const key = `${stage}:${prId}`;
+        if (!groups.has(key)) groups.set(key, { stage, prId, entries: [] });
+        groups.get(key).entries.push(item);
+      }
+    }
+    for (const { stage, prId, entries } of groups.values()) {
+      const job = byId.get(prId);
+      if (!job) { log(`批量 ${stage} pendingRetakeJobId ${prId.slice(0, 8)} 喺 /api/jobs 搵唔到，保留待查`); continue; }
+      const st = String(job.status || '');
+      const outOutputs = join(outputsDir, `${job.id}.mp4`);
+      const outLocal = join(VIDEO_DIR, `${job.id}.mp4`);
+      const outPath = job.outputPath && existsSync(String(job.outputPath)) ? String(job.outputPath) : null;
+      const srcCandidate = [outPath, existsSync(outOutputs) ? outOutputs : null, existsSync(outLocal) ? outLocal : null].filter(Boolean)[0] || null;
+      const persistFailedButProduced = st === 'failed'
+        && Number(job.progress) >= 100
+        && /persist job history|EPERM|EBUSY/i.test(String(job.error || ''))
+        && Boolean(srcCandidate);
+      if (st === 'completed' || persistFailedButProduced) {
+        const src = srcCandidate;
+        if (!src) { log(`批量 ${stage} 重抽 job ${prId.slice(0, 8)} 已完成但搵唔到輸出檔，保留待查`); continue; }
+        entries.sort((a, b) => (Number(a.stages[stage].pendingRetakeBatch?.index) || 0) - (Number(b.stages[stage].pendingRetakeBatch?.index) || 0));
+        const actual = probeFrameCount(src);
+        if (!Number.isFinite(actual) || actual <= 0) { log(`批量 ${stage} 重抽輸出 ${actual} 幀（讀唔到有效幀數），唔切分`); continue; }
+        const fitted = fitFrames(entries, actual);
+        if (!fitted || fitted.length !== entries.length) { log(`批量 ${stage} 重抽無法按 frames 貼合切分（輸出 ${actual} 幀）`); continue; }
+        const totalExpected = entries.reduce((s, it) => s + Number(it.frames), 0);
+        if (actual !== totalExpected) log(`批量 ${stage} 重抽 job ${prId.slice(0, 8)} 輸出 ${actual} 幀 ≠ 分鏡合計 ${totalExpected} 幀 → 按比例貼合切回各鏡，交 T-008 審計判`);
+        const tmpDir = join(VIDEO_DIR, 'segments', '_split', `batch_${prId.slice(0, 8)}_${Date.now()}`);
+        mkdirSync(tmpDir, { recursive: true });
+        const tmpFiles = fitted.map((f) => join(tmpDir, `${f.code}.mp4`));
+        try {
+          splitVideoByFrames(src, fitted, tmpFiles);
+        } catch (e) {
+          log(`批量 ${stage} 重抽 job ${prId.slice(0, 8)} 切分失敗：${e.message}`);
+          continue;
+        }
+        changes.push(`批量 ${stage} job ${prId.slice(0, 8)} 完成 → ${entries.map((it, i) => `${it.code}(${fitted[i].frames}f)`).join('、')}`);
+        if (!DRY) {
+          for (let i = 0; i < entries.length; i += 1) {
+            const item = entries[i];
+            const dst = expectedFile(item.code, stage);
+            copyFileSync(tmpFiles[i], dst);
+            if (stage === 'second') {
+              const prevUp = item.stages.upscale;
+              const upHistory = Array.isArray(prevUp?.history) ? [...prevUp.history] : [];
+              if (prevUp && (prevUp.status === 'done' || prevUp.file || prevUp.jobId)) {
+                upHistory.push({ ...prevUp, retiredAt: new Date().toISOString(), reason: `${item.code} 二采批量重抽前舊超分版本` });
+              }
+              item.stages.upscale = {
+                status: 'pending', jobId: null, segmentJobId: null, origin: null, file: null, frames: null,
+                sourceJobId: null, audit: { status: 'pending', dir: auditDirFor(item.code, 'upscale'), finishedAt: null },
+                history: upHistory, finishedAt: null, anchorFirst: null, anchorLast: null,
+              };
+            }
+            const frames = probeFrameCount(dst);
+            markDone(item, stage, {
+              file: dst,
+              frames: Number.isFinite(frames) ? frames : fitted[i].frames,
+              jobId: job.id,
+              origin: 'retakeBatch',
+              why: `批量 ${stage} 同一個 job ${job.id.slice(0, 8)} 完成按 frames 切回`,
+              reconciled: 'pendingRetakeBatchJob',
+            });
+          }
+        }
+      } else if (['failed', 'cancelled'].includes(st)) {
+        changes.push(`批量 ${stage} job ${prId.slice(0, 8)} ${st} → ${entries.map((it) => it.code).join('、')} 清 pending、標 failed`);
+        if (!DRY) {
+          for (const item of entries) {
+            const cur = item.stages[stage];
+            cur.status = 'failed';
+            delete cur.pendingRetakeJobId;
+            delete cur.pendingRetakeAt;
+            delete cur.pendingRetakeBatch;
+            cur.retakeError = String(job.error || st).slice(0, 300);
+          }
+        }
+      } else {
+        log(`批量 ${stage} 重抽 job ${prId.slice(0, 8)} 仍係 ${st}，等（${entries.map((it) => it.code).join('、')}）`);
+      }
+    }
+  }
+
   // ── 規則 2g：提交即寫嘅 pendingRetakeJobId（單鏡一采／二采／超分重抽）—— job 完成／失敗後回寫 ──────
   // 2026-12-31 r49（缺口 4）：shotQueue 改為 spawn 流式，一見 jobId 即寫 item.stages[stage].pendingRetakeJobId
   // （刻意唔改 status，避免生成途中被 continueWatch 當成「過期／作廢」而亂發通知）。
@@ -479,6 +574,7 @@ async function main() {
         const cur = item.stages?.[stage];
         const prId = cur && cur.pendingRetakeJobId ? String(cur.pendingRetakeJobId) : '';
         if (!prId) continue;
+        if (cur.pendingRetakeBatch) continue; // 批量 job 已由上面規則 2g-批量 處理，唔可以當單鏡整條覆蓋
         if (activeCodes.has(item.code)) continue;
         const job = byId.get(prId);
         if (!job) { log(`${item.code}：${stage} pendingRetakeJobId ${prId.slice(0, 8)} 喺 /api/jobs 搵唔到，保留待查`); continue; }

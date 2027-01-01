@@ -602,51 +602,75 @@ async function scan() {
             if (stageGate) {
               log(`· ${branch}／${STAGE_LABEL[stage]}：${stageGate} → 唔重投`);
             } else {
-              const codes = retryable.map((f) => f.code).sort();
-              const sig = `${stage}:${codes.join(',')}`;
-              let rec = att[sig] || { n: 0, lastAt: null };
-              const curJobKey = failedJobKey(retryable);
-              // 原對話手動重投後再失敗（jobId／時間變咗）＝新一輪失敗 → 重新計次，再畀 2 次自動重投
-              if (rec.stopNotifiedAt && rec.stopJobKey && rec.stopJobKey !== curJobKey) {
-                rec = { n: 0, lastAt: null };
-                att[sig] = rec;
-                if (!DRY) writeJsonAtomic(STATE_FILE, state);
+              // 2027-01-01 用戶定：同一項目、同一階段、同一文戲／武戲嘅失敗鏡要合成同一個任務。
+              // 之前呢度雖然一次過傳 codes 俾 shotQueue，但 shotQueue 二采／超分舊版仍逐鏡 loop 建單鏡 job；
+              // 現在 shotQueue 二采／超分已支援多鏡合併，呢度再按 scene 分隊（武戲 action／文戲 balanced），每隊一次 submit。
+              const sceneOfFailed = (code) => {
+                const it = queue.items.find((x) => x.code === code);
+                const info = it?.stages?.[stage] || {};
+                const ids = [info.jobId, info.batchJobId, info.pendingRetakeJobId, info.segmentJobId].filter(Boolean);
+                for (const id of ids) {
+                  const j = (allJobs || []).find((x) => String(x.id) === String(id));
+                  if (!j) continue;
+                  const r = j.request || {};
+                  if (r.knots || r.scene === 'action' || r.secondPass?.sampler === 'er_sde' || Number(r.secondPass?.denoise) === 0.75) return 'action';
+                  return 'balanced';
+                }
+                return 'balanced';
+              };
+              const byScene = new Map();
+              for (const f of retryable) {
+                const sc = sceneOfFailed(f.code);
+                if (!byScene.has(sc)) byScene.set(sc, []);
+                byScene.get(sc).push(f);
               }
-              if (MAX_ATTEMPTS > 0 && rec.n >= MAX_ATTEMPTS) {
-                const res = stopAndNotifyContinue(branch, rec, `${branch}／${STAGE_LABEL[stage]}：${codes.join(',')}`, curJobKey);
-                if (res === 'notified') { att[sig] = rec; writeJsonAtomic(STATE_FILE, state); acted += 1; }
-                else if (res === 'already') log(`· ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')} 已停手並已通知原對話（${rec.stopNotifiedAt}）→ 唔再重投`);
-              } else {
-                // 防重複三查：① 現時狀態已轉 done ② 成片檔已比失敗時間新 ③ TELA 隊列已有同鏡 job
-                const dupReason = checkDuplicate(branch, stage, retryable, queue);
-                if (dupReason) {
-                  log(`· ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')} ${dupReason} → 不重投（防重複）`);
+              for (const [scene, group] of byScene) {
+                const codes = group.map((f) => f.code).sort();
+                const sig = scene === 'action' ? `${stage}:action:${codes.join(',')}` : `${stage}:${codes.join(',')}`;
+                let rec = att[sig] || { n: 0, lastAt: null };
+                const curJobKey = failedJobKey(group);
+                // 原對話手動重投後再失敗（jobId／時間變咗）＝新一輪失敗 → 重新計次，再畀 2 次自動重投
+                if (rec.stopNotifiedAt && rec.stopJobKey && rec.stopJobKey !== curJobKey) {
+                  rec = { n: 0, lastAt: null };
+                  att[sig] = rec;
+                  if (!DRY) writeJsonAtomic(STATE_FILE, state);
+                }
+                if (MAX_ATTEMPTS > 0 && rec.n >= MAX_ATTEMPTS) {
+                  const res = stopAndNotifyContinue(branch, rec, `${branch}／${STAGE_LABEL[stage]}（${scene}）：${codes.join(',')}`, curJobKey);
+                  if (res === 'notified') { att[sig] = rec; writeJsonAtomic(STATE_FILE, state); acted += 1; }
+                  else if (res === 'already') log(`· ${branch}／${STAGE_LABEL[stage]}（${scene}）：${codes.join(',')} 已停手並已通知原對話（${rec.stopNotifiedAt}）→ 唔再重投`);
                 } else {
-                  let hits = [];
-                  if (activeHeads) {
-                    for (const f of retryable) {
-                      const it = queue.items.find((x) => x.code === f.code);
-                      const pf = it && it.promptFile;
-                      if (pf && fs.existsSync(pf)) {
-                        const h = head120(fs.readFileSync(pf, 'utf8'));
-                        if (activeHeads.includes(h)) hits.push(f.code);
+                  // 防重複三查：① 現時狀態已轉 done ② 成片檔已比失敗時間新 ③ TELA 隊列已有同鏡 job
+                  const dupReason = checkDuplicate(branch, stage, group, queue);
+                  if (dupReason) {
+                    log(`· ${branch}／${STAGE_LABEL[stage]}（${scene}）：${codes.join(',')} ${dupReason} → 不重投（防重複）`);
+                  } else {
+                    let hits = [];
+                    if (activeHeads) {
+                      for (const f of group) {
+                        const it = queue.items.find((x) => x.code === f.code);
+                        const pf = it && it.promptFile;
+                        if (pf && fs.existsSync(pf)) {
+                          const h = head120(fs.readFileSync(pf, 'utf8'));
+                          if (activeHeads.includes(h)) hits.push(f.code);
+                        }
                       }
                     }
-                  }
-                  if (hits.length) {
-                    log(`· ${branch}／${STAGE_LABEL[stage]}：${hits.join(',')} 已在 TELA 隊列有同鏡 job → 不重投（防重複）`);
-                  } else if (DRY) {
-                    log(`[dry-run] 會重投 ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')}（第 ${rec.n + 1} 次／${limitLabel()}）`);
-                  } else {
-                    try {
-                      const { cmdFile, logFile } = submit(branch, stage, ['--code', codes.join(','), '--force'], codes.join('-'));
-                      rec.n += 1; rec.lastAt = new Date().toISOString(); rec.cmdFile = cmdFile; rec.logFile = logFile;
-                      state.branches[branch].attempts[sig] = rec;
-                      writeJsonAtomic(STATE_FILE, state);
-                      acted += 1;
-                      log(`→ 重投 ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')}（第 ${rec.n} 次／${limitLabel()}）｜${path.basename(cmdFile)}`);
-                    } catch (e) {
-                      log(`！重投失敗 ${branch}／${STAGE_LABEL[stage]}：${e.message}`);
+                    if (hits.length) {
+                      log(`· ${branch}／${STAGE_LABEL[stage]}：${hits.join(',')} 已在 TELA 隊列有同鏡 job → 不重投（防重複）`);
+                    } else if (DRY) {
+                      log(`[dry-run] 會重投 ${branch}／${STAGE_LABEL[stage]}（${scene}）：${codes.join(',')}（第 ${rec.n + 1} 次／${limitLabel()}）`);
+                    } else {
+                      try {
+                        const { cmdFile, logFile } = submit(branch, stage, ['--code', codes.join(','), '--force', '--scene', scene], `${scene}-${codes.join('-')}`);
+                        rec.n += 1; rec.lastAt = new Date().toISOString(); rec.cmdFile = cmdFile; rec.logFile = logFile;
+                        state.branches[branch].attempts[sig] = rec;
+                        writeJsonAtomic(STATE_FILE, state);
+                        acted += 1;
+                        log(`→ 重投 ${branch}／${STAGE_LABEL[stage]}（${scene}）：${codes.length} 鏡合成同一個任務 ${codes.join(',')}（第 ${rec.n} 次／${limitLabel()}）｜${path.basename(cmdFile)}`);
+                      } catch (e) {
+                        log(`！重投失敗 ${branch}／${STAGE_LABEL[stage]}：${e.message}`);
+                      }
                     }
                   }
                 }
