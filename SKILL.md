@@ -732,6 +732,20 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 
 ---
 
+## 2027-01-01 用戶鐵律｜流程修改（v2.9.1）：劇本審計版／一采等「通過」；二采／超分／T-009 全自動；最終預覽一次過發兩支帶鏡號副本；「通過／交付／成片」→ 發乾淨冇鏡號母版
+
+用戶 2027-01-01 原話：「流程剧本审计版和一采需要我发送通过才进行的……我需要把二采和超分改为自动进行下一步，即二采完成后不需要等我通过，直接如果审计全 pass 的情况下直接进行超分，超分也是全审计全 pass 的情况下直接进行下一步，进行 BGM 文案封面等处理，然后最后发送超分和带 BGM 的有审计号，副本封面等让我查看就可以了。然后我说通过交付或成片等，你就把完成的冇镜号版本发给我。」
+
+1. **只三個停等點（要等用戶明確回覆）**：① G 系列 Step 1Z 台詞審閱版（等「通過」）；② **Gate 1 一采**（等「通過」→ 才 `shotQueue --approve first`＋`gate.mjs record --gate first`）；③ **最終預覽交付**（等「通過／交付／成片」）。其餘一律唔停。
+2. **二采＝自動關卡**：Gate 1 通過後自動 `shotQueue --stage second --auto` → 逐鏡 T-008 → 有問題照重抽流程 → 全鏡 PASS → `shotConcat --stage second --segment all` → **唔發用戶、唔等「通過」、唔使 `--approve second`／`gate.mjs record --gate second`／`deliver --stage second`** → 同一輪直接 `shotQueue --stage upscale --auto`。
+3. **超分＝自動關卡**：唔使 `approvals.second`；全鏡 PASS → `shotConcat --stage upscale --segment all` → 寫 `T-008\gate\upscale\gateReport.md` → **唔單獨發用戶、唔等「通過」、唔使 `gate.mjs record --gate upscale`** → 同一輪直接 T-009 後期。
+4. **T-009 全自動**：按「2027-01-01 BGM 鐵律」代理自己調研、自己揀 B#（needsFallback 自己揀 L*／R*）、自己 approve；**唔停 BGM 試聽 Gate**；一路做到封面、文案＋Hashtag、報告。
+5. **最終預覽交付（一次過發）**：同一個 `<RichMediaCard>` 放兩支帶鏡號副本——超分 `T-007\delivery\master_upscale_labeled.mp4` ＋ 帶 BGM `T-009\final_master_labeled.mp4`；`present_files` 發 `T-008\gate\upscale\gateReport.md`＋`auditReport.html`＋`T-009\bgmCoverReport.md`＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`；正文貼繁簡文案＋Hashtag＋交付摘要；`gate.mjs deliver --stage upscale` ＋ `gate.mjs deliver --stage final`；**發完即停**，等「通過／交付／成片」或修改意見。
+6. **用戶講「通過／交付／成片」**（最終預覽後）→ `gate.mjs accept --folder "<branch>" --note "<用戶原文>"` → copy `<branch>\T-009\final_master.mp4` 到當前對話 `project_directory` → `<RichMediaCard>{"refs":[{"ref":"<project_directory>\\final_master.mp4","env_id":"<env_id>"}]}</RichMediaCard>`（本機路徑＋env_id；**唔用 aka.doubaocdn.com URL**）。**發嘅係乾淨冇鏡號母版，唔係 labeled 副本。**
+7. **相容**：舊 `approvals.second`／`gates.upscale` 只當 legacy；`gate.mjs record --gate second|upscale` 會拒絕（提示已改自動關卡，用 `gate.mjs verify --gate <stage>` 核對）；`gate.mjs verify --gate second|upscale` 改為自動核「全鏡 done＋T-008 PASS＋母版存在且唔早於最後鏡頭」；`gate.mjs status` 下一步建議已按新流程。`continueWatch` 見最終預覽已交付（`deliveryState.json` `deliveries.final` sha 對得上）就唔再發「继续」。
+
+---
+
 ## 2027-01-01 用戶鐵律｜BGM 由代理自己決定（聲音優化 Spotting＋卡點）＋素材庫 L*／AI R* 由代理揀，唔使等用戶逐首揀
 
 1. **用戶明講「B 用不了／你直接在素材庫找／BGM 可以全部用 AI 生成／你自己決定幾時有 BGM／要卡點 BGM 配合劇情／你配畀我唔係我決定」時，代理即刻自己拍板，唔使再停等用戶揀 B#／L#／R#**：素材庫替換（`apply-choice`）同 AI 同風格替換（`apply-ai`）两条路都得，由代理按貼合度／卡點可控性揀；揀好用 `bgmLibrary.py --stage apply-choice` 或 `--stage apply-ai` 套用 → `bgmResearch.py --stage previews` → `--stage approve --choice <B#> --userReply "<用戶原話>"` → `bgmCompose.py` → 合成 → 混音 → 母帶 → 成片交付。用到素材庫 L*（CC BY 4.0 等）時必須保留 attribution 寫入 `bgmCoverReport.md`、文案／片尾。
