@@ -264,14 +264,13 @@ function printStatus() {
     } else {
       line(`  master_${stage}.mp4：不存在`);
     }
-    if (stage === 'first' || stage === 'second') {
-      const a = state.approvals?.[stage];
-      const v = verifyGate(state, gates, stage);
-      line(`  Gate 確認：${a ? `已記錄 ${a.approvedAt}｜note="${String(a.note || '').slice(0, 60)}"` : '未記錄'}｜驗證：${v.ok ? 'OK' : `失效（${v.reason}）`}`);
+    if (stage === 'first') {
+      const a = state.approvals?.first;
+      const v = verifyGate(state, gates, 'first');
+      line(`  Gate 1 確認（人工 Gate）：${a ? `已記錄 ${a.approvedAt}｜note="${String(a.note || '').slice(0, 60)}"` : '未記錄（等用戶回覆「通過」）'}｜驗證：${v.ok ? 'OK' : `未通過（${v.reason}）`}`);
     } else {
-      const g = gates.gates?.upscale;
-      const v = verifyGate(state, gates, 'upscale');
-      line(`  Gate 3 確認（gateApprovals.json）：${g ? `已記錄 ${g.approvedAt}｜note="${String(g.note || '').slice(0, 60)}"` : '未記錄'}｜驗證：${v.ok ? 'OK' : `未通過（${v.reason}）`}`);
+      const v = verifyGate(state, gates, stage);
+      line(`  自動關卡（免人工確認）：${v.ok ? '✅ 通過（全鏡 T-008 PASS＋母版已合成）' : `未通過（${v.reason}）`}`);
     }
     if (existsSync(master)) line(`  ${deliveryLine(stage)}`);
   }
