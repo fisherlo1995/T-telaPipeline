@@ -70,7 +70,7 @@ function liveResumeProc(convId) {
     return out || null;
   } catch { return null; }
 }
-// 向分支原對話發一次純「继续」（同 continueWatch 相同：VBS 隱藏背景 → cmd → node run.cjs → doubao CLI --resume）
+// 向分支原對話發一次純「继续」（同 continueWatch 相同：VBS(UTF-16LE) 隱藏背景 → cmd → node run.cjs → doubao CLI --resume）
 function sendContinueToConversation(branch, cfg) {
   const convId = String(cfg.conversationId || '').replace(/[^0-9]/g, '');
   if (!convId) return { ok: false, reason: 'conversationId 空白' };
@@ -85,15 +85,20 @@ function sendContinueToConversation(branch, cfg) {
   fs.mkdirSync(bgDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[^0-9A-Za-z]/g, '');
   const logFile = path.join(bgDir, `auto-retry-continue-${convId}-${stamp}.log`);
-  const cmdFile = path.join(bgDir, `auto-retry-continue-${convId}-${stamp}.cmd`);
+  // 2027-01-01 修：之前寫 .cmd（UTF-8）→ cmd.exe 用 OEM(GBK) 讀，中文 prompt 變「缁х画」乱码。
+  // 改用 continueWatch 同款：VBS 用 UTF-16LE + BOM 寫，WScript.Shell.Run 傳 Unicode 命令列 → cmd /d /s /c → node。
+  const vbsFile = path.join(STATE_DIR, `auto-retry-launch-${process.pid}-${Date.now()}.vbs`);
   const q = (s) => `"${String(s).replace(/"/g, '')}"`;
-  const cliLine = [q(process.execPath), q(cliEntry()), ...cliArgs.map(q)].join(' ');
+  const cmdline = [q(process.execPath), q(cliEntry()), ...cliArgs.map(q)].join(' ') + ` >> ${q(logFile)} 2>&1`;
   const wd = cfg.workdir && fs.existsSync(cfg.workdir) ? cfg.workdir : ROOT;
   try { fs.writeFileSync(logFile, `[autoRetry ${new Date().toISOString()}] SEND continue -> conv ${convId}\r\n`); } catch {}
-  const body = ['@echo off', 'cd /d "' + wd + '"', `${cliLine} >> "${logFile}" 2>&1`, ''].join('\r\n');
-  fs.writeFileSync(cmdFile, body);
-  execFileSync('wscript.exe', ['//B', '//Nologo', LAUNCH_VBS, cmdFile], { windowsHide: true, timeout: 20000 });
-  return { ok: true, cmdFile, logFile, convId, prompt };
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  const vbs = 'Set sh = CreateObject("WScript.Shell")\r\n'
+    + `sh.CurrentDirectory = "${String(wd).replace(/"/g, '')}"\r\n`
+    + 'sh.Run "' + (`cmd.exe /d /s /c "${cmdline}"`).replace(/"/g, '""') + '", 0, False\r\n';
+  fs.writeFileSync(vbsFile, '\ufeff' + vbs, 'utf16le');
+  execFileSync('wscript.exe', ['//B', '//Nologo', vbsFile], { windowsHide: true, timeout: 20000 });
+  return { ok: true, cmdFile: vbsFile, logFile, convId, prompt };
 }
 // 停手（重投 N 次仍 failed）→ 必須在原對話發一次「继续」；同一失敗 job 只發一次，發送失敗／原對話忙就下輪再試。
 function stopAndNotifyContinue(branch, rec, label, jobKey) {
