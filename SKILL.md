@@ -530,18 +530,19 @@ node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage up
 
 ### Step 8 — 完成回報
 
-列出：各階段結果（一采／二采／超分 PASS 數、Gate 記錄時間）、母版路徑、T-008 審計報告連結、T-009 產物（`bgmCoverReport.md`、最終母版、封面）、Projects 同步 commit。若有未完成或限制（未混 BGM、無 ASR 等）如實寫明。
+用戶最終講「通過／交付／成片」→ `gate.mjs accept` → 發乾淨冇鏡號 `T-009\final_master.mp4`（本機路徑＋env_id RichMediaCard）之後嘅完成回報列出：各階段結果（一采／二采／超分 PASS 數、Gate 1 記錄時間、最終預覽交付時間、`userApproved.note`）、母版路徑（`T-009\final_master.mp4`）、T-008 審計報告連結、T-009 產物（`bgmCoverReport.md`、封面、文案）、Projects 同步 commit。若有未完成或限制（未混 BGM、無 ASR 等）如實寫明。
 
-## Gate 發送／等待協議（摘要，完整見 `references/gate-protocol.md`）
+## Gate 發送／等待協議（摘要，完整見 `references/gate-protocol.md`；**2027-01-01 新流程：只有 Step 1Z／Gate 1／最終預覽三個停等點，二采／超分／T-009 全自動**）
 
-- **MP4**（在最終回覆文字中）：
-  `<RichMediaCard>{"refs":["E:\\projects\\<productSlug>\\<videoSlug>\\T-007\\master_first.mp4"]}</RichMediaCard>`
-  （JSON 內 Windows 反斜線要寫成 `\\`；只放這一個媒體；不可與 present_files 重複交付同一檔。）
-- **報告（必發，唔可以只發 MP4）**：用 `present_files` 工具發 `gateReport.md`（必發）＋代表逐鏡 `auditReport.html`（1–3 份）；Step 1Z 發逐鏡台詞表；完整成片發 `bgmCoverReport.md`＋`coverSheet.jpg`／主封面。**對話正文亦要寫「交付摘要」**：Gate 名／階段、N/N PASS、逐鏡 verdict、已修／遺留問題、限制（未跑 ASR 等如實寫）、母版規格（幀／秒／MB／sha256 前 8 位）、下一步。
-- **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|second|upscale|final|review> --url "<FileBatchUpload URL>"`（寫 `T-007\deliveryState.json`，記 sha256／時間／URL，狀態＝等用戶回覆）。
-- **Gate 話術**：講明 Gate 名稱、哪個階段、N/N 鏡 PASS、帶鏡號副本檔名（`master_*_labeled.mp4`／`final_master_labeled.mp4`）／幀數／時長／大小、報告摘要（S0/S1 數、已修復問題）、以及「**已發送帶鏡號副本（畫面左上角已標鏡號），等你回覆『通過』或修改意見；回覆『通過』才會 `--approve`／`record` 並進入下一階段**」。
-- **交付即停**：發完＋`gate.mjs deliver` 後立即結束該回覆等待；**未收到明確「通過」前不得執行 approve／record，不得開始下一階段，不得喺同一輪繼續輪詢或生成**。
-- **對話續跑**：下一輪（用戶回覆後）第一件事 `gate.mjs status --folder "<branch>"`，由磁盤狀態＋交付記錄接續；唔靠聊天記憶（豆包會話約 2 小時上限）。`status` 顯示「舊交付已失效」＝母版已變，要重新合成、重新發送、重新 `deliver`。
+- **MP4**（在最終回覆文字中；帶鏡號副本，畫面左上角已標鏡號）：
+  `<RichMediaCard>{"refs":["<FileBatchUpload URL 或本機路徑>"]}</RichMediaCard>`
+  （JSON 內 Windows 反斜線要寫成 `\\`；最終預覽＝同一個 tag 放兩支：超分 `master_upscale_labeled.mp4`＋帶 BGM `final_master_labeled.mp4`；不可與 present_files 重複交付同一檔。）
+- **報告（必發，唔可以只發 MP4）**：用 `present_files` 工具發 `gateReport.md`（必發）＋代表逐鏡 `auditReport.html`（1–3 份）；Step 1Z 發逐鏡台詞表；最終預覽發 `T-008\gate\upscale\gateReport.md`＋`T-009\bgmCoverReport.md`＋`coverSheet.jpg`／主封面＋`caption.md`／`hashtags.json`。**對話正文亦要寫「交付摘要」**：Gate 名／階段、N/N PASS、逐鏡 verdict、已修／遺留問題、限制（未跑 ASR 等如實寫）、母版規格（幀／秒／MB／sha256 前 8 位）、下一步。
+- **記錄交付**：`node skills\T-telaPipeline\scripts\gate.mjs deliver --folder "<branch>" --stage <first|upscale|final|review> --url "<URL>" [--reports "…"]`（寫 `T-007\deliveryState.json`，記 sha256／時間／URL，狀態＝等用戶回覆；`--stage second` 只作舊項目相容，新流程唔用）。最終預覽要分別 `deliver --stage upscale`（超分帶鏡號副本）同 `deliver --stage final`（帶 BGM 帶鏡號副本）。
+- **Gate 話術**：講明 Gate 名稱、哪個階段、N/N 鏡 PASS、帶鏡號副本檔名（`master_first_labeled.mp4`／最終預覽 `master_upscale_labeled.mp4`＋`final_master_labeled.mp4`）／幀數／時長／大小、報告摘要（S0/S1 數、已修復問題）、以及「**已發送帶鏡號副本（畫面左上角已標鏡號），等你回覆『通過』或修改意見；回覆『通過』才會……**」（Gate 1 → `--approve first`＋`record --gate first` 然後二采／超分／T-009 全自動；最終預覽 → `gate.mjs accept` 然後發乾淨冇鏡號 `final_master.mp4`）。
+- **交付即停（只限三個停等點）**：Step 1Z 台詞審閱版、Gate 1 一采、最終預覽——發完＋`gate.mjs deliver` 後立即結束該回覆等待；**未收到明確「通過」前不得執行 approve／record／accept，不得開始下一階段**。**二采、超分、T-009 唔係停等點**：全 PASS → 合成 → 直接下一階段，唔准停喺度等用戶。
+- **二采／超分／T-009 全自動**：Gate 1 通過後同一輪（或 autoFinish／continueWatch 接力）一直做到最終預覽交付為止；二采/超分毋須 `gate.mjs record`／「通過」；`gate.mjs verify --gate second|upscale` 只係自動核對（全鏡 done＋T-008 PASS＋母版存在且唔早於最後鏡頭）。T-009 BGM 由代理按鐵律自選、唔停試聽 Gate。
+- **對話續跑**：下一輪（用戶回覆後）第一件事 `gate.mjs status --folder "<branch>"`，由磁盤狀態＋交付記錄接續；唔靠聊天記憶（豆包會話約 2 小時上限）。`status` 顯示「舊交付已失效」＝母版已變，要重新合成、重新交付（Gate 1 → 重發一采副本等「通過」；最終預覽 → 重發兩支副本＋封面＋報告）。`status` 亦會提示而家係邊個停等點、下一步係咩。
 
 ## 命令速查
 
