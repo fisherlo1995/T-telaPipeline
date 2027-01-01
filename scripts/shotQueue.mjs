@@ -4,12 +4,14 @@
 //   只保留 TELA 單次 storyboard ≤32 鏡硬上限（>32 鏡才按分鏡邊界平均切多段 A/B…）。段內 A1→第 1 分鏡、A2→第 2 分鏡…（各分鏡提示詞放入 Tela storyboard shots[]）。
 // - 一采：`--stage first --auto` 每段送 1 個多分鏡 job（Tela --shots 原生一次生成整段，saveShots 切回各鏡）→ 自動逐鏡 T-008 證據。
 // - 審計後問題鏡重抽：`--stage first --code A1,A7,A13 --force`（≥2 鏡）→ 合成**同一個** storyboard job 批量重抽（每鏡 chain:false 不接上一鏡），完成後按各鏡 frames 拆回獨立片段；單鏡或 --temporal 仍走原單鏡路徑。
-// - 人工確認 Gate（不可自動跳過）：
-//   一采全部 PASS → shotConcat --stage first --segment all 合成 master_first.mp4 → 發用戶確認 → 用戶確認後 --approve first --note "…"
-//   → 才可 `--stage second --auto`（每段 1 個整段 canvas 二采 job，來源=段一采母版 A_first.mp4）→ 逐鏡審計 → 問題鏡 `--stage second --code … --force`
-//   → 二采全部 PASS → shotConcat --stage second --segment all 合成 master_second.mp4 → 發用戶審批 → 用戶說通過後 --approve second --note "…"
-//   → 才可 `--stage upscale --auto`（每段 1 個整段超分 job，來源=段二采母版 A_second.mp4）→ 逐鏡審計 → 問題鏡 `--stage upscale --code … --force`。
-// - 一采「單鏡重抽」（2026-12-24 用戶規則「一采一改」）：不清空全片二采／超分——保留其他鏡已通過的下游，只清被改該鏡的 second／upscale（舊版入 history），重拼母版即可。
+// - 人工／自動 Gate（2027-01-01 用戶新流程 v2.9.1；取代舊「三個人工 Gate」）：
+//   【人工 Gate 1｜一采】一采全部 PASS → shotConcat --stage first --segment all 合成 master_first.mp4 → 發用戶（帶鏡號副本）→ 用戶回覆「通過」後 --approve first --note "…" → 才可 `--stage second --auto`
+//   【自動｜二采】`--stage second --auto`（每段 1 個整段 canvas 二采 job，來源=段一采母版 A_first.mp4）→ 逐鏡 T-008 審計 → 問題鏡 `--stage second --code … --force`
+//     → 二采全部 PASS → shotConcat --stage second --segment all 合成 master_second.mp4 → **唔使等用戶、唔使 --approve second** → 直接 `--stage upscale --auto`
+//   【自動｜超分】`--stage upscale --auto`（每段 1 個整段超分 job，來源=段二采母版 A_second.mp4）→ 逐鏡 T-008 審計 → 問題鏡 `--stage upscale --code … --force`
+//     → 超分全部 PASS → shotConcat --stage upscale --segment all 合成 master_upscale.mp4 → 直接做 T-009 後期（BGM／文案／封面）→ 最終預覽一次過發用戶（超分帶鏡號副本＋帶 BGM 帶鏡號副本＋封面）
+//   （舊項目相容：approvals.second 欄位仍可存在，但新流程唔再睇佢；--approve second 只保留舊流程用。）
+// - 一采「單鏡重抽」（2026-12-24 用戶規則「一采一改」）：不清空全片二采／超分——保留其他鏡已通過的下游，只清被改該鏡的 second／upscale（舊版入 history），重拼母版即可（要重新過 Gate 1）。
 // - 二采「單鏡重抽」同理（單鏡 lineage）：只清被改該鏡的 upscale，其他鏡已通過的超分保留；超分「單鏡重抽」只替換該鏡。
 // - 只有整段一采重跑（--stage first --auto --force）或整段二采重跑（--stage second --auto --force）才清空全片下游並撤銷相應確認。
 // 用法：
@@ -17,10 +19,9 @@
 //   node shotQueue.mjs --folder "<分支目錄>" --stage first --auto [--force] [--segment A]
 //   node shotQueue.mjs --folder "<分支目錄>" --stage first --code A5 --force
 //   node shotQueue.mjs --folder "<分支目錄>" --approve first --note "用戶確認一采整段"
-//   node shotQueue.mjs --folder "<分支目錄>" --stage second --auto
+//   node shotQueue.mjs --folder "<分支目錄>" --stage second --auto            （自動：Gate 1 通過＋一采全 PASS 即跑）
 //   node shotQueue.mjs --folder "<分支目錄>" --stage second --code A5 --force
-//   node shotQueue.mjs --folder "<分支目錄>" --approve second --note "用戶確認二采整段"
-//   node shotQueue.mjs --folder "<分支目錄>" --stage upscale --auto
+//   node shotQueue.mjs --folder "<分支目錄>" --stage upscale --auto           （自動：二采全 PASS 即跑，唔使等用戶通過）
 //   node shotQueue.mjs --folder "<分支目錄>" --stage upscale --code A5 --force
 //   node shotQueue.mjs --folder "<分支目錄>" --auditStatus
 import { spawn, spawnSync } from 'node:child_process';
