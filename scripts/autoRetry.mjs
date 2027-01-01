@@ -446,26 +446,138 @@ function submit(branch, stage, argsList, tag) {
 async function scan() {
   const state = loadState();
   const branches = discoverBranches();
-  const activeHeads = await activeJobPromptHeads();
+  const allJobs = await fetchAllJobs();
+  const activeHeads = activeJobPromptHeads(allJobs);
   let acted = 0;
   for (const branch of branches) {
     const queue = readJson(path.join(branch, 'T-007', 'shotQueue.json'));
     if (!queue) continue;
+    const branchState = (state.branches[branch] = state.branches[branch] || {});
+    branchState.attempts = branchState.attempts || {};
+    branchState.handledFailedJobs = branchState.handledFailedJobs || {};
+    const att = branchState.attempts;
+    const handledJobs = branchState.handledFailedJobs;
     for (const stage of STAGES) {
       cleanupDoneAttempts(branch, queue, stage, state);
+
+      // ── ⓪ 任務級失敗（plan ↔ failed job，補 shotQueue 逐鏡睇唔到嘅整批 rollback 失敗）──
+      const allTasks = failedBatchTasks(branch, stage, allJobs)
+        .filter((t) => !taskSuperseded(queue, stage, t.codes, t.atMs));
+      // 已全部 done 而且 job 已處理 → 清走 task 記錄（原對話修好後唔再阻住逐鏡處理）
+      for (const sig of Object.keys(att).filter((s) => s.startsWith(`task:${stage}:`))) {
+        const codes = (sig.split(':')[3] || '').split(',').filter(Boolean);
+        const hasPending = allTasks.some((t) => t.sig === sig && !handledJobs[t.jobId]);
+        const allDone = codes.length > 0 && codes.every((c) => {
+          const it = (Array.isArray(queue.items) ? queue.items : []).find((x) => x.code === c);
+          return it?.stages?.[stage]?.status === 'done';
+        });
+        if (!hasPending && allDone) {
+          delete att[sig];
+          if (!DRY) writeJsonAtomic(STATE_FILE, state);
+        }
+      }
+      const taskCovered = new Set();
+      for (const sig of Object.keys(att)) {
+        if (!sig.startsWith(`task:${stage}:`)) continue;
+        for (const c of (sig.split(':')[3] || '').split(',')) if (c) taskCovered.add(c);
+      }
+      for (const t of allTasks) for (const c of t.codes) taskCovered.add(c);
+
       const { failed, busy } = failedCodes(queue, stage);
       const segInfo = failedSegments(queue, stage);
       if (segInfo.skipped.length) log(`· ${branch}／${STAGE_LABEL[stage]}：段 ${segInfo.skipped.join('、')} 標 failed 但同段已有鏡 done（自訂子鏡／人工流程）→ 唔自動覆寫`);
       if (busy || segInfo.busy) continue;
-      if (!failed.length && !segInfo.failed.length) continue;
+      const pendingTasks = allTasks.filter((t) => !handledJobs[t.jobId]);
+      if (!failed.length && !segInfo.failed.length && !pendingTasks.length) continue;
       const procs = activeProcesses(branch);
-      if (procs.length) { log(`· ${branch}／${STAGE_LABEL[stage]}：有 ${failed.length + segInfo.failed.length} 項 failed，但仍有生成進程（${procs.map((p) => p.pid).join(',')}）→ 等`); continue; }
+      if (procs.length) { log(`· ${branch}／${STAGE_LABEL[stage]}：有 ${failed.length + segInfo.failed.length + pendingTasks.length} 項 failed，但仍有生成進程（${procs.map((p) => p.pid).join(',')}）→ 等`); continue; }
+
+      let taskActed = false;
+      if (pendingTasks.length) {
+        const groups = new Map();
+        for (const t of pendingTasks) {
+          const arr = groups.get(t.sig) || [];
+          arr.push(t);
+          groups.set(t.sig, arr);
+        }
+        for (const [sig, arr] of groups) {
+          const scene = arr[0].scene;
+          const codes = arr[0].codes;
+          const sorted = [...arr].sort((a, b) => a.atMs - b.atMs);
+          const latest = sorted[sorted.length - 1];
+          const jobKey = `${latest.jobId}@${latest.at || ''}`;
+          let rec = att[sig] || { n: 0, lastAt: null };
+          // 原對話手動重投後再失敗（新 jobId／時間）＝新一輪失敗 → 清零再計
+          if (rec.stopNotifiedAt && rec.stopJobKey !== jobKey) {
+            rec = { n: 0, lastAt: null };
+            att[sig] = rec;
+            if (!DRY) writeJsonAtomic(STATE_FILE, state);
+          }
+          const markHandled = (action) => {
+            for (const t of arr) handledJobs[t.jobId] = { sig, at: new Date().toISOString(), action };
+          };
+          const gate = stageGateReason(branch, queue, stage);
+          if (gate) { log(`· ${branch}／${STAGE_LABEL[stage]}：失敗任務 ${codes.length} 鏡（${scene}）${gate} → 唔重投`); continue; }
+          if (stage !== 'first') {
+            const prev = stage === 'second' ? 'first' : 'second';
+            if (!codes.every((c) => itemPrevStageReady(branch, queue, c, stage))) {
+              log(`· ${branch}／${STAGE_LABEL[stage]}：失敗任務 ${codes.length} 鏡（${scene}）${STAGE_LABEL[prev]}未全數完成／未 PASS → 唔重投（交原對話處理）`);
+              continue;
+            }
+          }
+          if (MAX_ATTEMPTS > 0 && rec.n >= MAX_ATTEMPTS) {
+            const res = stopAndNotifyContinue(branch, rec, `${branch}／${STAGE_LABEL[stage]} 失敗任務（${scene}，${codes.length} 鏡）：${codes.join(',')}`, jobKey);
+            if (res === 'notified') {
+              att[sig] = rec;
+              markHandled('stopped-notified');
+              writeJsonAtomic(STATE_FILE, state);
+              acted += 1;
+              taskActed = true;
+            } else if (res === 'already') {
+              att[sig] = rec;
+              markHandled('stopped-notified');
+              writeJsonAtomic(STATE_FILE, state);
+              log(`· ${branch}／${STAGE_LABEL[stage]}：失敗任務 ${codes.length} 鏡（${scene}）已停手並已通知原對話（${rec.stopNotifiedAt}）→ 唔再重投`);
+            }
+            continue;
+          }
+          const ageSec = latest.atMs ? Math.round((Date.now() - latest.atMs) / 1000) : Infinity;
+          if (ageSec < QUIET_SEC) {
+            log(`· ${branch}／${STAGE_LABEL[stage]}：失敗任務 ${codes.length} 鏡（${scene}）${ageSec}s 前剛失敗 → 等（門檻 ${QUIET_SEC}s）`);
+            continue;
+          }
+          if (activeHeads && activeHeads.includes(head120(latest.firstPrompt))) {
+            log(`· ${branch}／${STAGE_LABEL[stage]}：失敗任務 ${codes.length} 鏡（${scene}）已在 TELA 隊列有同提示詞 job → 不重投（防重複）`);
+            continue;
+          }
+          if (DRY) {
+            log(`[dry-run] 會重投失敗任務 ${branch}／${STAGE_LABEL[stage]}（${scene}）：${codes.length} 鏡 ${codes.join(',')}（第 ${rec.n + 1} 次／${limitLabel()}）`);
+            continue;
+          }
+          try {
+            const { cmdFile, logFile } = submit(branch, stage, ['--code', codes.join(','), '--force', '--scene', scene], codes.join('-'));
+            rec.n += 1; rec.lastAt = new Date().toISOString(); rec.cmdFile = cmdFile; rec.logFile = logFile;
+            att[sig] = rec;
+            markHandled('retried');
+            writeJsonAtomic(STATE_FILE, state);
+            acted += 1;
+            taskActed = true;
+            log(`→ 重投失敗任務 ${branch}／${STAGE_LABEL[stage]}（${scene}）：${codes.length} 鏡 ${codes.join(',')}（第 ${rec.n} 次／${limitLabel()}）｜${path.basename(cmdFile)}`);
+          } catch (e) {
+            log(`！重投失敗任務 ${branch}／${STAGE_LABEL[stage]}：${codes.join(',')} ${e.message}`);
+          }
+        }
+      }
+      if (taskActed) continue; // 等背景 shotQueue 更新狀態，唔好同場再逐鏡重投
 
       // ── ① 逐鏡 stage failed → shotQueue --stage <stage> --code ... --force ──
-      if (failed.length) {
+      const itemFailed = failed.filter((f) => !taskCovered.has(f.code));
+      const coveredFailed = failed.filter((f) => taskCovered.has(f.code));
+      if (coveredFailed.length) log(`· ${branch}／${STAGE_LABEL[stage]}：${coveredFailed.map((f) => f.code).join(',')} 屬失敗合併任務 → 交任務級處理，唔逐鏡重投`);
+      if (itemFailed.length) {
         const retryable = [];
         const blocked = [];
-        for (const f of failed) {
+        for (const f of itemFailed) {
           if (itemPrevStageReady(branch, queue, f.code, stage)) retryable.push(f);
           else blocked.push(f);
         }
@@ -482,7 +594,6 @@ async function scan() {
             } else {
               const codes = retryable.map((f) => f.code).sort();
               const sig = `${stage}:${codes.join(',')}`;
-              const att = ((state.branches[branch] = state.branches[branch] || {}).attempts = state.branches[branch].attempts || {});
               let rec = att[sig] || { n: 0, lastAt: null };
               const curJobKey = failedJobKey(retryable);
               // 原對話手動重投後再失敗（jobId／時間變咗）＝新一輪失敗 → 重新計次，再畀 2 次自動重投
