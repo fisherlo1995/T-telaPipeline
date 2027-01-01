@@ -27,6 +27,8 @@ metadata:
 
 # T-telaPipeline（T-007）
 
+> **2027-01-01 新流程覆寫（v2.9.1｜優先於下文舊字句）**：**Gate 1 一采**仍然等用戶明確「通過」（一采全鏡 T-008 PASS → `shotConcat --stage first --segment all` → 發帶鏡號副本＋`gateReport.md` → 用戶「通過」→ `shotQueue --approve first` → `gate.mjs record --gate first`）。**通過後二采、超分＝自動關卡、唔使等用戶**：`shotQueue --stage second --auto` → 逐鏡 T-008 全 PASS → `shotConcat --stage second --segment all` → 同一輪直接 `shotQueue --stage upscale --auto` → 逐鏡 T-008 全 PASS → `shotConcat --stage upscale --segment all` → 直接 T-009 → 最終預覽交付。**唔准停喺二采／超分等用戶，唔使 `--approve second`、唔使 `gate.mjs record --gate second|upscale`、唔使 `deliver --stage second`**。`shotQueue.json approvals.second` 只當 legacy；`stageAutoReady('second')` 要 Gate 1 有效＋一采全 PASS，`stageAutoReady('upscale')` 只要二采全 PASS。重抽 lineage（單鏡只清該鏡下游）不變。
+
 > **共用 TELA 隊列鐵則（2026-12-26 用戶定，不可違反）**：TELA WebUI（127.0.0.1:3002）係全機所有項目／session 共用嘅唯一隊列。所有生成（一采、單鏡重抽、二采、超分、試片）只准經正常渠道提交（`telaGenerate.mjs`／`shotQueue.mjs`／`generateRefAsset.mjs` 的 `POST /api/jobs`）並按先來後到排隊，只可以輪詢自己提交嘅 job；**禁止**：① 呼叫 `/api/jobs/:id/cancel` 取消任何 running／queued job（包括自己嘅排隊 job；要放棄只可以唔等佢）；② `DELETE /api/jobs/:id` 或改寫 TELA `server\data`／`outputs`；③ 直連常駐 `tela serve` 8765（`/v1/videos`、`/free` 等）繞過 3002 隊列插隊；④ `taskkill`／`Stop-Process`／`pkill` 或重啟 TELA server／serve 進程；⑤ 改 TELA 設定（`/api/system/*`、`/api/config`、`/api/models/init-dir`）。隊列被佔用只可以等，唔可以清隊。改技能腳本後必須跑 `node skills\T-telaPipeline\scripts\telaQueueGuard.mjs` PASS 才可交付（見「共用 TELA 隊列安全」）。
 
 
