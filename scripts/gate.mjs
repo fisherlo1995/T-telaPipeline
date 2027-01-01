@@ -1,22 +1,31 @@
 #!/usr/bin/env node
-// gate.mjs — T-telaPipeline 三個人工 Gate（一采／二采／超分）的記錄與驗證。
+// gate.mjs — T-telaPipeline 的交付記錄與關卡驗證。
+// 2027-01-01 用戶新流程（v2.9.1）：
+//   - 只有兩個要等用戶「通過」的人工 Gate：① G 系列 Step 1Z 劇本審計版（deliver --stage review）② Gate 1 一采（approvals.first，gate.mjs record --gate first）。
+//   - 二采／超分改為「自動關卡」：全鏡 T-008 PASS ＋ 母版存在且唔早於最後鏡頭 → 即刻自動接落去（唔使等用戶通過）：
+//       二采全 PASS → shotConcat second → 直接 shotQueue --stage upscale --auto
+//       超分全 PASS → shotConcat upscale → 直接 T-009 後期（BGM／文案／封面；代理自己揀 BGM，唔停 BGM 試聽 Gate）
+//   - 最終預覽交付（一次過發）：超分帶鏡號副本 master_upscale_labeled.mp4 ＋ 帶 BGM 帶鏡號副本 T-009\final_master_labeled.mp4 ＋ 封面＋報告 → deliver --stage upscale ＋ deliver --stage final → 發完即停。
+//   - 用戶回覆「通過／交付／成片」→ `gate.mjs accept --note "<原文>"` → 發乾淨冇鏡號母版 T-009\final_master.mp4。
 // 只讀 shotQueue.json 與 master_*.mp4，額外把 Gate 證據寫到 <分支目錄>/T-007/gateApprovals.json；
 // 不改動 T-007／T-008／T-009 任何原始腳本與輸出目錄。
 //
 // 用法（cwd 不限）：
 //   node skills/T-telaPipeline/scripts/gate.mjs status --folder "<分支目錄>"
-//   node skills/T-telaPipeline/scripts/gate.mjs record --folder "<分支目錄>" --gate first|second|upscale --note "<用戶確認原文>"
-//   node skills/T-telaPipeline/scripts/gate.mjs verify --folder "<分支目錄>" --gate first|second|upscale|all
-//   node skills/T-telaPipeline/scripts/gate.mjs revoke --folder "<分支目錄>" --gate upscale
-//   node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "<分支目錄>" --stage first|second|upscale|final|review --url "<FileBatchUpload URL>" --reports "<報告1>|<報告2>" [--note "…"]
+//   node skills/T-telaPipeline/scripts/gate.mjs record --folder "<分支目錄>" --gate first --note "<用戶確認原文>"   （只 first 係人工 Gate）
+//   node skills/T-telaPipeline/scripts/gate.mjs verify --folder "<分支目錄>" --gate first|second|upscale|all        （second／upscale＝自動關卡驗證）
+//   node skills/T-telaPipeline/scripts/gate.mjs accept --folder "<分支目錄>" --note "<用戶原文>"                     （用戶講「通過／交付／成片」後記錄，之後發乾淨冇鏡號 final_master.mp4）
+//   node skills/T-telaPipeline/scripts/gate.mjs revoke --folder "<分支目錄>" --gate first
+//   node skills/T-telaPipeline/scripts/gate.mjs deliver --folder "<分支目錄>" --stage first|upscale|final|review [--stage second 舊項目相容] --url "<FileBatchUpload URL>" --reports "<報告1>|<報告2>" [--note "…"]
 //   （deliver＝記錄「該母版已用 RichMediaCard 發給用戶、等用戶回覆」到 T-007/deliveryState.json；交付即停、等用戶回覆先繼續）
 //   （2026-12-30 用戶定：所有交付都用帶鏡號審閱副本——deliver 自動經 shotLabelPreview.mjs 生成／核對並記錄 displayFile／displaySha256；
 //     FileBatchUpload／RichMediaCard 必須上傳 displayFile（master_*_labeled.mp4／final_master_labeled.mp4），母版 keep 乾淨。）
 //
 // 規則：
-//   - first／second 的權威記錄是 shotQueue.json 的 approvals.first／approvals.second（由 shotQueue.mjs --approve 寫入）；record 只是把其鏡像到 gateApprovals.json。
-//   - upscale 沒有 shotQueue --approve（只支援 first|second），所以 Gate 3 由本檔 gateApprovals.json 的 gates.upscale 記錄（含 master_upscale.mp4 的 SHA-256、shotDigest、當時的 approvals.second.masterSha256）。
-//   - verify 會比對現時檔案：任何一采／二采／超分改動或母版重新合成 → 舊確認自動作廢。
+//   - first 的權威記錄是 shotQueue.json 的 approvals.first（由 shotQueue.mjs --approve first 寫入）；record 只是把其鏡像到 gateApprovals.json。
+//   - second／upscale 已唔再需要 approvals／gateApprovals 記錄：verify 直接核「全鏡 done + T-008 PASS + 母版存在且唔早於最後鏡頭」。
+//     （舊項目若仍有 approvals.second／gates.upscale，只作歷史，唔再參與放行。）
+//   - verify 會比對現時檔案：任何一采改動或母版重新合成 → 舊確認自動作廢。
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
