@@ -442,18 +442,17 @@ node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage up
      py -3 skills\T-telaPipeline\scripts\bgmResearch.py --stage previews --folder "<branch>"
      ```
      → 檢查每個候選有完整 MP3、實際 MP3 音訊、長度 ≥ max(8 秒, 影片長度)、≥4 個且 sha256 互不重複；通過寫 `T-009\bgmPreviewManifest.json`、`bgmResearch.md`，`status=awaiting_approval`；**exit 0 仍不可合成**。
-   - **必須用 `present_files` 把全部 ≥4 個原始 B 候選 MP3 逐個發到對話中**（每個檔案一個 artifact，名稱如 `B1_<曲名>.mp3`），不可只貼路徑／JSON 或只發 1 個。**先不要理版權、不要先搜素材庫、不要先發 AI 替換；先只發 B1..Bn。** 文字逐個列 B1／B2／B3／B4：熱門趨勢／風格／BPM／為何符合本片／`previewNote`／檔案名；最後請用戶明確回覆選定哪個（例：「選 B2」）。**發完即停下等待用戶回覆**；用戶未明確回覆前，不得執行 `--stage approve`、`apply-choice`、`apply-ai`、`bgmCompose.py`、`text_to_music` 正式合成、`synthBgm.py` 或 `mixBgm.py`。
-   - 收到用戶明確回覆選定 `B#` 後，**先跑版權檢查**：
+   - **2027-01-01 新流程（唔停試聽 Gate；唔使 `present_files` 發 MP3 畀用戶、唔使等用戶揀）**：`previews` exit 0 後，代理按貼合度／卡點可控性自己揀最合嘅 `B#`（記低理由，之後寫入 `bgmCoverReport.md` 同 `bgmResearch.md`），直接跑版權檢查：
      ```powershell
      py -3 skills\T-telaPipeline\scripts\bgmLibrary.py --stage selected-status --folder "<branch>" --choice B#
      ```
-     - **exit 0（已確認版權）**：直接跳去下面 approve；**不要**做第 2.5 步素材庫搜尋。
-     - **exit 3（needsFallback：所選 B 有版權／未確認授權）**：做第 2.5 步：先只針對 B# 搜素材庫 L* 並發用戶選；只有素材庫完全冇結果或用戶回覆 L* 唔合適／要求再試，才 AI 生成 R* 再發用戶選；選 L 用 `apply-choice`、選 AI 用 `apply-ai` → 重跑 `bgmResearch.py --stage previews`；等用戶明確選定替換。
-   - 版權檢查通過／替換已套用後，若所選候選與 `selection.decisions` 原本不同，先把 decisions 的 `candidateId`、`targetBpm`、`styleBrief`、`promptStyleEn`、`whyChosen` 改成用戶選定候選；然後跑：
+     - **exit 0（已確認版權）**：直接去 approve；**不要**做第 2.5 步素材庫搜尋。
+     - **exit 3（needsFallback：所選 B 有版權／未確認授權）**：做第 2.5 步，但**代理自己揀**：素材庫 L*（`apply-choice`）或 AI 生成 R*（`apply-ai`）兩條路自己揀一條套用 → 重跑 `bgmResearch.py --stage previews` → 去 approve。唔使發用戶、唔使等回覆。
+   - 版權檢查通過／替換已套用後，若所選候選與 `selection.decisions` 原本不同，先把 decisions 的 `candidateId`、`targetBpm`、`styleBrief`、`promptStyleEn`、`whyChosen` 改成所選候選；然後跑：
      ```powershell
-     py -3 skills\T-telaPipeline\scripts\bgmResearch.py --stage approve --folder "<branch>" --choice <用戶選的ID或B#> --userReply "<用戶原文>"
+     py -3 skills\T-telaPipeline\scripts\bgmResearch.py --stage approve --folder "<branch>" --choice <所選ID或B#> --userReply "<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>"
      ```
-     exit 0 後 `status=approved`、`userApproval.approved=true`（記錄 `approvedCandidateIds`／`approvedAt`／`userReply`），才可繼續第 4 步及之後。
+     exit 0 後 `status=approved`、`userApproval.approved=true`，才可繼續第 4 步及之後。
 4. **配樂總綱與 Cue 提示詞（電影級配樂；`bgmCompose.py` 強制驗證用戶已批准）**：
    ```powershell
    py -3 skills\T-telaPipeline\scripts\bgmCompose.py --folder "<branch>" --theme "<片名／主題>"
