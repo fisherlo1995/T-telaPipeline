@@ -1,5 +1,7 @@
 # T-007 參數、選項與指令範例（完整參考）
 
+> **2027-01-01 新流程覆寫（v2.9.1）**：`shotQueue --approve` 新流程只用 `--approve first`（Gate 1 一采，等用戶「通過」後）。**二采、超分＝自動關卡**：`shotQueue --stage second --auto` → 全鏡 T-008 PASS → `shotConcat --stage second --segment all` → 直接 `shotQueue --stage upscale --auto`；`--approve second` 只留舊相容（會 log 提示唔使再用）。`gate.mjs record` 只接受 `--gate first`；`gate.mjs verify --gate second|upscale` 改為自動核對（全鏡 PASS＋母版存在且唔早於最後鏡頭）。新增 `gate.mjs accept --folder "<branch>" --note "<原文>"`（最終預覽後用戶講「通過／交付／成片」時用，之後發乾淨冇鏡號 `T-009\final_master.mp4`）。
+
 > 本檔是 SKILL.md 原本的「預設參數／選項／指令範例」完整版；SKILL.md 只留摘要。
 
 ## 預設參數
