@@ -361,46 +361,39 @@ node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage fi
    ```
    → 進 Step 5（二采）。**通過後全程自動接落去**：二采全鏡 PASS → `shotConcat --stage second --segment all` → 直接 `shotQueue --stage upscale --auto` → 超分全鏡 PASS → `shotConcat --stage upscale --segment all` → 直接 T-009 後期 → 最終預覽交付（唔使再等用戶，見 Step 5／6／7）。用戶要求修改 → 回 Step 3。
 
-### Step 5 — 二采（整段 1 個 canvas storyboard job）
+### Step 5 — 二采（整段 1 個 canvas storyboard job；**自動關卡，唔使等用戶**）
 
 ```powershell
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage second --auto
 ```
-（Gate 會驗 `approvals.first` 有效；**禁止** `--skipAuditGate`。）完成後切回 `A1_second.mp4…` 並自動準備 `T-008\shots\<code>_second\`。
+（`stageAutoReady('second')` 會驗 Gate 1 `approvals.first` 有效＋一采全鏡 T-008 PASS；**禁止** `--skipAuditGate`。）完成後切回 `A1_second.mp4…` 並自動準備 `T-008\shots\<code>_second\`。
 
 - 逐鏡審計同 Step 2（全套重做，先核對回歸清單）。
-- 問題鏡才 `shotQueue.mjs --folder "<branch>" --stage second --code <code> --force`（以該鏡已通過一采分鏡檔為來源，不重做一采、不改 prompt）→ 重審。**單鏡二采重抽只清該鏡自己的超分（其他鏡已通過的超分保留、不歸檔）並撤銷二采確認** → `shotConcat --stage second --segment all` → 重新走 Gate 2 → 通過後只重做該鏡超分（`--stage upscale --code <code> --force`）→ 複審 → `shotConcat --stage upscale --segment all` → 重新走 Gate 3。
-- 若二采階段發現的問題要回一采修（要改 prompt／殘影／場景漂移）：走 Step 3 的 `shotQueue.mjs --folder "<branch>" --stage first --code <code> --force`（**一采一改：只清該鏡自己的二采／超分，其他鏡已通過的二采／超分保留**）→ 依 Step 3 次序重審一采 → `shotConcat --stage first --segment all` → 重新 Gate 1 → `--stage second --code <code> --force` → 複審 → `shotConcat --stage second --segment all` → 重新 Gate 2 → `--stage upscale --code <code> --force` → 複審 → `shotConcat --stage upscale --segment all` → 重新 Gate 3。
-- 全 PASS → 合成並走 Gate 2：
+- 問題鏡才 `shotQueue.mjs --folder "<branch>" --stage second --code <code> --force`（以該鏡已通過一采分鏡檔為來源，不重做一采、不改 prompt）→ 重審。**單鏡二采重抽只清該鏡自己的超分（其他鏡已通過的超分保留、不歸檔）** → `shotConcat --stage second --segment all` → **唔使等用戶，自動只重做該鏡超分**（`shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force`）→ 複審 → `shotConcat --stage upscale --segment all` → 自動重做 T-009 至最終預覽。
+- 若二采階段發現的問題要回一采修（要改 prompt／殘影／場景漂移）：走 Step 3 的 `shotQueue.mjs --folder "<branch>" --stage first --code <code> --force`（**一采一改：只清該鏡自己的二采／超分，其他鏡已通過的二采／超分保留**）→ 依 Step 3 次序重審一采 → `shotConcat --stage first --segment all` → **重新走 Gate 1**（發帶鏡號副本＋報告，等用戶「通過」）→ 通過後自動：`--stage second --code <code> --force` → 複審 → `shotConcat --stage second --segment all` → `--stage upscale --code <code> --force` → 複審 → `shotConcat --stage upscale --segment all` → T-009 → 最終預覽。
+- **全 PASS → 合成 → 直接自動接超分（2027-01-01 新流程：唔發用戶、唔等「通過」、唔使 `--approve second`／`gate.mjs record --gate second`）**：
   ```powershell
   node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage second --segment all
+  node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
   ```
-  → `master_second.mp4`（同時自動生成帶鏡號副本 `T-007\delivery\master_second_labeled.mp4`）→ 寫 `T-008\gate\second\gateReport.md` → sync T-007／T-008 → 發**帶鏡號副本** `master_second_labeled.mp4`（`FileBatchUpload`→`RichMediaCard`）＋報告 → `gate.mjs deliver --folder "<branch>" --stage second --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶「通過」後 →
-  ```powershell
-  node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --approve second --note "<用戶原文>"
-  node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate second --note "<用戶原文>"
-  ```
-  → 進 Step 6。
+  → `master_second.mp4`（自動生成帶鏡號副本 `T-007\delivery\master_second_labeled.mp4` 留檔；**新流程唔發用戶**）→ **同一輪直接入 Step 6 超分**。`T-008\gate\second\gateReport.md` 可留檔但唔發用戶。**唔准停喺二采等用戶。**
 
-### Step 6 — 超分（整段 1 個超分 job）+ Gate 3
+### Step 6 — 超分（整段 1 個超分 job；**自動關卡，唔使等用戶**）
 
 ```powershell
 node skills\T-telaPipeline\scripts\shotQueue.mjs --folder "<branch>" --stage upscale --auto
 ```
-（Gate 會驗 `approvals.second` 有效。）完成後切回 `A1_upscale.mp4…`、自動準備 `T-008\shots\<code>_upscale\` → 逐鏡審計同 Step 2 → 問題鏡 `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 重審至全 PASS。
-- **若超分階段發現的問題要回一采重抽**（例如殘影／拖影、要改 prompt、場景漂移）：`shotQueue.mjs --folder "<branch>" --stage first --code <code> --force`（**一采一改：只清該鏡自己的二采／超分，其他鏡已通過的二采／超分保留**）→ 重審該鏡一采 → `shotConcat.mjs --stage first --segment all` → **重新走 Gate 1**（發帶鏡號副本＋報告，等用戶「通過」）→ `shotQueue.mjs --folder "<branch>" --stage second --code <code> --force` → 複審 → `shotConcat.mjs --stage second --segment all` → **重新走 Gate 2** → `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 複審 → `shotConcat.mjs --stage upscale --segment all` → **重新走 Gate 3**（下面流程）。全程只動該鏡，其他鏡超分不受影響。
-- 超分全 PASS 後合成並走 Gate 3：
+（`stageAutoReady('upscale')` 只驗二采全鏡 done 且 T-008 PASS——**唔再要 `approvals.second`**。）完成後切回 `A1_upscale.mp4…`、自動準備 `T-008\shots\<code>_upscale\` → 逐鏡審計同 Step 2 → 問題鏡 `shotQueue.mjs --folder "<branch>" --stage upscale --code <code> --force` → 重審至全 PASS。
+- **若超分階段發現的問題要回一采重抽**（例如殘影／拖影、要改 prompt、場景漂移）：`shotQueue.mjs --folder "<branch>" --stage first --code <code> --force`（**一采一改：只清該鏡自己的二采／超分，其他鏡已通過的二采／超分保留**）→ 重審該鏡一采 → `shotConcat.mjs --stage first --segment all` → **重新走 Gate 1**（發帶鏡號副本＋報告，等用戶「通過」）→ 通過後自動：`--stage second --code <code> --force` → 複審 → `shotConcat.mjs --stage second --segment all` → `--stage upscale --code <code> --force` → 複審 → `shotConcat.mjs --stage upscale --segment all` → **自動 T-009 → 最終預覽**。全程只動該鏡，其他鏡超分不受影響。
+- **超分全 PASS → 合成 → 直接自動入 T-009（2027-01-01 新流程：唔單獨發用戶、唔等「通過」、唔使 `gate.mjs record --gate upscale`／`verify` 放行）**：
 ```powershell
 node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage upscale --segment all
 ```
-→ `master_upscale.mp4`（同時自動生成帶鏡號副本 `T-007\delivery\master_upscale_labeled.mp4`）→ 寫 `T-008\gate\upscale\gateReport.md` → sync → **發帶鏡號副本 `master_upscale_labeled.mp4`（`FileBatchUpload`→`RichMediaCard`）＋報告** → `gate.mjs deliver --folder "<branch>" --stage upscale --url "<URL>"` → **立即結束回覆（交付即停）**，等用戶回覆「通過」；下一輪先 `gate.mjs status`，收到用戶明確回覆「通過」後：
-```powershell
-node skills\T-telaPipeline\scripts\gate.mjs record --folder "<branch>" --gate upscale --note "<用戶原文>"
-node skills\T-telaPipeline\scripts\gate.mjs verify --folder "<branch>" --gate upscale
-```
-`verify` 必須 `OK`（否則確認無效，回上一步）。**然後不用再問，直接進入 Step 7（T-009）**（同一輪可做到下一個需用戶回覆的點：T-009 的 BGM 試聽 Gate 或完整成片交付）。
+→ `master_upscale.mp4`（自動生成帶鏡號副本 `T-007\delivery\master_upscale_labeled.mp4`；**留到最終預覽先發**）→ 寫 `T-008\gate\upscale\gateReport.md` → sync → **唔停，同一輪直接 Step 7（T-009 後期）**。`gate.mjs verify --gate upscale` 只作核對（自動關卡：全鏡 PASS＋全 PASS 母版存在且唔早於最後鏡頭）；**唔准停喺超分等用戶。**
 
-### Step 7 — T-009 後期（超分 Gate 通過後自動接續，做到 BGM MP3 試聽 Gate 等用戶選定）
+### Step 7 — T-009 後期（超分全 PASS 自動後即刻接續，全程唔停做到「最終預覽」）
+
+> **⚠ 2027-01-01 新流程覆寫（優先於下面舊字句）**：T-009 全程自動，**唔停 BGM 試聽／L*／R* Gate**。步驟 0 判定要唔要另配 BGM 後，要 BGM 就由代理按「2027-01-01 用戶鐵律｜BGM 由代理自己決定」自己調研、揀 B#、有版權就素材庫 L* 或 AI R* 自己揀一條（`apply-choice`／`apply-ai` 自己套用）；`bgmResearch.py --stage previews` 照跑，`--stage approve --choice <B#> --userReply "<代理決定（2027-01-01 新流程：用戶要求超分後全自動，唔停試聽）>"`；下面第 2、2.5、3 步所有「用 present_files 發全部 MP3／L*／R* 等用戶明確回覆」字句**新流程一律唔停**（只喺最終預覽交付時，如用戶想換 BGM 就當修改意見）。做完第 1→11 步 → 第 12 步＝**最終預覽交付**（超分帶鏡號副本＋帶 BGM 帶鏡號副本＋封面＋報告一次過發，發完即停）。
 
 依 `references\post-guide.md`（v2.8.0，步驟 0–9），全部產物放 `<branch>\T-009\`。**超分 Gate 通過後先做步驟 0 BGM 決策 Gate，再按下列 1→12 跑**：
 - **步驟 0（2026-12-29 用戶定）**：先掃描**所有** `R-*` 目錄（不只 `R-001`，本專案原片實際在 `R-002`）的原視頻／stems，判定原片有無 BGM（對白／影院底噪／音效 ≠ BGM），按用戶指示分流：
