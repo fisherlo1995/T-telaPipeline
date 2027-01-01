@@ -381,11 +381,12 @@ try {
   }
   const outMedia = probeMedia(outVideo);
   actualFrames = outMedia?.frames;
+  if (audioFlags) decodedAudioSecActual = decodedAudioSec(outVideo);
   if (!args.noVerify && actualFrames !== expectedFrames) {
     throw new Error(`拼接後 ${actualFrames} 幀 ≠ 預期 Σ${expectedFrames} 幀（frame-exact 驗證失敗）`);
   }
-  if (!args.noVerify && audioFlags && !audioAligned(outMedia)) {
-    throw new Error(`拼接後音軌 ${outMedia?.audioDuration?.toFixed(3)}s／容器 ${outMedia?.duration?.toFixed(3)}s ≠ 影片 ${expectedSec.toFixed(3)}s（A/V 漂移，禁止交付）`);
+  if (!args.noVerify && audioFlags && !audioAligned(outMedia, outVideo)) {
+    throw new Error(`拼接後解碼音軌 ${Number.isFinite(decodedAudioSecActual) ? decodedAudioSecActual.toFixed(3) : '?'}s／容器 ${outMedia?.audioDuration?.toFixed(3)}s ≠ 影片 ${expectedSec.toFixed(3)}s（A/V 漂移，禁止交付）`);
   }
 } catch (error) {
   try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -424,6 +425,8 @@ const report = {
   expectedSec: Number(expectedSec.toFixed(3)),
   outputVideoDurationSec: Number((outMedia?.videoDuration || 0).toFixed(3)),
   outputAudioDurationSec: Number((outMedia?.audioDuration || 0).toFixed(3)),
+  decodedAudioDurationSec: Number.isFinite(decodedAudioSecActual) ? Number(decodedAudioSecActual.toFixed(3)) : null,
+  audioSeamFadeMs: audioFlags ? 12 : 0,
   overlapFrames: 0,
   expectedFrames,
   actualFrames,
