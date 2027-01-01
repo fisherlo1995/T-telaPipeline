@@ -625,7 +625,7 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 - [references/whitebox-previz.md](references/whitebox-previz.md)：v2.1.0 白模 previz 影片（whitebox-previz.v1）——R-001 原片白模／R-004·G-003 分鏡白模／T-007 一采 `<Video 1>` 使用規則、`whiteboxPreviz.mjs` 指令、spec schema、產物契約、`whiteboxAudit.json` 審計、提示詞白模參考句寫法。
 - [references/preflightAndCompliance.md](references/preflightAndCompliance.md)：v1.10.0 T 入口生成前預檢與六雷區（A–F、十道硬門、機械驗證、六雷區、`preflightAndCompliance.json` 欄位、停止與復跑規則；與 R 技能 R-005 預檢各自執行）。
 - [references/cross-shot-audit-and-qc-repair.md](references/cross-shot-audit-and-qc-repair.md)：v1.9.0 跨鏡錨點矩陣與出片質檢修復（獲批錨點＋允許變化、0–3 級、L1–L4 路由、真人／AI 混合光照、Retake 五判、一次一變量、三通道驗收、Gate 報告欄位）。
-- [references/gate-protocol.md](references/gate-protocol.md)：三個 Gate 的記錄 schema（`shotQueue.json approvals`、`gateApprovals.json`）、發送模板、驗證與失效規則、Gate 報告 `gateReport.md` 模板、gate.mjs 指令。
+- [references/gate-protocol.md](references/gate-protocol.md)：**v2.9.1 新 Gate 協議（2027-01-01）**——只有 Gate 1 一采等用戶回覆「通過」、最終預覽等用戶回覆「通過／交付／成片」（之後發乾淨冇鏡號 `final_master.mp4`）；二采／超分＝自動關卡、T-009 全自動；記錄 schema（`shotQueue.json approvals.first`、`gateApprovals.json`、`deliveryState.json` `userApproved`）、發送模板、驗證與失效規則、Gate 報告 `gateReport.md` 模板、gate.mjs 指令（含 `accept`）。
 - [references/scene-anchor-and-spatial-continuity.md](references/scene-anchor-and-spatial-continuity.md)：場景錨點鐵律（一場景一 anchor set）、Space Map 世界坐標、人物站位（Blocking）、真實世界物理規則、提示詞編譯規則、T-008 跨鏡 8 項勾核、重抽決策。
 - `references\generate-guide.md`：T-007 生成（shotQueue／shotConcat／重抽決策／時域去拖影）。
 - `references\audit-guide.md`：T-008 逐幀審計（步驟 1–8、報告、回饋修正）。
