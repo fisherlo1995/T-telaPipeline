@@ -109,7 +109,7 @@ node skills\T-telaPipeline\scripts\gate.mjs accept  --folder "<branch>" --note "
 
 **只有 G 技能（`G-剧本生成技能`）** 把台詞審閱移到 T 技能首輪一采之後：由 G（`<branch>\G-002\script.json`）進來的 branch 且 `approval.status !== "approved"` 先走 **Step 1Z**。**R 技能不設劇本／台詞審閱版**：R 系列首輪一采完成後直接 Step 2 T-008 逐鏡審計，全 PASS → `shotConcat --stage first --segment all` → Gate 1（發帶鏡號副本）。`gate.mjs status` 只會對 G branch（有 `G-002/script.json` 且未 approved）提示 Step 1Z。
 
-1. `shotQueue.mjs --folder "<branch>" --stage first --auto`（整段一采，持續輪詢到完成）。
+1. `shotQueue.mjs --folder "<branch>" --stage first --auto`（提交至 TELA 隊列並確認 queued／running＋已登記 continueWatch 後即可結束該輪；生成完 continueWatch 會發「继续」再合成，不用一直輪詢等待）。
 2. **唔做 T-008 審計**：`shotConcat.mjs --folder "<branch>" --stage first --segment all --skipAuditGate` → `master_first.mp4`＋自動生成帶鏡號副本 `T-007\delivery\master_first_labeled.mp4`（`--skipAuditGate` **唯一允許**嘅地方就係呢步）。
 3. **同一回覆**發送：`FileBatchUpload` 上傳**帶鏡號副本** `T-007\delivery\master_first_labeled.mp4` 取 URL → `<RichMediaCard>{"refs":["<URL>"]}</RichMediaCard>` ＋ `g-dialogue-list.mjs "<branch>"` 輸出嘅逐鏡台詞表（原文貼對話）＋ 台詞表檔用 `present_files` 發。標題寫「劇本審計版（第 N 版）」。→ `gate.mjs deliver --stage review --url "<URL>"`。**發完即停。**
 4. 用戶回覆修改 → 改 `G-002/script.*`／`storyboard.*`／`G-004/videoPrompts.json`／`h3Prompts.*`／`telaAssets/prompts/<code>.txt` → `g-check-script`／`g-check-storyboard`／`g-check-prompts` PASS → sync → `shotQueue.mjs --stage first --code <codes> --force` → `shotConcat.mjs --stage first --segment all --skipAuditGate` → 再發最新帶鏡號副本＋台詞表＋`deliver --stage review`。循環到用戶明確回覆「通過」。
