@@ -86,7 +86,7 @@ metadata:
     - **監控進程**：Windows 計劃任務 `TELA-ContinueWatch` **每 1 分鐘**執行 `continueWatch.mjs run --all`（只讀檢查，隱藏無窗口）。亦可手動：`node skills\T-telaPipeline\scripts\continueWatch.mjs run --all --dry-run`（只看判斷不發送）／`run --folder "<branch>"`（立即跑一次該對話腳本，等同執行 `continue-watch.cmd`）。
     - **觸發條件**：
       1. **母版未完成 → 不發任何訊息**（不再因逾時或未完成而發）。
-      2. **母版已完成（第一次被發現）→ 在該母版對應的原對話發一次「继续」**，一采 `master_first.mp4` 完成發一次、二采 `master_second.mp4` 完成發一次、超分 `master_upscale.mp4` 完成發一次、T-009 完整成片 `final_master.mp4` 完成發一次（共最多 4 次）。
+      2. **母版已完成（第一次被發現）→ 在該母版對應的原對話發一次「继续」**，一采 `master_first.mp4` 完成發一次、二采 `master_second.mp4` 完成發一次、超分 `master_upscale.mp4` 完成發一次、T-009 完整成片 `final_master.mp4` 完成發一次（共最多 4 次）。**2027-01-01 新流程：二采／超分收到「继续」＝原對話自動審計→全 PASS→`shotConcat`→直接接落去（超分→T-009 全程唔停），唔使等用戶「通過」；一采收到「继续」＝審計→Gate 1 發帶鏡號副本等「通過」；T-009 完成收到「继续」＝最終預覽交付（超分帶鏡號副本＋帶 BGM 帶鏡號副本＋封面＋報告一次過發）。**
       2b. **G 系列 Step 1Z 劇本／台詞審計版（2026-12-30 用戶定）**：分支有 `G-002/script.json` 且 `approval.status` 唔係 `approved` 時，一采全鏡 `done` 之後拼出 `T-007\delivery\master_first_labeled.mp4`（帶鏡號、`--skipAuditGate`、唔做 T-008）即算「劇本審計版完成」，signature＝`script1z-<sha10>`；母版／帶鏡號副本早於最後鏡頭就要重拼，唔算完成。G 劇本一 approved，呢個階段自動變成 `skipped`，改由一采／二采／超分正常通知。**規格見 G 技能 SKILL.md「Step 1Z」；R 系列冇呢個階段。**
       3. 「完成」＝該階段全部鏡頭 `status=done` 且檔案存在、`T-007\master_<stage>.mp4` 存在且 mtime 不早於最後鏡頭；完整成片＝`T-009\final_master.mp4` 存在。
       4. 每個母版以「階段＋母版 sha 前 10 位」signature 記在 `continueWatch.json` 的 `sent`，同一母版只發一次、不重發；新母版（重拼後 sha 變了）才會再發一次。監控只讀檔、不殺進程、不動 `shotQueue.json`、不 approve、不重抽。
