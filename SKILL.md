@@ -550,7 +550,7 @@ node skills\T-telaPipeline\scripts\shotConcat.mjs --folder "<branch>" --stage up
 # cwd = D:\Los-TELA-WebUI-Windows
 node skills\T-telaPipeline\scripts\projectsSync.mjs pull
 node skills\T-telaPipeline\scripts\gate.mjs status --folder "<branch>"
-# 每分鐘檢查母版（v1.13.0）：母版未完成不發；一采／二采／超分／完整成片完成各發一次继续
+# 每分鐘檢查母版（v1.13.0／v2.9.1）：母版未完成不發；一采／二采／超分完成發「继续」推自動流程；最終預覽交付後唔再發（等用戶「通過／交付／成片」）
 node skills\T-telaPipeline\scripts\continueWatch.mjs register --folder "<branch>" --title "<片名>" [--conv <對話ID>]
 node skills\T-telaPipeline\scripts\continueWatch.mjs touch --folder "<branch>"
 node skills\T-telaPipeline\scripts\continueWatch.mjs status --all
