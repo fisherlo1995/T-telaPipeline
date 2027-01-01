@@ -1,7 +1,7 @@
 ---
 name: T-telaPipeline（T-007）
 version: 1.10.0
-description: T-007 Tela WebUI Ref2VA 影片生成技能（分段 storyboard 模式）：抽卡（一采）、試片、成片、二采、超分；每段只送 1 個 TELA storyboard job（A1→第 1 分鏡、A2→第 2 分鏡…，用 Tela 分鏡輸入各鏡提示詞，一整段生成），生成後才逐鏡 T-008 審計，問題鏡才單鏡雙錨重抽；一采全部 PASS 合成整段發給用戶確認，確認後才二采；二采全部 PASS 再發用戶審批，明確說通過後才超分；shotConcat frame-exact 拼接。**v1.10.0 硬規則：所有 TELA 生成（shotQueue／telaGenerate／server／watchdog）必須用 `scripts\launchHidden.vbs` 經 `wscript.exe //B //Nologo` 隱藏背景啟動，任何時候都不得開可見命令行窗口（用戶關窗會殺死子進程、打斷生成）。** 當使用者提到抽卡、試片、成片、二采、二采+超分、超分、Tela 生成、Ref2VA、storyboard、shotQueue、shotConcat、素材資料夾或 NP 反向提示詞時使用。
+description: T-007 Tela WebUI Ref2VA 影片生成技能（分段 storyboard 模式）：抽卡（一采）、試片、成片、二采、超分；每段只送 1 個 TELA storyboard job（A1→第 1 分鏡、A2→第 2 分鏡…，用 Tela 分鏡輸入各鏡提示詞，一整段生成），生成後才逐鏡 T-008 審計，問題鏡才單鏡雙錨重抽；一采全部 PASS 合成整段發給用戶確認，確認後才二采；二采／超分＝自動關卡（全鏡 PASS＋重拼母版即自動接超分、再接 T-009，唔使等用戶通過）；shotConcat frame-exact 拼接。**v1.10.0 硬規則：所有 TELA 生成（shotQueue／telaGenerate／server／watchdog）必須用 `scripts\launchHidden.vbs` 經 `wscript.exe //B //Nologo` 隱藏背景啟動，任何時候都不得開可見命令行窗口（用戶關窗會殺死子進程、打斷生成）。** 當使用者提到抽卡、試片、成片、二采、二采+超分、超分、Tela 生成、Ref2VA、storyboard、shotQueue、shotConcat、素材資料夾或 NP 反向提示詞時使用。
 allowed-tools:
   - Read
   - Write

@@ -1,7 +1,7 @@
 ---
 name: T-telaPipeline（T-008）
 version: 1.10.0
-description: T-008 廣告影片逐幀審計與回饋修正閉環：對 T-007 分段 storyboard 生成後切回的逐鏡成片逐幀抽幀、建立聯繫表並逐張查看，檢查人臉崩潰、身份／場景／道具連續性、產品使用狀態、17b–17v 專項（台詞完整性、口型／畫外音、場景佈局、轉場跳幀、構圖等）與廣告法絕對化用語；**新增跨鏡錨點矩陣（先鎖獲批錨點與允許變化、八維矩陣、0–3 級嚴重度、L1–L4 修復路由、同矩陣回歸審計、真人／AI 混合強制光照檢查）與出片質檢修復（Retake 五判、一次只改一變量、動作三通道驗收、模型預算、故障修復矩陣、幾何審查、污染檢查、密封冷審邊界）**；輸出逐鏡 verdict、auditFindings.json 與 auditReport.md／html；一采全 PASS 合成 master_first 發用戶確認（--approve first）才進二采、二采全 PASS 合成 master_second 發用戶審批（--approve second）才進超分，問題鏡才單鏡重抽。Step 5 指定技能優化預設不做：只有用戶明確指定技能＋reference 才優化，否則 multiAngleOptimizations 為 []。當用戶提到審計 T-007 成片、逐幀審計、影片質檢、人臉崩潰、跨鏡一致性、廣告法檢查或 T-008 時使用。
+description: T-008 廣告影片逐幀審計與回饋修正閉環：對 T-007 分段 storyboard 生成後切回的逐鏡成片逐幀抽幀、建立聯繫表並逐張查看，檢查人臉崩潰、身份／場景／道具連續性、產品使用狀態、17b–17v 專項（台詞完整性、口型／畫外音、場景佈局、轉場跳幀、構圖等）與廣告法絕對化用語；**新增跨鏡錨點矩陣（先鎖獲批錨點與允許變化、八維矩陣、0–3 級嚴重度、L1–L4 修復路由、同矩陣回歸審計、真人／AI 混合強制光照檢查）與出片質檢修復（Retake 五判、一次只改一變量、動作三通道驗收、模型預算、故障修復矩陣、幾何審查、污染檢查、密封冷審邊界）**；輸出逐鏡 verdict、auditFindings.json 與 auditReport.md／html；一采全 PASS 合成 master_first 發用戶確認（--approve first）才進二采；二采／超分＝自動關卡（全鏡 PASS＋重拼母版即自動接超分、再接 T-009，唔使等用戶通過）；最終預覽一次過發超分＋帶 BGM 帶鏡號副本＋封面＋報告，用戶講「通過／交付／成片」→ gate.mjs accept → 發乾淨冇鏡號 final_master.mp4；問題鏡才單鏡重抽。Step 5 指定技能優化預設不做：只有用戶明確指定技能＋reference 才優化，否則 multiAngleOptimizations 為 []。當用戶提到審計 T-007 成片、逐幀審計、影片質檢、人臉崩潰、跨鏡一致性、廣告法檢查或 T-008 時使用。
 allowed-tools:
   - Read
   - Write
