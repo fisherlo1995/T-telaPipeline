@@ -709,3 +709,11 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 3. 若文案之後因成片／封面／BGM／審核修改而重建，**每次重新交付都要重貼修改後完整文字版**，不得只說「已更新文案」。
 4. `makeCopyHashtags.py --stage finalize` 已會在 stdout 印出每版可直接貼上的文字塊；交付前核對正文所貼與 `copyBrief.json` 的 `variants[].title/caption/hashtags.all` 完全一致。`S-socialPublish` 日後回報發布包完成時同樣要在對話正文附上文案＋Hashtag 文字清單。
 
+---
+
+## 2027-01-01 用戶鐵律｜BGM 由代理自己決定（聲音優化 Spotting＋卡點）＋素材庫 L*／AI R* 由代理揀，唔使等用戶逐首揀
+
+1. **用戶明講「B 用不了／你直接在素材庫找／BGM 可以全部用 AI 生成／你自己決定幾時有 BGM／要卡點 BGM 配合劇情／你配畀我唔係我決定」時，代理即刻自己拍板，唔使再停等用戶揀 B#／L#／R#**：素材庫替換（`apply-choice`）同 AI 同風格替換（`apply-ai`）两条路都得，由代理按貼合度／卡點可控性揀；揀好用 `bgmLibrary.py --stage apply-choice` 或 `--stage apply-ai` 套用 → `bgmResearch.py --stage previews` → `--stage approve --choice <B#> --userReply "<用戶原話>"` → `bgmCompose.py` → 合成 → 混音 → 母帶 → 成片交付。用到素材庫 L*（CC BY 4.0 等）時必須保留 attribution 寫入 `bgmCoverReport.md`、文案／片尾。
+2. **用「聲音優化技能」（`sound-optimizer`）做配樂 Spotting，自己判 BGM 幾時入／幾時收**：唔可以全片鋪滿；逐 cue 寫 `cue in／cue out／no-music zone／hit points／淡入淡出（秒）`，每個 cue 有戲劇功能（強化／預言／反差／揭示潛台詞／統一蒙太奇／釋放…），唔係「每段襯底」；對白段標避讓 D1／D2（D2 禁 300 Hz–3 kHz 主奏、pp–p）；每 15 秒 hit points 只留 2–4 個真正重音。
+3. **卡點 BGM 要跟劇情**：hit points 對齊實測鏡頭邊界／動作 frame（`ffprobe` 實測或 `final_master_labeled.json` 累計 frame ÷ 24，如：人物名字牌登場、充電器抽出、牆插「咔」、平板「叮」、「唔好問！」、七燈逐盞著起、東風起、閃電、「起！」、品牌 CTA）；AI 生成時 prompt 寫明 BPM／拍號同是但一個 cue 長度，令落拍位對得上；混音可用 `bgmMixPlan.json` 嘅 segments 自訂 `start／end／volumePercent／fadeInSec／fadeOutSec`，用起／止時間實現 no-music zone 同逐 cue 音量（避讓段較低、釋放段較高）。配樂總綱（Global Score Bible：3–5 件音色宇宙、調性、Anchor、Leitmotifs、純器樂鎖 `purely instrumental, no vocals…`）仍然要寫，提示詞**不可含真實曲名／藝人名／品牌名**。
+4. **小工具坑（已踩過）**：`bgmLibrary.py --stage selected-status --choice` 一次只收**一個** B#（多個已選 B 要逐個 loop 跑）；`prepare／search／merge／download／verify` 嘅 `--candidate` 接受逗號多個（一次過跑 B1,B2,…）；`verify` 要求所選每個 B# × 10 個素材庫都 `checked=true`（blocked 要寫 HTTP 證據）；`download --library fma --maxPerCandidate 1 --maxPerLibrary 1` 可只攞 FMA 嘅 CC BY 4.0 曲做 L*。
