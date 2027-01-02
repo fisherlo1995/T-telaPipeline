@@ -533,7 +533,16 @@ export function saveQueueState(branchDir, state) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   try {
     writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
-    renameSync(tmp, file);
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      try {
+        renameSync(tmp, file);
+        return;
+      } catch (e) {
+        const code = String(e?.code || '');
+        if (!['EBUSY', 'EPERM', 'EACCES'].includes(code) || attempt === 11) throw e;
+        try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 80 * (attempt + 1)); } catch {}
+      }
+    }
   } catch (e) {
     try { rmSync(tmp, { force: true }); } catch { /* ignore */ }
     throw e;

@@ -25,7 +25,7 @@
 //   node shotQueue.mjs --folder "<分支目錄>" --stage upscale --code A5 --force
 //   node shotQueue.mjs --folder "<分支目錄>" --auditStatus
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import {
   STAGES, STAGE_SUFFIX, STAGE_LABEL, T007_SCRIPTS, T008_SCRIPTS, blankStage, blankSegmentStage, MAX_SEGMENT_SHOTS, partitionShots, FPS,
@@ -59,6 +59,40 @@ function parseArgs(argv) {
 }
 function fail(message) { console.error(`[shotQueue] ${message}`); process.exit(1); }
 function log(message) { console.log(`[shotQueue] ${message}`); }
+function withQueueLock(fn) {
+  const lock = join(videoDir, '.shotQueue.lock');
+  mkdirSync(videoDir, { recursive: true });
+  let fd = null;
+  for (let i = 0; i < 200; i += 1) {
+    try {
+      fd = openSync(lock, 'wx');
+      break;
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e;
+      try { if (Date.now() - statSync(lock).mtimeMs > 60000) unlinkSync(lock); } catch {}
+      try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); } catch {}
+    }
+  }
+  if (fd === null) throw new Error('取得 shotQueue 檔案鎖逾時（.shotQueue.lock）');
+  try {
+    return fn();
+  } finally {
+    try { closeSync(fd); } catch {}
+    try { unlinkSync(lock); } catch {}
+  }
+}
+// 只重讀最新 disk state，套用指定鏡號的改動再原子寫回；避免長時間等待 TELA 的進程用舊 state 蓋走其他進程更新的 job／結果。
+function patchQueueItems(codes, mutator) {
+  return withQueueLock(() => {
+    const fresh = loadQueueState(branch, { create: false });
+    const set = new Set(codes.map((c) => String(c).toLowerCase()));
+    const targets = fresh.items.filter((it) => set.has(String(it.code).toLowerCase()));
+    mutator(fresh, targets);
+    saveQueueState(branch, fresh);
+    state = fresh;
+    return fresh;
+  });
+}
 
 const args = parseArgs(process.argv.slice(2));
 if (args.help) {
@@ -801,14 +835,24 @@ async function generateSegmentStage(segId, stage) {
       ];
       log(`超分 段 ${segId}：整段一個 Tela 超分 job（來源＝段二采母版 ${basename(sourceFile)}；輸出整段超分後按 frames 切回各鏡供審計）`);
     }
-    segInfo.status = 'running';
-    segInfo.jobId = null;
-    segInfo.submittedAt = null;
-    saveQueueState(branch, state);
-    const run = await runTela(genArgs, (jobId) => {
-      segInfo.jobId = jobId;
-      segInfo.submittedAt = nowIso();
+    withQueueLock(() => {
+      state = loadQueueState(branch, { create: false });
+      if (!state.segmentStages[segId]) state.segmentStages[segId] = { first: blankSegmentStage(), second: blankSegmentStage(), upscale: blankSegmentStage() };
+      const freshInfo = state.segmentStages[segId][stage];
+      freshInfo.status = 'running';
+      freshInfo.jobId = null;
+      freshInfo.submittedAt = null;
       saveQueueState(branch, state);
+    });
+    const run = await runTela(genArgs, (jobId) => {
+      withQueueLock(() => {
+        state = loadQueueState(branch, { create: false });
+        if (!state.segmentStages[segId]) state.segmentStages[segId] = { first: blankSegmentStage(), second: blankSegmentStage(), upscale: blankSegmentStage() };
+        const freshInfo = state.segmentStages[segId][stage];
+        freshInfo.jobId = jobId;
+        freshInfo.submittedAt = nowIso();
+        saveQueueState(branch, state);
+      });
       log(`段 ${segId} ${STAGE_LABEL[stage]}已提交 TELA job ${jobId}：jobId 已即時寫入 shotQueue.json（即使本進程中途死，reconcileQueue 都可按 jobId 回寫）`);
     });
     if (run.status !== 0) throw new Error(`telaGenerate 執行失敗（exit ${run.status}）`);
@@ -824,37 +868,68 @@ async function generateSegmentStage(segId, stage) {
       log(`段 ${segId} ${STAGE_LABEL[stage]}輸出 ${actualFrames} 幀（分鏡合計 ${totalFrames}，差 ${actualFrames - totalFrames} 幀）→ 按比例貼合切分照交付（幀數差異交 T-008 審計判）`);
     }
     const shotPaths = resolveSegmentShotOutputs(savedPath, parsed, splitItems, segId, stage);
-    applySegmentStageToItems(segId, stage, parsed, shotPaths, { allowFrameDelta: true });
     const jobCopy = segmentJobFile(videoDir, segId, stage);
     mkdirSync(dirname(jobCopy), { recursive: true });
     copyFileSync(savedPath, jobCopy);
-    const history = [...previousHistory];
-    if (hadPrevious) history.push({ ...previousSegSnapshot, retiredAt: nowIso(), reason: `整段 ${STAGE_LABEL[stage]} 重新生成前舊 job` });
-    state.segmentStages[segId][stage] = {
-      status: 'done',
-      jobId: parsed.jobId || null,
-      file: jobCopy,
-      frames: Number.isFinite(actualFrames) ? actualFrames : totalFrames,
-      planFile: plan?.planFile || null,
-      sourceFile,
-      origin: 'segmentJob',
-      shotCodes: items.map((it) => it.code),
-      history,
-      finishedAt: nowIso(),
-    };
-    // lineage：整段 job 改動會清空全片下游並撤銷相應確認（單鏡改動只清該鏡，見 applyPerShotResult）；超分改動無下游確認
-    if (stage === 'first' || stage === 'second') invalidateFrom(stage);
-    for (const item of items) supersedeAudit(branch, item.code, stage);
-    saveQueueState(branch, state);
-    for (const item of items) {
-      startAudit(item.code, stage, item.stages[stage].file);
+    let auditCodes = [];
+    withQueueLock(() => {
+      // 長時間等待期間可能有其他 shotQueue 進程更新同一項目（例：A 段等待期間提交了 A 重抽）；套用本段前重讀最新磁盤 state，
+      // 只覆蓋本段結果，唔可以用開工前嘅舊 state 蓋走其他段／重抽 job 的回寫。
+      state = loadQueueState(branch, { create: false });
+      if (!state.segmentStages[segId]) state.segmentStages[segId] = { first: blankSegmentStage(), second: blankSegmentStage(), upscale: blankSegmentStage() };
+      const freshInfo = state.segmentStages[segId][stage];
+      const freshPrevSnapshot = snapshotSegmentStage(freshInfo);
+      const freshPrevHistory = Array.isArray(freshInfo.history) ? [...freshInfo.history] : [];
+      const freshHadPrevious = freshInfo.status === 'done' || freshInfo.file || freshInfo.jobId;
+      applySegmentStageToItems(segId, stage, parsed, shotPaths, { allowFrameDelta: true });
+      const freshItems = segmentItems(segId);
+      const history = [...freshPrevHistory];
+      if (freshHadPrevious) history.push({ ...freshPrevSnapshot, retiredAt: nowIso(), reason: `整段 ${STAGE_LABEL[stage]} 重新生成前舊 job` });
+      state.segmentStages[segId][stage] = {
+        status: 'done',
+        jobId: parsed.jobId || null,
+        file: jobCopy,
+        frames: Number.isFinite(actualFrames) ? actualFrames : totalFrames,
+        planFile: plan?.planFile || null,
+        sourceFile,
+        origin: 'segmentJob',
+        shotCodes: freshItems.map((it) => it.code),
+        history,
+        finishedAt: nowIso(),
+      };
+      // lineage：整段 job 改動會清空全片下游並撤銷相應確認（單鏡改動只清該鏡，見 applyPerShotResult）；超分改動無下游確認
+      if (stage === 'first' || stage === 'second') invalidateFrom(stage);
+      for (const item of freshItems) supersedeAudit(branch, item.code, stage);
       saveQueueState(branch, state);
+      auditCodes = freshItems.map((it) => it.code);
+    });
+    for (const code of auditCodes) {
+      state = loadQueueState(branch, { create: false });
+      const item = state.items.find((it) => it.code === code);
+      if (!item) continue;
+      startAudit(code, stage, item.stages[stage].file);
+      const audit = state.items.find((it) => it.code === code)?.stages[stage].audit;
+      withQueueLock(() => {
+        const fresh = loadQueueState(branch, { create: false });
+        const x = fresh.items.find((it) => it.code === code);
+        if (x) x.stages[stage].audit = JSON.parse(JSON.stringify(audit || { status: 'pending' }));
+        saveQueueState(branch, fresh);
+        state = fresh;
+      });
     }
     log(`段 ${segId} ${STAGE_LABEL[stage]}完成：job ${state.segmentStages[segId][stage].jobId || '未知'}；各分鏡檔已交付（${items.map((it) => it.code).join('、')}）`);
     return true;
   } catch (error) {
-    if (hadPrevious) state.segmentStages[segId][stage] = { ...previousSegSnapshot, history: previousHistory };
-    else state.segmentStages[segId][stage] = { ...blankSegmentStage(), history: previousHistory, status: 'failed' };
+    withQueueLock(() => {
+      state = loadQueueState(branch, { create: false });
+      if (!state.segmentStages[segId]) state.segmentStages[segId] = { first: blankSegmentStage(), second: blankSegmentStage(), upscale: blankSegmentStage() };
+      const cur = state.segmentStages[segId][stage];
+      if (cur.status === 'running') {
+        if (hadPrevious) state.segmentStages[segId][stage] = { ...previousSegSnapshot, history: previousHistory };
+        else state.segmentStages[segId][stage] = { ...blankSegmentStage(), history: previousHistory, status: 'failed' };
+        saveQueueState(branch, state);
+      }
+    });
     console.error(`[shotQueue] 段 ${segId} ${STAGE_LABEL[stage]}失敗：${error.message}`);
     return false;
   }
@@ -951,13 +1026,15 @@ async function generateRetakeBatch(items) {
   mkdirSync(planDir, { recursive: true });
   const planFile = join(planDir, `retake_first_${codes.join('-')}_${stamp}.json`);
   writeFileSync(planFile, `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
-  for (const item of items) item.stages.first.status = 'running';
-  saveQueueState(branch, state);
+  patchQueueItems(codes, (fresh, targets) => {
+    for (const it of targets) it.stages.first.status = 'running';
+  });
   log(`一采 批量重抽 ${items.length} 鏡同一個 Tela storyboard job：${items.map((it) => `${it.code}(${it.frames}f)`).join('、')}｜合共 ${totalFrames} 幀／${totalSec}s（無 60 秒限制）｜每鏡 chain:false 不接上一鏡`);
   const failAll = (msg) => {
     console.error(`[shotQueue] 批量重抽失敗：${msg}`);
-    for (const item of items) item.stages.first.status = 'failed';
-    saveQueueState(branch, state);
+    patchQueueItems(codes, (fresh, targets) => {
+      for (const it of targets) it.stages.first.status = 'failed';
+    });
     return 0;
   };
   const genArgs = [
@@ -970,12 +1047,13 @@ async function generateRetakeBatch(items) {
     '--noAutoAudit',
   ];
   const run = await runTela(genArgs, (jobId) => {
-    for (const it of items) {
-      it.stages.first.jobId = jobId;
-      it.stages.first.batchJobId = jobId;
-      it.stages.first.submittedAt = nowIso();
-    }
-    saveQueueState(branch, state);
+    patchQueueItems(codes, (fresh, targets) => {
+      for (const it of targets) {
+        it.stages.first.jobId = jobId;
+        it.stages.first.batchJobId = jobId;
+        it.stages.first.submittedAt = nowIso();
+      }
+    });
     log(`一采 批量重抽已提交 TELA job ${jobId}：${codes.join('、')} 的 jobId 已即時寫入 shotQueue.json`);
   });
   if (run.status !== 0) return failAll(`telaGenerate 執行失敗（exit ${run.status}）`);
@@ -1005,24 +1083,43 @@ async function generateRetakeBatch(items) {
   }
   let okCount = 0;
   for (let i = 0; i < items.length; i += 1) {
-    const item = items[i];
-    const clip = shotPaths.get(item.code);
-    if (!clip || !existsSync(clip)) { console.error(`[shotQueue] ${item.code} 批量輸出缺少此鏡片段`); item.stages.first.status = 'failed'; continue; }
+    const spec = items[i];
+    const clip = shotPaths.get(spec.code);
+    if (!clip || !existsSync(clip)) {
+      console.error(`[shotQueue] ${spec.code} 批量輸出缺少此鏡片段`);
+      patchQueueItems([spec.code], (fresh, targets) => {
+        for (const it of targets) it.stages.first.status = 'failed';
+      });
+      continue;
+    }
     const frames = probeFrameCount(clip);
-    if (Number.isFinite(frames) && frames !== Number(item.frames)) log(`${item.code} 批量切出 ${frames} 幀 ≠ 分鏡 ${item.frames} 幀（差 ${frames - item.frames}）→ 照交付，交 T-008 審計判`);
-    applyPerShotResult(item, 'first', parsed, clip, {
-      anchorFirst: null,
-      anchorLast: null,
-      origin: 'retakeBatch',
-      batchJobId: parsed.jobId || null,
-      batchCodes: codes,
-      actualFrames: frames,
+    if (Number.isFinite(frames) && frames !== Number(spec.frames)) log(`${spec.code} 批量切出 ${frames} 幀 ≠ 分鏡 ${spec.frames} 幀（差 ${frames - spec.frames}）→ 照交付，交 T-008 審計判`);
+    let applied = null;
+    withQueueLock(() => {
+      // 長時間等待期間可能已有其他 shotQueue 進程更新其他鏡；完成回寫前重讀最新磁盤 state，只改本鏡。
+      state = loadQueueState(branch, { create: false });
+      const item = state.items.find((it) => it.code === spec.code);
+      if (!item) return;
+      applyPerShotResult(item, 'first', parsed, clip, {
+        anchorFirst: null,
+        anchorLast: null,
+        origin: 'retakeBatch',
+        batchJobId: parsed.jobId || null,
+        batchCodes: codes,
+        actualFrames: frames,
+      });
+      saveQueueState(branch, state);
+      applied = item;
     });
-    saveQueueState(branch, state);
-    startAudit(item.code, 'first', item.stages.first.file);
-    saveQueueState(branch, state);
-    log(`交付 ${item.code}.mp4（${item.frames} 幀，批量 storyboard job ${parsed.jobId || '未知'} 第 ${i + 1}/${items.length} 鏡，chain:false 不接上一鏡）`);
-    okCount += 1;
+    if (applied) {
+      startAudit(spec.code, 'first', applied.stages.first.file);
+      const auditResult = state.items.find((it) => it.code === spec.code)?.stages.first.audit;
+      patchQueueItems([spec.code], (fresh, targets) => {
+        for (const it of targets) it.stages.first.audit = JSON.parse(JSON.stringify(auditResult || { status: 'pending' }));
+      });
+      log(`交付 ${spec.code}.mp4（${spec.frames} 幀，批量 storyboard job ${parsed.jobId || '未知'} 第 ${i + 1}/${items.length} 鏡，chain:false 不接上一鏡）`);
+      okCount += 1;
+    }
   }
   return okCount;
 }
@@ -1432,7 +1529,6 @@ if (explicit) {
     log(`一采 批量重抽：${ordered.length} 個問題鏡 → ${chunks.length} 個 Tela storyboard job（每鏡 chain:false 不接上一鏡；每批 ${chunks.map((c) => c.map((it) => it.code).join('+')).join('｜')}）`);
     for (const batch of chunks) {
       okCount += await generateRetakeBatch(batch);
-      saveQueueState(branch, state);
     }
     log(`完成 ${okCount}/${explicitCodes.length} 鏡（${STAGE_LABEL[stage]} 批量重抽）`);
     listQueue();
@@ -1508,7 +1604,6 @@ for (const seg of targets) {
   // 逐鏡 job 僅用於審計後發現問題鏡的 --stage <stage> --code X --force 重抽（上方 explicit 分支）。
   const ok = await generateSegmentStage(seg.id, stage);
   if (ok) okCount += 1;
-  saveQueueState(branch, state);
 }
 console.log(`[shotQueue] 完成 ${okCount}/${targets.length} 段（${STAGE_LABEL[stage]}）`);
 listQueue();
