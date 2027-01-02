@@ -735,3 +735,18 @@ eportsMissing），唔硬性卡死檔名。
 4. **整段超分／二采幀數對唔上：先診斷，後判（KFS-09）**：輸出幀數 ≠ 預期，**先做逐幀全局對齊掃描**（每幀 vs 原母版 MAD／PSNR，睇 U[i] 對應 I[i−k] 定分鏡邊界錯位）；確認係「全局 +1 幀延遲／缺尾」→ 走對齊重切（`trim start_frame=cum+1`、audio `atrim`、重編碼）＋缺尾嗰 1 鏡單鏡重抽，**唔好把 28/31 鏡判 FAIL 更唔好提交整批重抽**。只有逐鏡本身爛（殘影／構圖錯）才逐鏡 FAIL。
 5. **「後期加工」上限（KFS-13）**：只接受 ① 同長度音軌替換（已 PASS 音軌／TTS 重配）② 官方 `facefix` ③ 官方 `shotQueue` 重抽。一見「silent take 尾段 N 幀線性混合內插拉長（frame interpolation／blend／2.2× 慢鏡）」「前 N 幀被丟」「cross-dissolve 鬼影」→ 直接 FAIL（非 Tela 原生時序，S1），唔使再審畫面其他項。
 6. **並發損毀先重跑（KFS-10）**：同設定輸出得超短幀數（例 280 幀 vs 1362）而其他鏡無異 → 睇有冇多進程／多 turn／他項目同時寫同一母版；同設定重跑一次並比 SHA，兩次一致就當第一次係並發損毀，**唔好當母版壞重做或重抽鏡**。
+
+---
+
+## 2027-01-02 KFS 審計備註｜漁兵衛《三文魚扭親腰》重抽事故後補（KFS-16…KFS-33）
+
+> 對應 `knownIssuesPrevention.md`「KFS｜漁兵衛《三文魚扭親腰》…30 鏡重抽全紀錄濃縮」KFS-16…KFS-33。以下係審計判讀口徑，避免誤判 FAIL 或放過真缺陷。
+
+1. **吞尾字／尾音被切（KFS-22／23／27）**：唔可以只憑「時長對齊」講冇事（1425 幀＝59.375 s 係 frame-exact，唔代表內容冇被剪）。判 FAIL 前量三樣：① 該鏡音軌 vs 一采原聲 FFT 互相關 lag（>30 ms＝batch 延遲）；② 尾 20／40 ms 電平（>−40 dB 即係未收聲）；③ Qwen 粵語 ASR 全句齊唔齊字。**有出鏡說話人鏡頭唔准用 atempo／剪接／平移補救（S1 FAIL）**；正路係單鏡重抽或「音軌重建自一采原聲」（KFS-22 ②）＋重跑 ASR。
+2. **超分幀數少／整體遲 1 幀（KFS-24）**：輸出幀數 ≠ Σ分鏡，先做逐幀全局對齊掃描（同索引 vs 移 1 幀 MAD／PSNR）。「重複頭幀＋整體遲 1 幀」→ 棄頭幀按分鏡切、缺尾幀 Lanczos 補，**唔好把 29–30 鏡判 FAIL、唔好按比例切**。批量超分（2–6 鏡）同樣會出重複頭幀＋缺全批最後一幀，要逐幀對位驗（同索引 MAD < 移幀 MAD）。
+3. **超分／二采片係唔係新片（KFS-25）**：回寫後一定核 mtime／sha／內容（帽有冇、幀數）；帶 pendingRetakeJobId 嘅鏡，舊 job 切分唔算數（曾發生 5 條 upscale 係舊片：A21 仍戴護士帽、A22 只 72 幀）。舊 findings／舊 gateReport／舊 labeled sourceSha 對唔上新母版 sha → 一律要重出。
+4. **動態卡幀「每 4 幀重複 1 幀」（KFS-17）**：判 FAIL 前先跑逐幀 diff（`stutter_scan`）分清係一采源特性定後期拼接；呢類源頭在一采（二采 canvas 繼承、超分照抄）；「減半」唔收貨（用戶明確否決）；要清零或明列 S3 等用戶接受（本例 A2 列 S3 ISSUE-001）。
+5. **二采批量輸出＝一采複本（KFS-21）**：二采應 1248×736、vs 一采 MAE 明顯 >0；見到二采 928×544／MAE 0.8–1.6＝整批作廢（30 鏡 voided），唔好逐鏡審。
+6. **聲音卡／AAC padding（KFS-26）**：拼接一律 reencode 音軌（逐鏡 atrim/apad 到 frames/24＋邊界 12 ms fade）；審計要 decode PCM 數樣本 == frames/24（±0.05 s），唔信 ffprobe 容器 duration。
+7. **並發／損毀（KFS-30）**：一次性怪結果（幀數超短、解碼錯）先睇有冇兩個 shotConcat／autoFinish 撞檔；同設定重跑比 sha（延續草船 KFS-10）。
+8. **ASR 同音字同審計時間戳（KFS-31）**：A11「Kim」→ 正規化「鉗」（保留 rawModelText）；A24「呀」vs「喇」同韻可 accept；無對白鏡幻聽（「我哋嘅生活」）忽略唔判 FAIL；patch findings 後 `reviewedAt` 必須 ≥ 母版 mtime，否則 auditIntegrity 全部「審計早於當前成片」FAIL。

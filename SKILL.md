@@ -774,3 +774,12 @@ py -3 skills\T-telaPipeline\scripts\makeCopyHashtags.py --stage finalize --folde
 - 用戶要求：把該項目全部問題（用戶退回＋T-008 審計＋重抽）濃縮入技能，令之後一次過。已寫入 `references\knownIssuesPrevention.md`「**KFS｜草船借箭・借東風前冇電（g15sTest）一采 61 次重抽全紀錄濃縮**」：KFS-01…KFS-15 表＋「KFS 交付前 12 問」；`references\audit-guide.md` 尾加「KFS 審計備註（判 FAIL 前先過五關）」。
 - 生成前（G-004 定稿／T-005 預檢）必讀 KFS-01…KFS-15 同逐鏡答 12 問；T-008 FAIL 要重抽前，先按 KFS 表找根因、改上游（同 AUTO-16），唔好原句撞運氣。
 - 最貴五條：KFS-01 背景實景鎖（灰棚 18+ 鏡）、KFS-02 非說話者嘴鎖（B14 9 次重抽）、KFS-04 對白歸屬鎖角色名抄錯、KFS-09 超分全局 +1 幀先對齊診斷唔好判 28 鏡 FAIL、KFS-13 禁內插拉長（非原生時序即 FAIL）。
+
+---
+
+## 2027-01-02 用戶鐵律｜重抽預防：漁兵衛《三文魚扭親腰》30 鏡全紀錄濃縮（KFS-16…KFS-33）
+
+- 用戶要求：把本項目全部問題（用戶退回＋T-008 審計＋重抽）濃縮入技能。已寫入 `references\knownIssuesPrevention.md`「**KFS｜漁兵衛《三文魚扭親腰》粵語荒誕醫療喜劇（`garlicSauce/douyin-7720804258589188283`）30 鏡重抽全紀錄濃縮（2027-01-02）**」：KFS-16…KFS-33 表＋「KFS 交付前 12 問（漁兵衛版）」；`references\audit-guide.md` 尾加「KFS 審計備註｜漁兵衛…（KFS-16…KFS-33）」。
+- 生成前（G-004 定稿／T-005 預檢）必讀 KFS-16…KFS-33 同逐鏡答 12 問；T-008 FAIL 要重抽前，先按 KFS 表找根因、改上游（同 AUTO-16），唔好原句撞運氣。
+- 最貴七條：**KFS-16** 角色配件被 prompt 召喚（角色定義寫咗 `white nurse cap` → 5 鏡重抽；二采 canvas 改唔到配件，要返一采重抽）；**KFS-17** 靜態特寫唔准寫 `camera locked and completely static`（每 4 幀重複 1 幀卡幀，要寫 living motion＋鏡頭微顫）；**KFS-18／19／20** Gate 1 對白歸屬鎖／道具名要同畫面一致／二人對話鏡默認 3/4 側面互望唔望鏡頭；**KFS-22／23** 對白鏡二采／超分一律單鏡生成（多鏡 batch 嘅音軌係一采原聲延遲副本 +148–288 ms → 吞尾字；改 SPEECH TIMING LOCK prompt 都敵唔過）；終極做法＝畫面保留、音軌重建自一采原聲，一采貼鏡尾嗰 6 鏡再前移 40–80 ms；**KFS-24** 超分輸出重複頭幀＋整體遲 1 幀 → 對齊重切，唔好按比例切、唔好判 30 鏡 FAIL；**KFS-28** BGM 一開波就用 Spotting（多 cue、no-music zone、duck、onset 卡點），唔好單曲整段鋪滿；**KFS-29** `masterAudio.py --targetTP -1.5`；**KFS-30** 手動 shotConcat 前寫 `T-007\autoAudit.hold`。
+- 相關硬改（2027-01-01／02 已入 script）：`shotConcat.mjs` 音軌 reencode（逐鏡 atrim/apad 至 frames/24＋邊界 12 ms fade；A/V 硬閘改成解碼 PCM 樣本）；`reconcileQueue.mjs` 加 pendingRetakeJobId／過期 job 守衛；`bgmLibrary.py` apply_manual_entry 補 `lib = library_by_id(reg, lib_id) or {}` 一行。
