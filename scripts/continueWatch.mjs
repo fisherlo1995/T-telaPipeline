@@ -183,6 +183,12 @@ function compactShotCodes(codes) {
   return parts.join('、');
 }
 
+function extraJobTag(cand) {
+  if (!cand?.extraJob) return '';
+  const jid = Array.isArray(cand.jobIds) && cand.jobIds[0] ? String(cand.jobIds[0]).slice(0, 8) : '';
+  return [cand.label, jid ? `job ${jid}` : ''].filter(Boolean).join(' ');
+}
+
 function continuePromptFor(cfg, cand) {
   const base = String(cfg?.prompt || '继续');
   if (!cand) return base;
@@ -199,7 +205,8 @@ function continuePromptFor(cfg, cand) {
     else if (Number.isFinite(Number(cand.doneCount)) && Number(cand.doneCount) > 0) detail = `${label} ${Number(cand.doneCount)} 个镜头已生成完成`;
     else detail = `${label}已生成完成`;
   }
-  return `${base}，${detail}。`;
+  const tag = extraJobTag(cand);
+  return tag ? `${base}，${detail}（${tag}）。` : `${base}，${detail}。`;
 }
 
 // 2027-01-02 用戶定：同一批多個階段完成要合併成一條「继续」訊息，唔好逐個階段分開發。
@@ -230,7 +237,9 @@ function continuePromptForBatch(cfg, cands) {
   }
   const joined = mergedPhrases.join('，');
   const sep = list[list.length - 1].stage === 'final' ? '' : ' ';
-  return `${base}，${joined}${sep}已生成完成。`;
+  const tags = list.map(extraJobTag).filter(Boolean);
+  const suffix = tags.length ? `（${tags.join('；')}）` : '';
+  return `${base}，${joined}${sep}已生成完成${suffix}。`;
 }
 // 2026-12-31 修（用戶：「唔係唔可以發媒體卡，係當時檔案太大，移動端睇唔到；交付要留在原對話，由原對話發」）：
 // 舊結論「CLI 只能發純文字、副本一律由控制台發」係錯的。真正原因係當年把成片直接發、檔案太大移動端打唔開。
@@ -599,14 +608,29 @@ function jobCompletedInIndex(jobIdx, jobId) {
 // 2027-01-02 用戶定：任何 TELA job（包括唔經 shotQueue 嘅自訂子鏡批 telaGenerate draw --shotsFile）提交後
 // 都唔准原對話守住個 turn 等；用 `continueWatch.mjs watch-job` 登記後，job 完成（可選 requireFile/requireText 等收集檔落地）
 // 就同標準階段一樣自動喺原對話發一次「继续」。
-function evaluateExtraJobs(cfg) {
+function evaluateExtraJobs(cfg, state) {
   const extras = Array.isArray(cfg?.extraJobs) ? cfg.extraJobs : [];
   if (!extras.length) return [];
   const jobIdx = telaJobIndex();
+  // 2027-01-02：如果呢個 jobId 已經寫入 shotQueue（或段階段），交由標準 evaluateGenComplete 通知，
+  // 避免同一 job 同時以自訂 extra + 標準階段各發一次「继续」造成重複。
+  const referenced = new Set();
+  const addRef = (id) => { if (id) referenced.add(String(id).replace(/-/g, '').toLowerCase().slice(0, 8)); };
+  for (const it of (state?.items || [])) {
+    for (const st of Object.values(it.stages || {})) {
+      addRef(st.jobId); addRef(st.pendingRetakeJobId); addRef(st.batchJobId); addRef(st.subshotJobId); addRef(st.segmentJobId);
+    }
+  }
+  for (const seg of Object.values(state?.segmentStages || {})) {
+    for (const st of Object.values(seg || {})) {
+      addRef(st.jobId); addRef(st.pendingRetakeJobId); addRef(st.subshotJobId); addRef(st.segmentJobId);
+    }
+  }
   const out = [];
   for (const x of extras) {
     if (!x || x.disabled || !x.jobId) continue;
     const id = String(x.jobId).replace(/-/g, '').toLowerCase();
+    if (referenced.has(id.slice(0, 8))) continue;
     const j = jobIdx.get(id.slice(0, 8));
     if (!j) continue;
     if (!jobCompletedInIndex(jobIdx, id)) continue;
@@ -676,7 +700,7 @@ function evaluateBranch(branch, cfg) {
     res.gen[st] = evaluateGenComplete(branch, state, st);
   }
   res.repairs = evaluateFaceFixCompletions(branch, cfg);
-  res.extraJobs = evaluateExtraJobs(cfg);
+  res.extraJobs = evaluateExtraJobs(cfg, state);
   const sr = evaluateScriptReview(branch, state);
   if (sr) res.stages.script = sr;
   // 候選（僅供狀態顯示）：最低階段中尚未完成的階段

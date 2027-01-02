@@ -654,6 +654,7 @@ def apply_manual_entry(doc: dict[str, Any], entry: dict[str, Any], reg: dict[str
     state = next((s for s in cand.get("libraries") or [] if s.get("libraryId") == lib_id), None)
     if not state:
         return [f"manual entry 指向不存在的 libraryId：{lib_id}"]
+    lib = library_by_id(reg, lib_id) or {}
     query = clean_text(entry.get("query"))
     if not query:
         errs.append(f"{cid}/{lib_id} manual entry 缺少 query")
